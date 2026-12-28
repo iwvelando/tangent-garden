@@ -117,6 +117,31 @@ func TestNarrowPartsAreWhatNoDiskOfTheNeedPasses(t *testing.T) {
 	}
 }
 
+// Two strokes as wide as the need meet in a notch, whose narrow end the grid cuts
+// into stray holes. A hole that small makes no neck; a larger one near an edge does.
+func TestANotchCutOffBySamplingIsNoNeck(t *testing.T) {
+	const need, h = 2.0, 0.2
+	for _, degrees := range []float64{15, 20, 30, 45, 60, 100} {
+		for turn := range 40 {
+			o := complex(0.017*float64(turn), 0.031*float64(turn))
+			along := func(x, d complex128) float64 {
+				u := math.Min(1, math.Max(0, real((x-o)*cmplx.Conj(d))/100))
+				return cmplx.Abs(x - o - d*complex(u, 0))
+			}
+			a := cmplx.Rect(10, 0.157*float64(turn))
+			b := a * cmplx.Rect(1, degrees*math.Pi/180)
+			g, tiers := planOf(14, h, oneTier(func(x complex128) bool { return min(along(x, a), along(x, b)) < need/2 }))
+			if r := g.sections(tiers).raised(0, need, 1e9, false); len(r.parts) > 0 {
+				t.Errorf("a notch of %g degrees, turned %d: %v", degrees, turn, r.parts)
+			}
+		}
+	}
+	g, tiers := planOf(14, h, oneTier(func(x complex128) bool { return cmplx.Abs(x) < 8 && cmplx.Abs(x-6.4) > 0.6 }))
+	if r := g.sections(tiers).raised(0, need, 1e9, false); len(r.parts) != 1 || r.parts[0].kind != narrowNeck || math.Abs(r.parts[0].width-1) > 1.5*h {
+		t.Errorf("a hole a millimeter from the edge: %v", r.parts)
+	}
+}
+
 // Each landing's section is measured with all that stands over it, and the
 // channels in it by the same rule.
 func TestNarrowPartsAreSoughtOnEveryLevelAndInTheChannels(t *testing.T) {

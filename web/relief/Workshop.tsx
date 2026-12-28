@@ -195,6 +195,7 @@ import {
   outlineRow,
   settledHistory,
   stageText,
+  wholeOutlines,
   type History,
   type HistoryRefusal,
 } from "./history";
@@ -527,6 +528,9 @@ export function ReliefWorkshop({
       reliefPreparingKey,
     );
     const start = performance.now();
+    // A worker is kept past a refusal, but not past a failure: one whose engine
+    // has exited, out of memory say, would answer nothing more.
+    let lost = false;
     try {
       const { result, timings } = fractal
         ? await client.fractalSolid(q as FractalSolidMessage)
@@ -560,8 +564,10 @@ export function ReliefWorkshop({
       if (id !== jobId.current) return;
       setStatus("");
       const message = e instanceof Error ? e.message : String(e);
+      const tooLarge = / would pass its ceiling$/.test(message);
+      lost = !tooLarge && !(e instanceof EngineError && e.field);
       setError({
-        message: / would pass its ceiling$/.test(message)
+        message: tooLarge
           ? `Too large to prepare: ${message}. Choose a coarser grid step, a smaller plaque or ${draft?.kind === "recursive" ? "an earlier generation" : draft ? "fewer levels" : climbOf(source, p)?.levels ? "fewer landings" : births ? "one height" : loop ? "fewer outlines" : "fewer lines"}.`
           : message,
         field: e instanceof EngineError ? e.field : undefined,
@@ -575,7 +581,7 @@ export function ReliefWorkshop({
       if (id === jobId.current) {
         markPreparing(null, reliefPreparingKey);
         setRunning(false);
-        if (!keeps) {
+        if (!keeps || lost) {
           client.dispose();
           if (job.current === client) job.current = null;
         }
@@ -972,7 +978,7 @@ export function ReliefWorkshop({
               ? "Every circle of the packing becomes a line of the plaque, standing by the generation it was born in; circles too small to print leave whole."
               : "Every circle of the packing becomes a line of the plaque, drawn as the 3MF file holds it; circles too small to print leave whole."
             : history
-              ? `The loop as it stood when this opened, and outlines of it at ${plural(history.count - 1, "later time")} as it shrinks, each at a height of its own. All keep the one place and scale.`
+              ? `The loop as it stood when this opened, and outlines of it at ${wholeOutlines(history.count) ? plural(history.count - 1, "later time") : "later times"} as it shrinks, each at a height of its own. All keep the one place and scale.`
               : source.kind === "engraving"
                 ? `Each of the engraving's ${source.studies.length} members becomes lines of the plaque, drawn as the 3MF file holds it; no member is left out.`
                 : "The study's curves become lines of the plaque, drawn as the 3MF file holds it.";

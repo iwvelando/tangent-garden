@@ -1960,7 +1960,7 @@ A raised line is as wide as asked everywhere, by construction. A filled region h
 
 Necks are found by adding the points from the deepest out. One that joins two sides holding a core, or closes a way around something outside the region, is the narrowest place of the widest way through. Two blades that pinch a slab make a neck too, though the disks on either side overlap across it.
 
-A corner tapers past the last disk as well. The tip of one of angle `θ` runs `(w/2)(1/sin(θ/2) − 1)` past it, which is less than `w` above 39°. Such tips are counted by area, not judged. A terrace that touches the frame it stands level with makes no neck there.
+A corner tapers past the last disk as well. The tip of one of angle `θ` runs `(w/2)(1/sin(θ/2) − 1)` past it, which is less than `w` above 39°. Such tips are counted by area, not judged. A notch narrows past the grid in the same way, and sampling leaves its end as stray holes. A hole of at most three nodes is closed first, so that it makes no neck. A terrace that touches the frame it stands level with makes no neck there.
 
 **Certainty.** A core is any node within `h/√2` of deep enough, `h` being the grid step, since the disk's center can lie between nodes. So whatever is as wide as the need passes at any angle, and what is reported is narrower. A part narrower by less than about `1.4h` can pass, 0.28 mm at a 0.2 mm step. The check is **Terraces' narrowest width**, required, and the drawing from above marks each place.
 

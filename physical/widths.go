@@ -115,6 +115,7 @@ func (s *planSections) raised(t int, need, clip float64, framed bool) narrowRepo
 	for k := range in {
 		in[k] = s.stands(k, t)
 	}
+	s.g.fillSpecks(in)
 	r := s.g.narrows(in, nil, s.border(in), need)
 	if framed && t == 0 {
 		r.parts = slices.DeleteFunc(r.parts, func(p narrowPart) bool {
@@ -134,7 +135,48 @@ func (s *planSections) channels(t int, need, clip float64, framed bool) narrowRe
 		in[k] = !s.stands(k, t) && !(past && framed && t == 0)
 		deep[k] = in[k] && past
 	}
+	g.fillSpecks(in)
 	return g.narrows(in, deep, s.border(in), need)
+}
+
+// speckNodes is the most nodes of a piece or a hole that may be only the end of a
+// corner or a notch, which sampling cut off.
+const speckNodes = 3
+
+// fillSpecks closes a region's holes of a few nodes, joined through their sides.
+// Toward its end a notch is narrower than the grid, which leaves some of it as
+// holes: the region would close around them there, in a neck that is not there.
+func (g *Grid) fillSpecks(in []bool) {
+	n := g.NX
+	seen := make([]bool, len(in))
+	var hole []int
+	for from := range in {
+		if in[from] || seen[from] {
+			continue
+		}
+		hole = append(hole[:0], from)
+		seen[from] = true
+		edge := false // the plan's own, past which the rest lies
+		for q := 0; q < len(hole); q++ {
+			k := hole[q]
+			i, j := k%n, k/n
+			if i == 0 || j == 0 || i == n-1 || j == g.NY-1 {
+				edge = true
+				continue
+			}
+			for _, l := range [4]int{k + 1, k - 1, k + n, k - n} {
+				if !in[l] && !seen[l] {
+					seen[l] = true
+					hole = append(hole, l)
+				}
+			}
+		}
+		if !edge && len(hole) <= speckNodes {
+			for _, k := range hole {
+				in[k] = true
+			}
+		}
+	}
 }
 
 // border is where a section's edge crosses the grid's lines.
@@ -214,7 +256,7 @@ func (g *Grid) narrows(in, deep []bool, edges []complex128, need float64) narrow
 	for p := int32(1); p <= pieces; p++ {
 		switch d := deepest[p]; {
 		case hasCore[p]:
-		case d.nodes <= 3 && d.depth < g.H:
+		case d.nodes <= speckNodes && d.depth < g.H:
 			// The end of a corner that sampling cut off, as Clean's specks.
 			out.tips += float64(d.nodes) * g.H * g.H
 		default:

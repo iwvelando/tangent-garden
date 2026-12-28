@@ -323,6 +323,63 @@ test("a drawn loop says how its wait goes, can be canceled, and is followed once
   await expect(d.getByTestId("history-nesting")).toBeEmpty();
 });
 
+// A drawn loop's worker is kept for its next form. One whose Go runtime has
+// exited, out of memory say, answers nothing more, so the next takes a new one.
+test("a drawn loop prepares again after its engine is lost, and an unfinished count reads as words", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  await context.route("**/wasm_exec.js", async (route) => {
+    const runtime = await (await route.fetch()).text();
+    await route.fulfill({
+      contentType: "text/javascript",
+      body: `${runtime}
+{
+  const wrap = Go.prototype._makeFuncWrapper;
+  Go.prototype._makeFuncWrapper = function (id) {
+    const call = wrap.call(this, id), go = this;
+    return function (...args) {
+      if (!String(args[0]).includes('"count":5')) return call.apply(this, args);
+      go.exited = true;
+      return undefined;
+    };
+  };
+}`,
+    });
+  });
+  await watch(page);
+  const d = await open(
+    page,
+    { family: "loop", loopSource: "outline" },
+    { ...defaultRelief("loop"), grid: 0.5 },
+  );
+  await prepared(d);
+  await stages(page);
+  await field(d, "Outlines").fill("");
+  await expect(d).toContainText("outlines of it at later times as it shrinks");
+  // A refusal keeps the loop already followed.
+  await field(d, "Outlines").fill("4");
+  await field(d, "High rise (mm)").fill("1");
+  await asking(d).click();
+  await expect(d.locator(".field-error")).toHaveText(
+    "The high rise must be above the low rise.",
+  );
+  await field(d, "High rise (mm)").fill("9");
+  await asking(d).click();
+  await prepared(d);
+  expect(await stages(page)).toEqual(["solid"]);
+  await field(d, "Outlines").fill("5");
+  await asking(d).click();
+  await expect(d.getByRole("alert")).toHaveText(
+    /Go program has already exited/,
+  );
+  await field(d, "Outlines").fill("3");
+  await asking(d).click();
+  await prepared(d);
+  expect(await stages(page)).toContain("follow");
+});
+
 const small: ReliefPhysical = {
   ...defaultRelief("loop"),
   grid: 0.4,
