@@ -5,6 +5,7 @@ import type { PlotCamera } from "../planar-link";
 import type { PlanarPath } from "../planar-path";
 import type { Repeat } from "../timing";
 import type { Term, Vec } from "../types";
+import type { ReliefPhysical, ReliefSource } from "../relief/model";
 import { exampleLeafPoints, exampleLeafTerms } from "../example-leaf";
 
 // Curves that smooth themselves: a smooth closed loop evolving by curve
@@ -146,6 +147,9 @@ export type ShortenStudy = {
   // hold their view.
   path?: PlanarPath;
   camera?: "path";
+  // Make physical's settings for the loop's history, and whether the workshop
+  // is open over it; absent until it opens (#783).
+  physical?: ReliefPhysical;
 };
 export type ShortenMotion = {
   duration: number;
@@ -347,6 +351,13 @@ export function shortenRequest(
     },
     times,
   };
+}
+
+// What Make physical freezes of a study: its loop as its solver is asked for
+// it, never the nest drawn, whose loops, spacing and view stay the study's own.
+export function loopRelief(s: ShortenStudy, name: string): ReliefSource {
+  const { times: _, ...loop } = structuredClone(shortenRequest(s, []));
+  return { kind: "loop", name, loop };
 }
 
 // The study fields an engine refusal names, by the request's seed paths.

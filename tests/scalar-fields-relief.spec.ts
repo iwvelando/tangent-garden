@@ -379,3 +379,65 @@ test("a relief's hidden keyhole takes constants in every length and refuses vari
     expect(k in mount, k).toBe(false);
   expect("standoff" in mount.fastener).toBe(false);
 });
+
+test("a loop's times and heights take constants and refuse variables", async ({
+  page,
+}) => {
+  const { writeStudyLink } = await import("../web/study-link");
+  const { presetStudy } = await import("../web/planar-link");
+  const { defaultShorten } = await import("../web/shorten/model");
+  const { defaultRelief } = await import("../web/relief/model");
+  const { openingHistory } = await import("../web/relief/history");
+  await page.addInitScript(() => {
+    const seen: unknown[] = ((window as any).__reliefs = []);
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (m: any, ...rest: any[]) {
+      if (m?.planarSolid) seen.push(structuredClone(m.planarSolid));
+      return (post as any).call(this, m, ...rest);
+    };
+  });
+  const study = {
+    ...presetStudy(0),
+    shorten: {
+      ...defaultShorten,
+      physical: {
+        ...defaultRelief("loop"),
+        open: true,
+        grid: 0.5,
+        history: { ...openingHistory, start: "share", from: 0.1, count: 6 },
+      },
+    },
+  };
+  await page.goto(`/?study=2d#s=${await writeStudyLink("2d", study)}`);
+  const d = page.getByRole("dialog", { name: "A printable relief" });
+  const prepare = d.getByRole("button", { name: /^Prepare (solid|again)$/ });
+  await expect(prepare).toBeEnabled({ timeout: 60_000 });
+  const input = (label: string) => d.getByLabel(label, { exact: true });
+  for (const [label, text] of [
+    ["Starts at (t/T)", "1/5"],
+    ["Ends at (t/T)", "2/e"],
+    ["High rise (mm)", "3*pi"],
+    ["Low rise (mm)", "phi"],
+  ] as const) {
+    for (const bad of ["t", "x", "a", ""]) {
+      await input(label).fill(bad);
+      await expect(
+        d
+          .locator(".field", {
+            has: page.getByLabel(label, { exact: true }),
+          })
+          .locator(".field-error"),
+      ).toBeVisible();
+      await expect(prepare).toBeDisabled();
+    }
+    await input(label).fill(text);
+  }
+  await expect(prepare).toBeEnabled();
+  await prepare.click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__reliefs.at(-1)))
+    .toMatchObject({
+      design: { relief: (1 + Math.sqrt(5)) / 2 },
+      history: { from: 0.2, until: 2 / Math.E, high: 3 * Math.PI },
+    });
+});

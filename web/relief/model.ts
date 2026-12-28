@@ -77,6 +77,16 @@ import {
   type LevelRise,
 } from "./fractal";
 import { reliefFormats } from "./formats";
+import {
+  historyColors,
+  historyOf,
+  historyProblem,
+  historySchema,
+  openingHistory,
+  wholeOutlines,
+  type History,
+  type LoopRequest,
+} from "./history";
 import { wholeChamfer } from "./risers";
 import {
   colorsProblem,
@@ -86,7 +96,7 @@ import {
   type StepColors,
 } from "./colors";
 
-export type ReliefKind = "curve" | "engraving" | "garden";
+export type ReliefKind = "curve" | "engraving" | "garden" | "loop";
 export type ReliefRole = "curve" | "construction" | "construction-lines";
 export type ReliefRim = "frame" | "open";
 
@@ -118,6 +128,8 @@ export type ReliefPhysical = {
   climb?: Climb;
   density?: Crowding;
   births?: Births;
+  // A loop's outlines by their times (history.ts), which no other source has.
+  history?: History;
 };
 
 // The frozen source: a study's or an engraving's members as the notebook
@@ -135,6 +147,9 @@ export type ReliefSource =
       lines?: number[];
     }
   | { kind: "garden"; name: string; garden: GardenRequest }
+  // A loop that shrinks by curve shortening, as its study asks its solver for
+  // it.
+  | { kind: "loop"; name: string; loop: LoopRequest }
   | {
       kind: "fractal";
       name: string;
@@ -295,6 +310,7 @@ export type PlanarSolidMessage = {
     values?: number[];
     lines?: number[];
     garden?: GardenRequest;
+    loop?: LoopRequest;
   };
   roles?: ReliefRole[];
   disk?: { x: number; y: number; radius: number };
@@ -317,6 +333,8 @@ export type PlanarSolidMessage = {
   climb?: Omit<Climb, "colors">;
   // Circles that rise by generation (physical.Births, #777).
   births?: Omit<Births, "colors">;
+  // A loop's outlines at their times (physical.History, #783).
+  history?: Omit<History, "colors">;
   // Its landings' filaments (physical.StepColors, #770).
   colors?: StepColors;
   // Height where the lines crowd (physical.Density, #774); a draft is for the
@@ -501,6 +519,11 @@ export const defaultRelief = (
   // A garden fills the gaps that close between its circles, keeping every
   // circle whose own inside holds the gap.
   ...(kind === "garden" && { simplify: true }),
+  // A loop's outlines crowd where they cross, and its ridges close up there.
+  ...(kind === "loop" && {
+    simplify: true,
+    history: structuredClone(openingHistory),
+  }),
   ...(kind !== "garden" && roles && { roles }),
   profile: profileValues(defaultProfiles[0]),
 });
@@ -517,6 +540,7 @@ export function openingRelief(
     climb: { ...openingClimb, levels: openingLevels },
     births: { ...openingBirths },
     density: { ...openingCrowding },
+    history: structuredClone(openingHistory),
     mount: bonded ? bondedMount() : defaultMount(),
   };
 }
@@ -546,41 +570,49 @@ export function reliefRequest(
   source: Exclude<ReliefSource, { kind: "fractal" }>,
   p: ReliefPhysical,
 ): PlanarSolidMessage {
-  const garden = source.kind === "garden";
+  const garden = source.kind === "garden",
+    loop = source.kind === "loop";
+  const history = historyOf(source, p);
   const climb = climbOf(source, p),
     births = birthsOf(source, p),
-    colors = climbColors(source, p) ?? birthColors(source, p),
+    colors =
+      climbColors(source, p) ??
+      birthColors(source, p) ??
+      historyColors(source, p),
     density = crowdingOf(source, p);
   return {
     version: physicalVersion,
     source: garden
       ? { kind: "garden", name: source.name, garden: source.garden }
-      : {
-          kind: source.kind,
-          name: source.name,
-          studies: source.studies,
-          ...(source.labels && { labels: source.labels }),
-          // Only a climb in their order reads them.
-          ...(climb?.order && { values: source.values }),
-          ...(source.lines && { lines: source.lines }),
-        },
+      : loop
+        ? { kind: "loop", name: source.name, loop: source.loop }
+        : {
+            kind: source.kind,
+            name: source.name,
+            studies: source.studies,
+            ...(source.labels && { labels: source.labels }),
+            // Only a climb in their order reads them.
+            ...(climb?.order && { values: source.values }),
+            ...(source.lines && { lines: source.lines }),
+          },
     // The curve alone rises with its curvature, whatever lines wait.
     ...(climb?.turns
       ? { roles: ["curve" as const] }
-      : !garden && !density && p.roles && { roles: [...p.roles] }),
-    ...(!garden && p.disk && { disk: { ...p.disk } }),
+      : !garden && !loop && !density && p.roles && { roles: [...p.roles] }),
+    ...(!garden && !loop && p.disk && { disk: { ...p.disk } }),
     diameter: p.diameter,
     // Where lines crowd there are none to give a width, a rim or a tolerance:
     // the file records the opening ones.
     design: density
       ? { treatment: "raised", line: 2, floor: p.floor, relief: 1.2 }
       : {
-          treatment: p.treatment,
+          treatment: loop ? "raised" : p.treatment,
           line: p.line,
           floor: p.floor,
           relief: p.relief,
-          ...(p.simplify && { simplify: true }),
-          ...(p.faceDown && { faceDown: true }),
+          // Terraces have no features to remove: their own widths are checked.
+          ...(p.simplify && history?.form !== "filled" && { simplify: true }),
+          ...(p.faceDown && !loop && { faceDown: true }),
         },
     ...(!garden && { rim: density ? "open" : (p.rim ?? "frame") }),
     ...(p.grid !== undefined && { grid: p.grid }),
@@ -592,6 +624,7 @@ export function reliefRequest(
     ...(p.mount && { mount: mountOf(p.mount, p.profile) }),
     ...(climb && { climb }),
     ...(births && { births }),
+    ...(history && { history }),
     ...(colors && { colors }),
     ...(density && { density: { ...density } }),
   };
@@ -629,6 +662,17 @@ export function reliefLabel(
     "births.layers": "Layers per generation",
     "births.riser": "Riser profile",
     "births.chamfer": "Chamfer (layers)",
+    history: "Form",
+    "history.form": "Form",
+    "history.count": "Outlines",
+    "history.start": "Times",
+    "history.from": "Starts at (t/T)",
+    "history.until": "Ends at (t/T)",
+    "history.order": "Form",
+    "history.heights": "Heights",
+    "history.high": "High rise (mm)",
+    "history.riser": "Riser profile",
+    "history.chamfer": "Chamfer (layers)",
     density: "Heights",
     "density.blur": "Blur radius (mm)",
     "density.high": "High rise (mm)",
@@ -698,7 +742,7 @@ const linkFields: Record<string, string> = {
 export const linkField = (path: string) =>
   linkFields[path] ??
   path
-    .replace(/^(contour\.rise|climb|births)\.colors\b/, "colors")
+    .replace(/^(contour\.rise|climb|births|history)\.colors\b/, "colors")
     .replace(/^contour\.rise\b/, "steps");
 
 const profileLengths: readonly ProfileLength[] = [
@@ -778,6 +822,7 @@ export function reliefProblem(
     };
   if (p.births && source?.kind === "garden" && birthsOf(source, p))
     return birthsProblem(p.births, generationsOf(source.garden));
+  if (p.history && source?.kind === "loop") return historyProblem(p.history);
   return p.climb?.levels !== undefined && p.climb.colors
     ? colorsProblem(p.climb.colors, p.climb.levels, "landing")
     : undefined;
@@ -878,6 +923,7 @@ const reliefSchema: SchemaOf<ReliefPhysical> = {
     mount: { optional: mountSchema },
     climb: { optional: climbSchema },
     births: { optional: birthsSchema },
+    history: { optional: historySchema },
     density: { optional: crowdingSchema },
   },
 };
@@ -908,6 +954,18 @@ export function reliefLink(value: unknown, path: string): ReliefPhysical {
       `${path}.births.chamfer must be a whole number of layers.`,
     );
   colorsText(b?.colors, `${path}.births.colors`);
+  const h = out.history;
+  if (h && !wholeOutlines(h.count))
+    throw new LinkError(
+      `${path}.history.count`,
+      `${path}.history.count must be a whole number of outlines.`,
+    );
+  if (h && !wholeChamfer(h))
+    throw new LinkError(
+      `${path}.history.chamfer`,
+      `${path}.history.chamfer must be a whole number of layers.`,
+    );
+  colorsText(h?.colors, `${path}.history.colors`);
   return out;
 }
 

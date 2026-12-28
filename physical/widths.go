@@ -299,26 +299,6 @@ func (g *Grid) narrows(in, deep []bool, edges []complex128, need float64) narrow
 			}
 		}
 	}
-	// leaves says whether the way from k, past nodes not added yet, leads out of
-	// the region; a pocket's does not. Added nodes hold together by their corners
-	// too, so the way between them runs through sides alone.
-	leaves := func(k int) bool {
-		seen, way := map[int]bool{k: true}, []int{k}
-		for len(way) > 0 {
-			at := way[len(way)-1]
-			way = way[:len(way)-1]
-			if !in[at] || !inner(at) {
-				return true
-			}
-			for _, d := range [4]int{1, n, -1, -n} {
-				if l := at + d; parent[l] < 0 && !seen[l] {
-					seen[l] = true
-					way = append(way, l)
-				}
-			}
-		}
-		return false
-	}
 	var necks []int
 	for _, k := range rest {
 		var on [8]bool
@@ -336,21 +316,13 @@ func (g *Grid) narrows(in, deep []bool, edges []complex128, need float64) narrow
 			}
 		}
 		if sides > 1 {
-			// Each side's own set, and whether every gap between two of them
-			// opens on to the outside.
+			// The sides that hold a center: two of them, or one that the node
+			// joins to itself around something outside.
 			roots := []int32{}
-			opens := true
 			for q := range 8 {
-				if !joined[q] || joined[(q+7)%8] {
-					continue
+				if joined[q] && !joined[(q+7)%8] {
+					roots = append(roots, find(int32(k+around[q])))
 				}
-				// The first node of this side; the gap before it, from its end back.
-				roots = append(roots, find(int32(k+around[q])))
-				out := false
-				for p := (q + 7) % 8; !joined[p]; p = (p + 7) % 8 {
-					out = out || p%2 == 0 && leaves(k+around[p])
-				}
-				opens = opens && out
 			}
 			with := 0
 			for _, s := range roots {
@@ -358,7 +330,7 @@ func (g *Grid) narrows(in, deep []bool, edges []complex128, need float64) narrow
 					with++
 				}
 			}
-			if with > 1 && opens {
+			if with > 1 {
 				necks = append(necks, k)
 			}
 		}

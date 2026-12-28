@@ -214,16 +214,29 @@ type Trace struct {
 // maxTraceTimes bounds one trace, as an engraving's members are bounded.
 const maxTraceTimes = 64
 
-// Tracer keeps a loop's evolution, and the one its errors are judged against
-// once that is needed, so that each is solved once.
+// Tracer keeps a loop's evolution, solved as closely as a print needs, and the
+// solves its errors are judged against.
 type Tracer struct {
-	q      FrameRequest
-	film   Evolution
-	head   Reply
-	others []companion
+	q    FrameRequest
+	film *solved
+	// checks differ from it in one thing each, their steps or their nodes.
+	checks []*solved
 	// Report, when set, hears of each solve before it starts.
 	Report func(Progress)
-	took   time.Duration // the first solve's
+	first  time.Duration // what the first solve took
+}
+
+type solved struct {
+	film Evolution
+	head Reply
+}
+
+func solvedBy(film Evolution, err error) (*solved, error) {
+	if err != nil {
+		return nil, err
+	}
+	head, err := film.Frames(nil)
+	return &solved{film, head}, err
 }
 
 // Progress is one of a tracer's solves about to start, counted from 1, and about
@@ -234,88 +247,108 @@ type Progress struct {
 	Left float64 `json:"left"`
 }
 
-// companion is the same loop solved with one thing coarser or finer.
-type companion struct {
-	film Evolution
-	head Reply
-}
-
-// NewTracer evolves q's loop.
-func NewTracer(q FrameRequest) (*Tracer, error) {
-	film, err := q.Evolve()
-	if err != nil {
-		return nil, err
-	}
-	head, err := film.Frames(nil)
-	return &Tracer{q: q, film: film, head: head}, err
-}
-
-// NewPrintTracer evolves q's loop for a print, whose outlines must lie closer to
-// the flow's than a drawing's: a seed on twice its nodes, whose edges are then
-// four times closer to it, and a drawn outline, whose solver is first order in
-// time, by half its usual step. An outline whose finer solve meets the solver's
-// work limit is followed at its usual step.
-func NewPrintTracer(q FrameRequest, report func(Progress)) (*Tracer, error) {
+// NewTracer evolves q's loop for a print, whose outlines must lie closer to the
+// flow's than a drawing's.
+//
+//   - A seed takes twice its nodes, whose edges sag a quarter as far. Its solver
+//     is second order in space and in time, so solves on twice as many nodes
+//     again, and with steps twice as long, differ from it by more than half of
+//     what each leaves out.
+//   - A loop the arclength solver takes needs no other solve.
+//   - The polygon solver is first order in time. Its first solve is the
+//     drawing's own. The print's has twice the nodes, and is judged against that
+//     one and against its own with steps twice as long: at first order each
+//     difference is the print's error, and at second three times it.
+func NewTracer(q FrameRequest, report func(Progress)) (*Tracer, error) {
 	x := &Tracer{q: q, Report: report}
-	solve := q.Evolve
-	of := 3
-	switch l := q.Loop; {
-	case q.Bloom != nil && q.Convex == nil && l == nil:
+	switch {
+	case q.Bloom != nil && q.Convex == nil && q.Loop == nil:
 		if err := validateBloom(*q.Bloom); err != nil {
 			return nil, err
 		}
-		b := *q.Bloom
-		b.Nodes *= 2
-		x.q.Bloom = &b
-		solve = func() (Evolution, error) { return solveBloom(b) }
-	case q.Convex != nil && q.Bloom == nil && l == nil:
+		return x, x.seed(func(nodes int, tau float64) (Evolution, error) {
+			b := *q.Bloom
+			b.Nodes *= nodes
+			b.Tau *= tau
+			return solveBloom(b)
+		})
+	case q.Convex != nil && q.Bloom == nil && q.Loop == nil:
 		if err := validate(*q.Convex); err != nil {
 			return nil, err
 		}
-		c := *q.Convex
-		c.Nodes *= 2
-		x.q.Convex = &c
-		solve = func() (Evolution, error) { return solveConvex(c) }
-	case l != nil && len(l.Loop.Points) > 0 && l.Tau == 0:
-		finer := *l
-		finer.Tau = bgnTau / 2
-		solve = func() (Evolution, error) {
-			film, err := SolveLoop(finer)
-			if err == nil {
-				if head, _ := film.Frames(nil); head.Stop != "work" {
-					x.q.Loop = &finer
-					return film, nil
-				}
-			}
-			return q.Evolve()
-		}
-	case l != nil:
-		of = 1 // unless its corners need the polygon solver
-	}
-	x.tell(1, of, 0)
-	from := time.Now()
-	var err error
-	if x.film, err = solve(); err != nil {
+		return x, x.seed(func(nodes int, tau float64) (Evolution, error) {
+			c := *q.Convex
+			c.Nodes *= nodes
+			c.Tau *= tau
+			return solveConvex(c)
+		})
+	case q.Loop == nil || q.Bloom != nil || q.Convex != nil:
+		_, err := q.Evolve()
 		return nil, err
 	}
-	x.took = time.Since(from)
-	x.head, err = x.film.Frames(nil)
-	return x, err
-}
-
-func (x *Tracer) tell(step, of int, left float64) {
-	if x.Report != nil {
-		x.Report(Progress{step, of, left})
+	of := 3
+	if len(q.Loop.Loop.Points) == 0 {
+		of = 1 // unless only the polygon solver takes its terms
 	}
-}
-
-// TraceTimes is a new Tracer's Trace.
-func (q FrameRequest) TraceTimes(shares []float64) (*Trace, error) {
-	tr, err := NewTracer(q)
+	drawn, err := x.solve(1, of, 0, func() (Evolution, error) { return SolveLoop(*q.Loop) })
 	if err != nil {
 		return nil, err
 	}
-	return tr.Trace(shares)
+	x.film = drawn
+	a := drawn.head.Admission
+	if a.Solver != "bgn" {
+		return x, nil
+	}
+	l := *q.Loop
+	l.Solver, l.print = "bgn", true
+	if l.Tau == 0 {
+		l.Tau = bgnTau
+	}
+	l.Nodes = min(2*a.Nodes, printTo*15/16) // an outline takes a few more than asked
+	long := l
+	long.Tau *= 2
+	// Twice the nodes take three times as long, since they are kept longer.
+	steps, err := x.solve(2, 3, 4.5, func() (Evolution, error) { return SolveLoop(long) })
+	if err != nil {
+		return nil, err
+	}
+	if x.film, err = x.solve(3, 3, 3, func() (Evolution, error) { return SolveLoop(l) }); err != nil {
+		return nil, err
+	}
+	x.checks = []*solved{steps, drawn}
+	return x, nil
+}
+
+// solve tells of a solve and runs it; rest is about how long it and those after
+// it take, in first solves.
+func (x *Tracer) solve(step, of int, rest float64, run func() (Evolution, error)) (*solved, error) {
+	if x.Report != nil {
+		x.Report(Progress{step, of, rest * x.first.Seconds()})
+	}
+	from := time.Now()
+	s, err := solvedBy(run())
+	if step == 1 {
+		x.first = time.Since(from)
+	}
+	return s, err
+}
+
+func (x *Tracer) seed(run func(nodes int, tau float64) (Evolution, error)) error {
+	for i, s := range []struct {
+		nodes     int
+		tau, rest float64
+	}{{2, 1, 0}, {2, 2, 2.5}, {4, 1, 2}} {
+		film, err := x.solve(i+1, 3, s.rest, func() (Evolution, error) { return run(s.nodes, s.tau) })
+		if err != nil {
+			return err
+		}
+		if i == 0 {
+			x.film = film
+		} else {
+			x.checks = append(x.checks, film)
+		}
+	}
+	return nil
 }
 
 // Trace compares the loop's outlines at the given shares of the extinction
@@ -324,7 +357,7 @@ func (x *Tracer) Trace(shares []float64) (*Trace, error) {
 	if len(shares) == 0 || len(shares) > maxTraceTimes {
 		return nil, field("times", "Choose 1 to %d times.", maxTraceTimes)
 	}
-	film, head := x.film, x.head
+	film, head := x.film.film, x.film.head
 	times := make([]float64, len(shares))
 	for i, s := range shares {
 		if !(s >= 0) || i > 0 && !(s > shares[i-1]) {
@@ -332,7 +365,7 @@ func (x *Tracer) Trace(shares []float64) (*Trace, error) {
 		}
 		times[i] = s * head.Extinction
 		if times[i] > head.End {
-			return nil, field(timeField(i), "This loop is followed to %.4g of its extinction time (%s).", math.Floor(1e4*head.End/head.Extinction)/1e4, head.Stop)
+			return nil, field(timeField(i), "This loop can be followed to %.4g of its extinction time, %s.", math.Floor(1e4*head.End/head.Extinction)/1e4, StopSays(head.Stop))
 		}
 	}
 	r, err := timed(film, head, times)
@@ -386,6 +419,21 @@ func timed(film Evolution, head Reply, times []float64) (Reply, error) {
 	return out, nil
 }
 
+// StopSays is why a film ends, after how far it came.
+func StopSays(stop string) string {
+	switch stop {
+	case "work":
+		return "the solver's work limit"
+	case "horizon", "floor", "curvature":
+		return "where it is too small to follow"
+	case "embedding":
+		return "where two of its arcs would touch"
+	case "resolution":
+		return "where it turns too sharply to resolve"
+	}
+	return "where the solver finds no further step"
+}
+
 func timeField(i int) string { return "times." + strconv.Itoa(i) }
 
 // uncertainty estimates how far each outline of r may lie from the one it
@@ -393,15 +441,12 @@ func timeField(i int) string { return "times." + strconv.Itoa(i) }
 //
 //   - its edges' sag, an edge times its ends' turn over 8, for the curve the
 //     polygon samples;
-//   - its distance from the same outline solved with steps twice as long, about
-//     its own error in time for a solver first order in time, and more for one
-//     of higher order;
-//   - its distance from the same outline solved on twice as many nodes, three
-//     quarters of its own error in space for a solver second order in space.
+//   - its distance from the same outline solved with other steps, and on another
+//     number of nodes (NewTracer).
 //
-// The two solves are kept apart, since errors in time and space can cancel.
-// The area law is no substitute either: it is exact for the enclosed area, so
-// errors of opposite signs around the loop cancel in it.
+// The two are kept apart, since errors in time and space can cancel. The area
+// law is no substitute either: it is exact for the enclosed area, so errors of
+// opposite signs around the loop cancel in it.
 func (x *Tracer) uncertainty(r Reply) ([]float64, error) {
 	out := make([]float64, len(r.Contours))
 	points := x.q.Loop != nil && len(x.q.Loop.Loop.Points) > 0
@@ -417,22 +462,17 @@ func (x *Tracer) uncertainty(r Reply) ([]float64, error) {
 	if len(times) == 0 {
 		return out, nil // the source itself
 	}
-	if x.others == nil {
-		if err := x.accompany(); err != nil {
-			return nil, err
-		}
-	}
 	first := len(r.Contours) - len(times)
-	for _, o := range x.others {
+	for _, c := range x.checks {
 		for i, t := range times {
-			if t > o.head.End {
-				if o.head.End < nearExtinction*o.head.Extinction {
-					return nil, field(timeField(first+i), "This outline's accuracy can be judged only to %.4g of the loop's extinction time: a finer solve stopped there (%s).", math.Floor(1e4*o.head.End/o.head.Extinction)/1e4, o.head.Stop)
+			if t > c.head.End {
+				if c.head.End < nearExtinction*c.head.Extinction {
+					return nil, field(timeField(first+i), "This outline's accuracy can be judged only to %.4g of the loop's extinction time, where another solve stops: %s.", math.Floor(1e4*c.head.End/c.head.Extinction)/1e4, StopSays(c.head.Stop))
 				}
 				return nil, field(timeField(first+i), "This time is too near the loop's end to say how far its outline can be trusted.")
 			}
 		}
-		other, err := timed(o.film, o.head, times)
+		other, err := timed(c.film, c.head, times)
 		if err != nil {
 			return nil, err
 		}
@@ -441,59 +481,6 @@ func (x *Tracer) uncertainty(r Reply) ([]float64, error) {
 		}
 	}
 	return out, nil
-}
-
-// accompany solves the loop again, for uncertainty.
-func (x *Tracer) accompany() error {
-	add := func(film Evolution, err error) error {
-		if err != nil {
-			return err
-		}
-		head, err := film.Frames(nil)
-		x.others = append(x.others, companion{film, head})
-		return err
-	}
-	// The steps twice as long take half the first solve's time, and the nodes
-	// twice as many double their own.
-	first, second := x.took.Seconds()/2, 2*x.took.Seconds()
-	if x.q.Loop != nil {
-		second = x.took.Seconds()
-	}
-	both := func(steps, nodes func() (Evolution, error)) error {
-		x.tell(2, 3, first+second)
-		if err := add(steps()); err != nil {
-			return err
-		}
-		x.tell(3, 3, second)
-		return add(nodes())
-	}
-	q := x.q
-	switch {
-	case q.Bloom != nil:
-		steps, nodes := *q.Bloom, *q.Bloom
-		steps.Tau *= 2
-		nodes.Nodes *= 2
-		return both(func() (Evolution, error) { return solveBloom(steps) }, func() (Evolution, error) { return solveBloom(nodes) })
-	case q.Convex != nil:
-		steps, nodes := *q.Convex, *q.Convex
-		steps.Tau *= 2
-		nodes.Nodes *= 2
-		return both(func() (Evolution, error) { return solveConvex(steps) }, func() (Evolution, error) { return solveConvex(nodes) })
-	case x.head.Admission.Solver != "bgn":
-		return nil // spectral in space, and each step held to 1e-9 of the loop
-	}
-	steps := *q.Loop
-	steps.Solver = "bgn"
-	if steps.Tau == 0 {
-		steps.Tau = bgnTau
-	}
-	nodes := steps
-	steps.Tau *= 2
-	// As many again, or as many as the solver holds. The nodes' errors are the
-	// smaller, and longer steps show them as well.
-	nodes.Tau *= 2
-	nodes.Nodes = min(2*x.head.Admission.Nodes, bgnTo*3/4)
-	return both(func() (Evolution, error) { return SolveLoop(steps) }, func() (Evolution, error) { return SolveLoop(nodes) })
 }
 
 // bgnTau is the polygon solver's default step factor (bgn.go).
@@ -563,7 +550,7 @@ type Milestones struct {
 // Milestones finds them to within a thousandth, on a film sampled at
 // milestonePlaces even steps of a round loop's radius.
 func (x *Tracer) Milestones(share, gap float64) (Milestones, error) {
-	film, r := x.film, x.head
+	film, r := x.film.film, x.film.head
 	var err error
 	at := func(s float64) (Contour, error) {
 		f, err := film.Frames([]float64{min(s*r.Extinction, r.End)})
@@ -619,14 +606,11 @@ func (x *Tracer) Milestones(share, gap float64) (Milestones, error) {
 
 // StartsInward says the loop only moves inward from the first.
 func (x *Tracer) StartsInward() bool {
-	r, err := x.film.Frames([]float64{0})
+	r, err := x.film.film.Frames([]float64{0})
 	return err == nil && turnsInward(r.Contours[0])
 }
 
 const milestonePlaces = 64
-
-// Admission is a user loop's, nil for a seed.
-func (x *Tracer) Admission() *Admission { return x.head.Admission }
 
 // nearExtinction is the share of the extinction time past which a film counts
 // as followed to its end: the loop has a tenth of its radius left. Every
@@ -636,7 +620,7 @@ const nearExtinction = 0.99
 // Followed is the share of the extinction time the film reaches, and what
 // ended it.
 func (x *Tracer) Followed() (share float64, stop string) {
-	return x.head.End / x.head.Extinction, x.head.Stop
+	return x.film.head.End / x.film.head.Extinction, x.film.head.Stop
 }
 
 // turnsInward reports a polygon with no turn to the right, but for a

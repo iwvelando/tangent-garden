@@ -1,6 +1,7 @@
 package shorten
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
 	"math/big"
@@ -166,12 +167,32 @@ func TestNestAgreesWithExactArithmetic(t *testing.T) {
 
 func trace(t *testing.T, q FrameRequest, shares ...float64) *Trace {
 	t.Helper()
-	tr, err := q.TraceTimes(shares)
+	tr, err := tracer(t, q).Trace(shares)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return tr
 }
+
+// tracer follows each loop once for all the tests that read it.
+func tracer(t *testing.T, q FrameRequest) *Tracer {
+	t.Helper()
+	key, err := json.Marshal(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if x := followed[string(key)]; x != nil {
+		return x
+	}
+	x, err := NewTracer(q, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	followed[string(key)] = x
+	return x
+}
+
+var followed = map[string]*Tracer{}
 
 func bloomRequest(petals int, depth float64) FrameRequest {
 	return FrameRequest{Bloom: &BloomRequest{Seed: Bloom{Radius: 1, Petals: petals, Depth: depth}, Nodes: 512, Tau: 0.0025, Horizon: 0.999}}
@@ -280,16 +301,13 @@ func TestTracedOutlinesNestOnlyWhereTheyDo(t *testing.T) {
 	}
 }
 
-func milestones(q FrameRequest, share, gap float64) (Milestones, error) {
-	x, err := NewTracer(q)
-	if err != nil {
-		return Milestones{}, err
-	}
-	return x.Milestones(share, gap)
+func milestones(t *testing.T, q FrameRequest, share, gap float64) (Milestones, error) {
+	t.Helper()
+	return tracer(t, q).Milestones(share, gap)
 }
 
 func TestMilestones(t *testing.T) {
-	m, err := milestones(bloomRequest(5, 0.3), 0, 0)
+	m, err := milestones(t, bloomRequest(5, 0.3), 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,10 +318,10 @@ func TestMilestones(t *testing.T) {
 	if m.Inward < 0.16 || m.Inward > 0.175 {
 		t.Errorf("only inward from %g", m.Inward)
 	}
-	if m, err = milestones(pointRequest(ginkgo), 0, 0); err != nil || m.After != 0 {
+	if m, err = milestones(t, pointRequest(ginkgo), 0, 0); err != nil || m.After != 0 {
 		t.Errorf("the cleft leaf's outlines never lie inside it: %v, %v", m, err)
 	}
-	if m, err = milestones(bloomRequest(0, 0), 0.2, 0); err != nil || m.Inward != 0 || m.After < 0.2 || m.After > 0.21 {
+	if m, err = milestones(t, bloomRequest(0, 0), 0.2, 0); err != nil || m.Inward != 0 || m.After < 0.2 || m.After > 0.21 {
 		t.Errorf("a circle: %+v, %v", m, err)
 	}
 }
@@ -313,7 +331,7 @@ func TestTraceTimesRefusesByField(t *testing.T) {
 		shares []float64
 		field  string
 	}{{nil, "times"}, {[]float64{0.1, 0.1}, "times.1"}, {[]float64{-0.1}, "times.0"}, {[]float64{0, 0.9999}, "times.1"}, {[]float64{math.NaN()}, "times.0"}} {
-		_, err := bloomRequest(5, 0.3).TraceTimes(c.shares)
+		_, err := tracer(t, bloomRequest(5, 0.3)).Trace(c.shares)
 		var fe *engine.FieldError
 		if !errors.As(err, &fe) || fe.Field != c.field {
 			t.Errorf("%v: %v, want field %s", c.shares, err, c.field)
@@ -341,41 +359,75 @@ func TestUncertaintyCoversTheSeedsSag(t *testing.T) {
 	}
 }
 
-// Halving the steps alone misses what a coarse grid adds up over time: a deep
-// flower at 0.7 of its extinction lies farther off than its steps say.
-func TestUncertaintyCoversTheGridsError(t *testing.T) {
-	q := bloomRequest(5, 0.45)
-	tr := trace(t, q, 0.7)
-	fine := *q.Bloom
-	fine.Nodes, fine.Tau = 2048, fine.Tau/4
-	f, err := solveBloom(fine)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c, err := f.Sample(0.7 * tr.Extinction)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if d := outlineDistance(tr.Outlines[0], c); !(d > 2e-5) || d > tr.Errors[0] {
-		t.Errorf("the outline lies %g off, and the uncertainty says %g", d, tr.Errors[0])
+// Every outline lies as close to the flow as it says, by solves many times finer.
+// Steps alone would miss what a coarse grid adds up over time, and about a sharp
+// notch the polygon solver is first order in its nodes, so that a finer solve is
+// itself off by as much as it differs from the next.
+func TestOutlinesStayWithinTheirUncertainty(t *testing.T) {
+	saved := limits
+	t.Cleanup(func() { limits = saved })
+	for _, c := range []struct {
+		name  string
+		q     FrameRequest
+		share float64
+	}{
+		{"flower", bloomRequest(5, 0.3), 0.05}, {"deep flower", bloomRequest(5, 0.45), 0.7}, {"trefoil", bloomRequest(3, 0.5), 0.2},
+		{"convex", FrameRequest{Convex: &Request{Seed: Seed{Radius: 1, Mode: 3, Epsilon: 1.0 / 16}, Nodes: 256, Tau: 0.005, Horizon: 0.999}}, 0.3},
+		{"drawn leaf", pointRequest(exampleLeaf), 0.05}, {"cleft leaf", pointRequest(ginkgo), 0.1},
+	} {
+		tr := trace(t, c.q, c.share)
+		horizon := c.share + 0.01
+		limits.Attempts, limits.NodeUpdates = 1<<30, 1<<40
+		var fine *solved
+		var err error
+		switch {
+		case c.q.Bloom != nil:
+			b := *c.q.Bloom
+			b.Nodes, b.Tau, b.Horizon = 4096, b.Tau/4, horizon
+			fine, err = solvedBy(solveBloom(b))
+		case c.q.Convex != nil:
+			b := *c.q.Convex
+			b.Nodes, b.Tau, b.Horizon = 2048, b.Tau/4, horizon
+			fine, err = solvedBy(solveConvex(b))
+		default:
+			fine, err = solvedBy(SolveLoop(LoopRequest{Loop: c.q.Loop.Loop, Solver: "bgn", Nodes: 7900, Tau: bgnTau / 2, Horizon: horizon, print: true}))
+		}
+		limits = saved
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := timed(fine.film, fine.head, []float64{c.share * tr.Extinction})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := outlineDistance(tr.Outlines[0], r.Contours[0])
+		if !(d > 0) || d > 0.8*tr.Errors[0] {
+			t.Errorf("%s: the outline lies %g off, and the uncertainty says %g", c.name, d, tr.Errors[0])
+		}
+		t.Logf("%s: %.2f of the uncertainty, %.2g", c.name, d/tr.Errors[0], tr.Errors[0])
 	}
 }
 
-// A drawn loop's too: the cleft leaf at a tenth of its time lies farther off
-// than longer steps alone say.
-func TestUncertaintyCoversADrawnLoopsGrid(t *testing.T) {
-	tr := trace(t, pointRequest(ginkgo), 0.1)
-	wideLimits(t) // for the reference alone
-	x, err := NewTracer(FrameRequest{Loop: &LoopRequest{Loop: Loop{Points: ginkgo}, Nodes: 3400, Tau: bgnTau / 4, Horizon: 0.11}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	fine, err := timed(x.film, x.head, []float64{0.1 * tr.Extinction})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if d := outlineDistance(tr.Outlines[0], fine.Contours[0]); !(d > 1e-4) || d > tr.Errors[0] {
-		t.Errorf("the outline lies %g off, and the uncertainty says %g", d, tr.Errors[0])
+// A loop says how its following goes: each solve in turn, with less left to go,
+// and one alone where the solver needs no other.
+func TestFollowingALoopIsTold(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		q    FrameRequest
+		want int
+	}{{"flower", bloomRequest(5, 0.3), 3}, {"drawn", pointRequest(exampleLeaf), 3}, {"fitted", FrameRequest{Loop: &LoopRequest{Loop: Loop{Terms: circleTerms(1, 0)}, Horizon: 0.999}}, 1}} {
+		var told []Progress
+		if _, err := NewTracer(c.q, func(p Progress) { told = append(told, p) }); err != nil {
+			t.Fatal(err)
+		}
+		if len(told) != c.want {
+			t.Fatalf("%s: %+v", c.name, told)
+		}
+		for i, p := range told {
+			if p.Step != i+1 || p.Of != c.want || (p.Left > 0) != (i > 0) || i > 1 && !(p.Left < told[i-1].Left) {
+				t.Errorf("%s: %+v", c.name, told)
+			}
+		}
 	}
 }
 

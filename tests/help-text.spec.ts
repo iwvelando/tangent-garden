@@ -91,6 +91,7 @@ import { workshopHelp } from "../web/lace/Workshop";
 import { fractalHelp } from "../web/relief/fractal";
 import { mountHelp } from "../web/relief/KeyholeView";
 import { birthHelp } from "../web/relief/births";
+import { historyHelp } from "../web/relief/history";
 import { climbHelp } from "../web/relief/climb";
 import { crowdingHelp } from "../web/relief/density";
 import { turnHelp } from "../web/relief/turns";
@@ -253,6 +254,11 @@ test("every help a setting reveals keeps to the same limits", () => {
   add("relief births", birthHelp.heights);
   add("relief births low", birthHelp.low, true);
   add("relief births layers", birthHelp.layers);
+  // A loop's history (#783): its form and times, then the rest in pairs.
+  for (const k of ["form", "start"] as const)
+    add(`relief history ${k}`, historyHelp[k]);
+  for (const k of ["count", "from", "until", "heights", "low", "high"] as const)
+    add(`relief history ${k}`, historyHelp[k], true);
   // A rise where lines crowd (#774): its floor beside the diameter, then its
   // rise and blur, its transfer and full height, in pairs.
   for (const k of ["floor", "high", "blur", "transfer", "full"] as const)

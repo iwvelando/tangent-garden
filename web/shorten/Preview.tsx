@@ -14,6 +14,7 @@ import {
 import { withOverlay } from "../overlay-journeys";
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -58,6 +59,8 @@ import {
 } from "../view-flight";
 import { ViewFlightEditor } from "../ViewFlightEditor";
 import { loopLead } from "../loop-check";
+import { ReliefWorkshopContext } from "../relief/Context";
+import { defaultRelief } from "../relief/model";
 import type { ShortenEntry } from "./Context";
 import { ShortenDrawing, type ShortenDrawingProps } from "./Drawing";
 import { shortenMovie, shortenStill } from "./export";
@@ -70,6 +73,7 @@ import {
   familyTimes,
   linkShorten,
   loopAccuracy,
+  loopRelief,
   loopSource,
   outlineFits,
   refusedField,
@@ -150,6 +154,11 @@ export function ShortenPreview({
   const [study, setStudy] = useState<ShortenStudy>(() =>
     structuredClone(entry.study.shorten ?? defaultShorten),
   );
+  // Make physical opens over the flow, which stays as it is beneath.
+  const reliefOwner = useContext(ReliefWorkshopContext);
+  const physicalWrap = useRef<HTMLSpanElement>(null),
+    physicalEntry = useRef<HTMLButtonElement>(null),
+    physicalQuiet = useQuietFocus(physicalWrap);
   const prepared =
     journey?.prepared?.kind === "shorten" ? journey.prepared : undefined;
   // The nest shown and the settings it answers.
@@ -230,6 +239,45 @@ export function ShortenPreview({
         : !closesLoop(path) && !pathError
           ? openFlightRefusal
           : "";
+  // The planar study a link saves: one mode per link, and never a drawn
+  // outline.
+  const linkStudy = (shorten: ShortenStudy) => {
+    const { garden: _, lace: __, threeBody: ___, ...base } = entry.study;
+    return { ...base, shorten: linkShorten(shorten) };
+  };
+  const physicalName =
+    study.family === "flower"
+      ? study.petals
+        ? `A flower of ${formatCount(study.petals)} petals`
+        : "A circle"
+      : study.family === "convex"
+        ? "A rippled convex loop"
+        : study.loopTerms
+          ? "Your loop"
+          : "The example leaf";
+  const openPhysical = (via: "keyboard" | "pointer") => {
+    const source = loopRelief(study, physicalName);
+    if (!source) return;
+    const { physical: settings, ...beneath } = structuredClone(study);
+    reliefOwner.begin({
+      source,
+      settings: settings ?? defaultRelief("loop"),
+      keep: (physical) => setStudy((s) => ({ ...s, physical })),
+      link: (physical) => linkStudy({ ...beneath, physical }),
+      via,
+      restoreFocus: (returnVia) => {
+        if (returnVia === "pointer") physicalQuiet.onPointerDown();
+        else physicalQuiet.onKeyDownCapture();
+        physicalQuiet.quiet();
+        physicalEntry.current?.focus({ preventScroll: true });
+      },
+    });
+  };
+  // A link saved with the workshop open, or its example, opens it over the
+  // flow.
+  useEffect(() => {
+    if (entry.study.shorten?.physical?.open) openPhysical("keyboard");
+  }, []);
   // Whole-number fields are checked here, as the worker would, so the
   // refusal names the field without a round trip.
   const whole = (v: number) => Number.isInteger(v);
@@ -1102,15 +1150,7 @@ export function ShortenPreview({
           notebook="2d"
           validate={planarStudy}
           // One mode per link: a garden or lace there would open instead.
-          study={() => {
-            const {
-              garden: _,
-              lace: __,
-              threeBody: ___,
-              ...base
-            } = entry.study;
-            return { ...base, shorten: linkShorten(study) };
-          }}
+          study={() => linkStudy(study)}
           disabled={!valid || !current}
         />
         <ExportImageMenu
@@ -1120,6 +1160,24 @@ export function ShortenPreview({
           base={shortenPage}
           onSave={still}
         />
+        <span
+          ref={physicalWrap}
+          className="paths-entry"
+          onPointerDown={physicalQuiet.onPointerDown}
+          onKeyDownCapture={physicalQuiet.onKeyDownCapture}
+        >
+          <button
+            ref={physicalEntry}
+            type="button"
+            className="export"
+            disabled={!ready || playing || exporting}
+            onClick={(e) =>
+              openPhysical(e.detail === 0 ? "keyboard" : "pointer")
+            }
+          >
+            Make physical…
+          </button>
+        </span>
       </WorkspaceHeader>
       <ScalarStatus.Provider value={scalarStatus}>
         <FieldErrorContext.Provider value={target}>

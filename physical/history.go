@@ -216,7 +216,7 @@ func takeTracer(q shorten.FrameRequest, tell func(Stage)) (x *shorten.Tracer, ba
 	}
 	traced.Unlock()
 	if x == nil {
-		if x, err = shorten.NewPrintTracer(q, report); err != nil {
+		if x, err = shorten.NewTracer(q, report); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -330,7 +330,7 @@ func (o *History) times(x *shorten.Tracer, tread float64, tell func(Stage)) ([]f
 			return nil, err
 		}
 		cut := func(what string) error {
-			return bad("history.start", "This loop could be followed only to %.2g of its extinction time (%s), and by then %s.", m.End, m.Stop, what)
+			return bad("history.start", "This loop can be followed only to %.2g of its extinction time, %s, and by then %s.", m.End, shorten.StopSays(m.Stop), what)
 		}
 		if o.Start == HistoryFromInward {
 			if m.Inward == 0 && !m.Whole && !x.StartsInward() {

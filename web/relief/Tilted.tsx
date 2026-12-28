@@ -52,6 +52,7 @@ import {
   type BirthReport,
 } from "./births";
 import { sectionLine } from "./density";
+import { outlineText } from "./history";
 import {
   placesText,
   smoothTop,
@@ -638,6 +639,7 @@ const valued = (all: ClimbMember[], m: ClimbMember) => {
 export function memberText(solid: TiltedSolid, index: number) {
   const all = solid.climb!.members!,
     m = all[index];
+  if (solid.climb!.history) return outlineText(solid.climb!.history, m);
   const name = `Member ${count(index + 1)} of ${count(all.length)}, ${memberName(solid, m)},`;
   const top = `${readout(m.top, 3)} mm high`;
   if (!m.drawn)
@@ -686,7 +688,11 @@ function MemberSteps({
         viewBox="0 0 1000 100"
         preserveAspectRatio="none"
         role="img"
-        aria-label={`Each member's height over its value, from ${memberName(solid, all[0])} to ${readout(all.at(-1)!.value)}, with member ${count(at.index + 1)} marked`}
+        aria-label={
+          climb.history
+            ? `Each outline's height over its time, from the first to the last, with outline ${count(at.index + 1)} marked`
+            : `Each member's height over its value, from ${memberName(solid, all[0])} to ${readout(all.at(-1)!.value)}, with member ${count(at.index + 1)} marked`
+        }
       >
         {all
           .filter((m) => m.drawn && m !== at)
@@ -883,6 +889,7 @@ export function TiltedControls({
   const blend = drawnBlend(climb, tilt);
   const f = followedLine(climb, tilt.followed, blend);
   const member = followedMember(climb, tilt.member);
+  const noun = climb.history ? "outline" : "member";
   const circle = followedCircle(climb.births, tilt.circle);
   const turn = useTurn(climb.turns, tilt.place);
   const longest = useMemo(
@@ -899,7 +906,7 @@ export function TiltedControls({
         scheme={scheme}
         followed={
           member
-            ? "member"
+            ? noun
             : circle !== undefined
               ? "circle"
               : turn
@@ -962,14 +969,14 @@ export function TiltedControls({
         )}
         {member && (
           <label>
-            <span>Follow a member</span>
+            <span>Follow {climb.history ? "an outline" : "a member"}</span>
             <input
               type="range"
               min={1}
               max={climb.members!.length}
               step={1}
               value={member.index + 1}
-              aria-valuetext={`member ${member.index + 1} of ${climb.members!.length}, ${memberName(solid, member)}`}
+              aria-valuetext={`${noun} ${member.index + 1} of ${climb.members!.length}${climb.history ? "" : `, ${memberName(solid, member)}`}`}
               onChange={(e) =>
                 tilt.setMember(e.currentTarget.valueAsNumber - 1)
               }

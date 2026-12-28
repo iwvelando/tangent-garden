@@ -47,7 +47,7 @@ async function openCrown(page: Page) {
   await page.getByRole("button", { name: "Browse notebook examples" }).click();
   const g = page.getByRole("dialog", { name: "Notebook examples" });
   await g.getByRole("searchbox").fill("crown of curvature");
-  await g.locator("[data-relief-example]").click();
+  await g.locator('[data-relief-example="0"]').click();
   await g.waitFor({ state: "hidden" });
   const d = relief(page);
   await prepared(d);

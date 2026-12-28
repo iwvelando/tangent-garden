@@ -1272,7 +1272,7 @@ A disk's own distance grows without end toward the ideal boundary, which on a bo
 
 ## Printable planar reliefs
 
-Make physical also turns a 2D study's curves, a finite engraving's members and an Apollonian garden's circles into a round plaque (`physical/planar.go`, `BuildPlanarSolid`). It reuses the lace's plan, field, contours, solid, checks, profiles and package ([Printable lace plaques](#printable-lace-plaques)); this section defines only what differs. Every length is in millimeters unless it is in the source's own units.
+Make physical also turns a 2D study's curves, a finite engraving's members, an Apollonian garden's circles and a shrinking loop's outlines into a round plaque (`physical/planar.go`, `BuildPlanarSolid`). It reuses the lace's plan, field, contours, solid, checks, profiles and package ([Printable lace plaques](#printable-lace-plaques)); this section defines only what differs. Every length is in millimeters unless it is in the source's own units.
 
 ### Sources and roles
 
@@ -1281,6 +1281,7 @@ Make physical also turns a 2D study's curves, a finite engraving's members and a
 | Curve | one study, as the notebook sends it to its engine | `curve` (the base), `construction`, `construction-lines` |
 | Engraving | 2–32 complete studies, one per member, in member order, each built by the notebook's own member rule ([Finite engravings](#finite-engravings)) | `curve`, `construction`, `construction-lines` |
 | Garden | the packing's generation settings, without a view's window, kept circle or glide, and with its inversion if one circle holds the image | `circles` |
+| Loop | a closed loop, as its study asks the [curve-shortening](#curves-that-smooth-themselves) solver for it, and the `history` that chooses its times | `outlines` |
 | Polylines | a consumer's finite linework: polylines and whole circles in its own units | `lines` |
 
 The construction is the derived curve, with an offset stack's members or a circle envelope's branches. A caustic's virtual points, behind their rays, which the notebook dashes, are never admitted: they become breaks, and the report counts them. Construction lines are admitted only when chosen, as many as the study's lines setting draws, each an exact segment or circle from the engine's own rays:
@@ -1519,6 +1520,67 @@ Where a circle touches a larger one, its outer edge touches the larger one's edg
 
 **Limits.** `layers` is a whole number, 1 or more, and the climb's own ceiling holds: at most 2,000 mm. The profile's build envelope refuses a relief too tall for its printer first. Every seed passes the other checks to 183–243 mm tall at 120 mm across. The original's walls first fail **No self-intersections** at 363 mm, past the default printers' 256 mm. At 300 mm across with 1 mm lines, 283 circles take 271,000 triangles, just over half the ceiling.
 
+#### A loop's history in relief
+
+A loop that evolves by [curve shortening](#curves-that-smooth-themselves) can stand on a plaque as its outlines at several times, each at a height of its own (`physical/history.go`, the request's `history`). The plaque holds the disk the first loop needs, its smallest enclosing circle. The flow keeps every later outline inside the first one's convex hull, and so inside that disk, so no outline is ever recentered or rescaled.
+
+**Times.** A time is a share of the extinction time `T = A₀/2π`, which the frozen loop alone sets. It is never a share of the film's end or a motion's progress. With `s₀` the first share and `s₁` the last, `n` outlines stand at
+
+`s_k = 1 − (√(1 − s₀) + (√(1 − s₁) − √(1 − s₀))·k/(n − 1))²`,
+
+even steps of a round loop's radius. `until` is `s₁`, 0.96 unless given, where a round loop has a fifth of its radius left. `start` gives `s₀`:
+
+| `history.start` | The times |
+| --- | --- |
+| `loop` | From the loop itself, `s₀ = 0`. |
+| `inside` | The loop, then `n − 1` times from the first whose outline lies inside it with room for a tread. |
+| `inward` | From the first time at which no part of the outline moves outward, when it is convex. |
+| `share` | From a share given as `from`. |
+
+The two searches sample 65 times, even in a round loop's radius, and halve to a thousandth of `T`. "Never" is said only of a loop followed past 0.99 of `T`; otherwise the refusal says how far the solver came and what stopped it.
+
+**Heights.** Each outline is a [landing](#landings), so its top ends on a whole layer. In `steps` they rise evenly between the low and high rises. In `time` they rise in proportion to `s_k`. The area falls at exactly `2π` per unit of time, so equal heights are then equal areas lost. Two outlines that would share a layer are refused under `history.high`. `order` stands the first outline low (`up`) or high (`down`).
+
+**Ridges.** Each outline is a raised line at its own height. Where two cross, the higher stands over its whole width, as [members in order](#members-that-rise-in-order) do. Any times will do.
+
+**Filled terraces.** The inside of each outline stands at its height, and a point takes the *last* outline that holds it. Later outlines then rise in steps when the first stands low, and sink into a bowl when it stands high. The highest outline that holds a point would always be the first there, and bury the rest.
+
+The solid shows the loop's history only where every outline lies strictly inside the one before it. A smaller area does not make that so. Where a loop is concave its curvature carries it outward, so a flower crosses its own near future at every notch. A loop may also end outside itself, as a thick C does. Where two outlines cross, whichever stands higher covers the other's edge, and the solid shows an outline no time had, though its mesh is closed and passes every other check. So:
+
+- `shorten.Nest` measures the least distance `d` between two polygons and decides by one vertex which side the later one lies on. Two outlines nest when `d` is greater than their two uncertainties together. Containment is transitive, so neighbors suffice.
+- Filling is refused otherwise, under `history.form`. The refusal names the pair, the share of the later outline's length outside the earlier and how far its vertices reach out, and offers the starts that nest for that loop.
+
+**Uncertainty.** Each polygon's distance from the flow's own outline is estimated, not proved, as twice the sum of three parts:
+
+- its edges' sag, an edge times the larger turn at its ends over 8;
+- its distance from the same outline solved with other steps;
+- its distance from it solved on another number of nodes.
+
+| Loop | Solved for print | Judged against |
+| --- | --- | --- |
+| A flower or convex loop | On twice the drawing's nodes, 1,024 for a flower, whose edges sag a quarter as far | Steps twice as long; twice the nodes again |
+| Fitted terms, by arclength | As drawn: spectral in space, each step held to 10⁻⁹ | Nothing more |
+| An outline as drawn, or terms only the polygon solver takes | On twice the drawing's nodes | Steps twice as long; the drawing's own solve |
+
+A drawing's polygon drops every other vertex once it has more than it needs. About a sharp notch the error of that lasts, and exceeds what separates two finer solves, so a print's drops them only when none lies farther than `2·10⁻⁵` of the loop's radius from its new edge. On a 200 mm plaque a five-petal flower is uncertain by at most 0.02 mm, the example leaf by 0.03 mm, and a leaf cleft two thirds of the way down by 0.06 mm at a twentieth of its time. Against solves many times finer, six such loops lay within 0.30 of what is stated.
+
+**A drawn outline's clock.** The polygon solver is first order in time, and nearly all its error is in *when*: its outline is right, but late. A polygon's own area is exact, so its film is read where that area is `A₀ − 2πt`. The area law then tests only the mesh, and says nothing of the solver.
+
+**Accuracy.** An outline may be simplified by what of the tolerance its uncertainty leaves, at least a tenth of the tolerance and at most half. **Source approximation** gives the outline farthest off, both parts counted. Terraces are not simplified: their edges are the outlines' own crossings with the grid's lines. A terrace's section has the area `(A₀ − 2πt)·scale²` within 1% of its perimeter times 1 mm.
+
+**Checks of terraces.** The line checks do not apply. In their place:
+
+| Check | Needs |
+| --- | --- |
+| **Each outline inside the one before** | A gap greater than both uncertainties. |
+| **Narrowest tread** | The profile's finest wall, between any two neighbors. |
+| **Terraces' narrowest width** | The minimum raised line, on every landing ([Widths of filled reliefs](#widths-of-filled-reliefs)). A bowl's rim is a wall between the loop and its next outline. |
+| **Channels beside the terraces** | The minimum gap, on every landing. |
+
+**Limits.** 2–64 outlines, as many as one trace compares. At 120 mm, 64 of a flower's took 2.5 s natively as ridges and 4.7 s filled, with treads too narrow to print. At 300 mm the solid passes its ceiling on contour vertices first. The film's end bounds `until`. A print's polygon may take 50 times a drawing's work, a billion node updates, since no motion waits on it and **Cancel** stops it: a bound against a loop that would never end.
+
+**In the report,** `climb.history` gives the extinction time, the share followed, each outline's `t` in the loop's units, its share of `T`, `t` in square millimeters, area, equal-area radius, uncertainty, top and layer, and each one's relation to the one before. The package records the same beside its settings, which hold the loop and the choices alone. The last loop followed is kept, so another form, height or size of it is not followed again.
+
 #### Landings
 
 A climb can be cut into `n` level landings (`physical/landings.go`, the request's `climb.levels`). Without it the climb is smooth, and the two rises mean the same either way.
@@ -1703,7 +1765,8 @@ The pair hangs from both anchors `a_L` and `a_R`, as turned; its tilt is 0. With
 | --- | --- | --- |
 | A study, engraving, Apollonian garden or recursive figure, raised or engraved, framed or open | One flat face | Offered |
 | Mandelbrot and Julia levels: continuous, stepped, terraced, framed | One flat face; the steps rise from the grown floor | Offered |
-| The same, or a terraced climb, with filaments assigned | The Floor part and one part per band or level | Offered: the seat is cut into the Floor part (below) |
+| A loop's history, as ridges or filled | One flat face; the outlines rise from the grown floor | Offered |
+| Any of these, or a terraced climb, with filaments assigned | The Floor part and one part per band or level | Offered: the seat is cut into the Floor part (below) |
 | A lace disk with a floor | One flat face | Offered |
 | Openwork, or printed face down | No back, or the back faces up | Refused under the back |
 | A lace bowl | A hollow, curved wall | No **Back** control; a request with a seat is refused under the back |
@@ -1877,13 +1940,35 @@ Each contour relief's report says whether its view qualifies (`fractal.terraces{
 
 Vertices stay at least 1% of a step from a node.
 
-**Checks.** The line checks (gaps between lines, separate pieces, narrow gaps, removed features) don't apply, and **Remove features below the minimums** has no effect. Line width sets only the frame's width. **Source approximation** counts the source's sampling alone, since no simplified centerline is printed: a riser lies within the declared bound of the sampled field's level set, and between two vertices its segment stays within their grid cell.
+**Checks.** The line checks (the line's width, gaps between lines, separate pieces, narrow gaps, removed features) don't apply, and **Remove features below the minimums** has no effect. Line width sets only the frame's width. **Terraces' narrowest width** measures the bands themselves, below. **Source approximation** counts the source's sampling alone, since no simplified centerline is printed: a riser lies within the declared bound of the sampled field's level set, and between two vertices its segment stays within their grid cell.
 
 **Memory.** The field's samples stay until the solid is built, with a byte more each for the bands of the regions without values. In WebAssembly, through the bridge, the rabbit's ν = 3, 4, 5 at 240 mm took 302, 678 and 2,639 MiB as terraces at 4,096, 8,192 and 16,384 samples across, against 292 MiB as stepped lines at 4,096. That is within 10% of the workshop's estimate below, but 2% and 7% under it at 4,096 and 16,384.
 
+#### Widths of filled reliefs
+
+A raised line is as wide as asked everywhere, by construction. A filled region has no line: it is as thin as its own outline makes it. So a relief filled as terraces, a contour's or [a loop's](#a-loops-history-in-relief), is measured on the plan's grid (`physical/widths.go`).
+
+**What is measured.** The section `U_t`, everything on tier `t` or higher, for every tier, against the need `w`, the larger of the minimum raised line and the finest wall. A loop's history measures what each section leaves open as well, against the minimum gap.
+
+**What is too narrow.** The depth `d(x)` of a point is its distance to the region's edge, taken where the edge crosses the grid's lines. A disk `w` across fits about the points with `d ≥ w/2`, the cores. A part is too narrow when it is
+
+| Part | What it is | Its width |
+| --- | --- | --- |
+| a piece | a region with no core | twice its greatest depth |
+| a neck | a place no disk can pass between two cores, or around a hole | twice the depth at the saddle there |
+| an arm | a part that runs farther than `w` past the last disk, along the region | twice its greatest depth once a radius past that disk |
+
+Necks are found by adding the points from the deepest out. One that joins two sides holding a core, or closes a way around something outside the region, is the narrowest place of the widest way through. Two blades that pinch a slab make a neck too, though the disks on either side overlap across it.
+
+A corner tapers past the last disk as well. The tip of one of angle `θ` runs `(w/2)(1/sin(θ/2) − 1)` past it, which is less than `w` above 39°. Such tips are counted by area, not judged. A terrace that touches the frame it stands level with makes no neck there.
+
+**Certainty.** A core is any node within `h/√2` of deep enough, `h` being the grid step, since the disk's center can lie between nodes. So whatever is as wide as the need passes at any angle, and what is reported is narrower. A part narrower by less than about `1.4h` can pass, 0.28 mm at a 0.2 mm step. The check is **Terraces' narrowest width**, required, and the drawing from above marks each place.
+
+A dendrite Julia set (`c = i`) filled between `ν = 5, 8, 11` at 120 mm narrows to about 0.7 mm along its hairs and fails. The workshop's own opening levels pass.
+
 #### Filaments by band
 
-With `colors` (`physical/colors.go`), a stepped relief, its lines or its terraces, or a climb cut into [landings](#landings), is saved a second time with its filaments assigned, for Bambu Studio. The core package and its settings are unchanged, byte for byte.
+With `colors` (`physical/colors.go`), a stepped relief, its lines or its terraces, a climb cut into [landings](#landings), or [a loop's history](#a-loops-history-in-relief), is saved a second time with its filaments assigned, for Bambu Studio. The core package and its settings are unchanged, byte for byte.
 
 Each level of a contour, or each landing of a climb that prints, has a **rank** in the rise order, 0 the lowest. Filaments go to ranks one of two ways: they cycle over every rank (`colors{filaments, base}`), or neighbors share one as a band (`colors{bands, floor}`). A climb counts its landings after levels that share a layer have merged.
 

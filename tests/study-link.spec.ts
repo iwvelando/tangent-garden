@@ -6807,6 +6807,68 @@ test("a packing's rise by generation conforms in its settings, older links open 
   }
 });
 
+test("a loop's history conforms in its settings, links from before it open without one, and a damaged one is refused by its field", async () => {
+  const { defaultRelief } = await import("../web/relief/model");
+  const { openingHistory } = await import("../web/relief/history");
+  const { defaultShorten } = await import("../web/shorten/model");
+  const at = (physical?: unknown) => ({
+    ...planarPreset(0),
+    shorten: {
+      ...structuredClone(defaultShorten),
+      ...(physical !== undefined && { physical }),
+    },
+  });
+  expect(planarStudy(at()).shorten).toEqual(defaultShorten);
+  const settings = { ...defaultRelief("loop"), open: true };
+  const having = (history: unknown) => at({ ...settings, history });
+  for (const history of [
+    openingHistory,
+    {
+      form: "filled",
+      count: 64,
+      start: "share",
+      from: 0.25,
+      until: 0.5,
+      order: "down",
+      heights: "time",
+      high: 12,
+    },
+    { ...openingHistory, riser: "foot", chamfer: 2 },
+  ]) {
+    const saved = planarStudy(having(history));
+    expect(saved).toEqual(having(history));
+    const decoded = await readStudyLink(await writeStudyLink("2d", saved));
+    expect(planarStudy(decoded.study)).toEqual(saved);
+  }
+  const { form: _, ...formless } = openingHistory;
+  for (const [history, field] of [
+    [formless, "form"],
+    [{ ...openingHistory, form: "lace" }, "form"],
+    [{ ...openingHistory, count: 65 }, "count"],
+    [{ ...openingHistory, count: 2.5 }, "count"],
+    [{ ...openingHistory, start: "end" }, "start"],
+    [{ ...openingHistory, from: 2 }, "from"],
+    [{ ...openingHistory, until: "1" }, "until"],
+    [{ ...openingHistory, order: "out" }, "order"],
+    [{ ...openingHistory, heights: "log" }, "heights"],
+    [{ ...openingHistory, high: 2001 }, "high"],
+    [{ ...openingHistory, riser: "both", chamfer: 1.5 }, "chamfer"],
+    [{ ...openingHistory, times: [0] }, "times"],
+    [{ ...openingHistory, colors: { filaments: 2.5 } }, "colors.filaments"],
+  ] as const) {
+    let error: unknown;
+    try {
+      planarStudy(having(history) as never);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(LinkError);
+    expect((error as LinkError).field).toBe(
+      `shorten.physical.history.${field}`,
+    );
+  }
+});
+
 test("a lace's heights conform in its settings, older links open at one height, and a damaged one is refused by its field", async () => {
   const { defaultLace } = await import("../web/lace/model");
   const { defaultPhysical } = await import("../web/lace/physical");

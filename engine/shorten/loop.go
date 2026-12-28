@@ -54,6 +54,10 @@ type LoopRequest struct {
 	Horizon float64 `json:"horizon"`
 	// Order is the polygon arm's order in time, 1 or 2 (0: 1).
 	Order int `json:"order,omitempty"`
+
+	// print lets the polygon arm take a print's solves (nest.go): twice the
+	// nodes, and printWork times the work.
+	print bool
 }
 
 // Admission is what admission measured, in units of the equal-area radius
@@ -108,6 +112,13 @@ const (
 	arcStep = 0.04
 	// The polygon arm's nodes by default and at most.
 	bgnNodes, bgnTo = 1024, 4096
+	// What a print's polygon may take: no frame of a motion waits on it.
+	// A slot a hundredth of the radius wide and half as deep as the loop takes
+	// 311 million node updates of the billion; the drawing's own limit stops it
+	// at a thousandth of its time.
+	printTo, printWork = 2 * bgnTo, 50
+	// How far, over the equal-area radius, a print's remeshing may move its loop.
+	printRemesh = 2e-5
 	// A neck must span this many node spacings.
 	neckSpacings = 4
 	// Checkpoints a user loop's film keeps: twice the seeds' 64, so a seek

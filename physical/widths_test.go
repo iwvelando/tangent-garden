@@ -84,6 +84,11 @@ func TestNarrowPartsAreWhatNoDiskOfTheNeedPasses(t *testing.T) {
 		{"a slab two blades pinch", func(x complex128) bool {
 			return strip(8, 8)(x) && !(math.Abs(real(x)) < 0.15 && math.Abs(imag(x)) > 0.6)
 		}, []string{narrowNeck}, 1.2, 0},
+		// The disk still passes from one side to the other, the long way around.
+		{"a ring pinched at one place", func(x complex128) bool {
+			return math.Abs(cmplx.Abs(x)-7) < 2 && !(math.Abs(imag(x)) < 0.15 && real(x) > 0 && math.Abs(real(x)-7) > 0.6)
+		}, []string{narrowNeck}, 1.2, 7},
+		{"a ring", func(x complex128) bool { return math.Abs(cmplx.Abs(x)-7) < 2 }, nil, 0, 0},
 		{"a lobe with a long arm", func(x complex128) bool { return disk(x, -5, 3) || strip(1.2, 8)(x) && real(x) > -5 }, []string{narrowArm}, 1.2, cmplx.NaN()},
 		{"a lobe with a short stub", func(x complex128) bool { return disk(x, -5, 3) || strip(1.2, 1)(x+1.9) && real(x) > -5 }, nil, 0, 0},
 		{"a corner of 60 degrees", wedge(60, 6), nil, 0, 0},

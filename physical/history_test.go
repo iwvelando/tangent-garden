@@ -131,7 +131,7 @@ func TestFilledHistoriesShowEveryOutlineBothWays(t *testing.T) {
 		for _, loop := range []*shorten.FrameRequest{flowerLoop(5, 0.3), drawnLoop(drawnLeaf)} {
 			q := with(historyRequest(loop, HistoryFilled), func(o *History) { o.Start, o.Order, o.Count = HistoryFromInside, order, 4 })
 			s, h := buildHistory(t, q)
-			x, err := shorten.NewPrintTracer(*loop, nil)
+			x, err := shorten.NewTracer(*loop, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -350,7 +350,7 @@ func TestALoopIsFollowedOnceForItsReliefs(t *testing.T) {
 	filled := with(historyRequest(leaf, HistoryFilled), func(o *History) { o.Start = HistoryFromInward })
 	forget()
 	names, _ := stages(ridges)
-	if !slices.Equal(names, []string{"follow", "nesting", "follow", "follow", "solid"}) {
+	if !slices.Equal(names, []string{"follow", "follow", "follow", "nesting", "solid"}) {
 		t.Errorf("the first relief: %v", names)
 	}
 	names, warm := stages(filled)
@@ -434,6 +434,13 @@ func TestHistoriesValidate(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, a)
 		}
 	}
+	// A bowl's rim crowded thin fails at its own landing, the highest, however
+	// broad what it stands on.
+	crowded := with(historyRequest(flowerLoop(5, 0.3), HistoryFilled), func(o *History) { o.Start, o.Order, o.Count = HistoryFromInward, OrderDown, 16 })
+	thin, _ := buildHistory(t, crowded)
+	if rim := planarCheck(t, thin, "terrace-widths"); rim.Status != StatusFail || !(rim.Value < 2) || !strings.Contains(rim.Detail, "terrace 16") || len(thin.Problems) == 0 {
+		t.Errorf("a crowded rim: %+v, %d places marked", rim, len(thin.Problems))
+	}
 	// A slot narrower than a gap may be closes up, though each outline nests.
 	q := with(historyRequest(drawnLoop(notchedDisk()), HistoryFilled), func(o *History) { o.Start, o.Count = HistoryFromInside, 4 })
 	q.Diameter, q.Grid = 80, 0.2
@@ -467,4 +474,46 @@ func TestHistoriesTakeASeatAndRisers(t *testing.T) {
 		t.Errorf("the ridges' steps took no profile: %+v", s.ClimbReport.Riser)
 	}
 	validated(t, s)
+}
+
+// Where a cell's corners alternate, its middle decides whether the terrace runs
+// through it: by the last outline that holds it, as at the corners.
+func TestAFilledHistorysCellsFollowTheLastOutline(t *testing.T) {
+	for _, order := range []string{OrderUp, OrderDown} {
+		q := with(historyRequest(flowerLoop(5, 0.3), HistoryFilled), func(o *History) { o.Start, o.Order = HistoryFromInside, order })
+		past, err := newHistory(&q, 1.6, 58, 2.4, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g, tier, err := past.grid(Plan{Clip: 58, Frame: 2, Outer: 60, Plaque: 60}, 0.5, 3, DefaultLimits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Off the nodes, every tier holds what its nearest node does, unless an
+		// outline runs between them.
+		held := map[int16]int{}
+		for k := range g.F {
+			x := g.At(k%g.NX, k/g.NX)
+			if cmplx.Abs(x) > 57 {
+				continue
+			}
+			same := true
+			for _, d := range []int{1, -1, g.NX, -g.NX} {
+				same = same && (g.F[k] < 0) == (g.F[k+d] < 0) && tier[k] == tier[k+d]
+			}
+			if !same {
+				continue
+			}
+			for l := range int16(6) {
+				if want := g.F[k] < 0 && tier[k] >= l; g.terrace.inside(x+complex(0.1, 0.1), l) != want {
+					t.Fatalf("%s: tier %d at %v: want %v", order, l, x, want)
+				} else if want {
+					held[l]++
+				}
+			}
+		}
+		if len(held) != 6 {
+			t.Errorf("%s: tiers seen %v", order, held)
+		}
+	}
 }

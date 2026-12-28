@@ -2567,12 +2567,22 @@ function App({
                     }),
                 }}
                 // A relief's example brings its own study, as a preset
-                // does, and opens Make physical over it.
+                // does, and opens Make physical over it. A loop's history opens
+                // over its flow, which opens over the study as it is.
                 reliefs={{
                   examples: reliefExamples,
-                  open: (index, _, via) => {
+                  open: (index, restoreFocus, via) => {
                     const { title, study } = reliefPresets[index];
                     const incoming = study();
+                    if (incoming.shorten)
+                      return shortenOwner.begin({
+                        study: {
+                          ...structuredClone(snapshot()),
+                          shorten: incoming.shorten,
+                        },
+                        via,
+                        restoreFocus,
+                      });
                     openStudy(-++presetAnimations.current, incoming);
                     openPhysical(incoming, via, title);
                   },
@@ -4636,11 +4646,11 @@ function Notebook() {
                       entry={reliefWorkshop}
                       onReturn={(settings, source, via) => {
                         reliefWorkshop.keep(settings, source);
-                        // Over the garden, recursive geometry or the
-                        // Mandelbrot and Julia sets, focus returns to it as
-                        // soon as the workshop closes; over the notebook,
-                        // once every overlay has.
-                        if (garden || recursive || escape)
+                        // Over the garden, curves that smooth themselves,
+                        // recursive geometry or the Mandelbrot and Julia sets,
+                        // focus returns to it as soon as the workshop closes;
+                        // over the notebook, once every overlay has.
+                        if (garden || shorten || recursive || escape)
                           restoreBeneath.current = () =>
                             reliefWorkshop.restoreFocus(via);
                         else
