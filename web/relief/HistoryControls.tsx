@@ -66,7 +66,11 @@ export function HistoryControls({
         historyHelp.form,
       )}
       {refused && (
-        <div className="riser-fits history-offers" role="group" aria-label="What would work">
+        <div
+          className="riser-fits history-offers"
+          role="group"
+          aria-label="What would work"
+        >
           {offered(refused).map((o) => (
             <button
               key={o.name}
