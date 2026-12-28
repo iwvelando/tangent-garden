@@ -123,12 +123,15 @@ test("a pursuit opens as arms on one clock, is followed by the moment, and leave
   );
   // 1/sin(π/7), the moment the polygon would close.
   await expect(ends(d)).toContainText(
-    "Equal speeds would bring all of them together by t = 2.305.",
+    "every arm within 0.125 mm of the rest. A full meeting would lie among them, by t = 2.305 at these equal speeds.",
   );
   await report.getByText("Each pursuer's arm").click();
   await expect(
     report.getByRole("list", { name: "Each pursuer" }).getByRole("listitem"),
   ).toHaveCount(7);
+  await expect(
+    report.getByText("Pursuers 1 and 7 are the first to touch"),
+  ).toBeVisible();
 
   // The clock: every pursuer at one height, r = 1 − t sin(π/7) from the center.
   const clock = field(d, "Follow the chase");
@@ -250,7 +253,7 @@ test("a slow pursuer caught early leaves the arms apart, on the same clock, and 
   const report = await prepared(d);
   await expect(verdict(d)).toHaveText(passes);
   await expect(ends(d)).toContainText(
-    "Pursuer 2 comes within the capture distance of pursuer 3 at t = 2.059, and the chase stops there for everyone. The arms end up to 16.9 mm apart, with nothing made up between them.",
+    "Pursuer 2 comes within the capture distance of pursuer 3 at t = 2.059, which stops the chase for everyone. The arms end up to 16.9 mm apart, with nothing made up between them.",
   );
   await expect(ends(d)).not.toContainText("Equal speeds");
   await report.getByText("Each pursuer's arm").click();
@@ -375,9 +378,9 @@ test("a moment reads every pursuer from one row", () => {
 test("each end is told apart from the others", () => {
   const apart = { together: false, spread: 12 };
   const says = (over: Partial<ChaseReport>) => chaseEnd(report(over));
-  expect(says({})).toContain("any later meeting would lie inside it");
+  expect(says({})).toContain("A full meeting would lie among them.");
   expect(says({ ...apart })).toContain(
-    "the chase stops there for everyone. The arms end up to 12 mm apart",
+    "which stops the chase for everyone. The arms end up to 12 mm apart",
   );
   expect(says({ ...apart, stop: "cut" })).toContain(
     "The climb is cut at t = 2",
@@ -389,7 +392,10 @@ test("each end is told apart from the others", () => {
     "The solver ran out of steps at t = 2",
   );
   expect(says({ to: 3 })).toContain("at t = 3, is never reached");
-  expect(says({ meetsBy: 2.1 })).toContain("together by t = 2.1.");
+  expect(says({ meetsBy: 2.1 })).toContain("by t = 2.1 at these equal");
+  expect(says({ ...apart, stop: "cut", meetsBy: 2.1 })).toContain(
+    "Equal speeds would bring them all together by t = 2.1.",
+  );
 });
 
 test("times stay with a pursuit, and a pursuit keeps only its own climb", () => {

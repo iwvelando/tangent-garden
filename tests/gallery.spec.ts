@@ -567,12 +567,12 @@ test("arrow keys move between cards", async ({ page }) => {
   await page.keyboard.press("ArrowDown");
   const below = page.locator("[data-example]:focus");
   expect((await below.boundingBox())!.y).toBeGreaterThan(top);
-  // End reaches the last card of all, recursive geometry's ancestry in 2D.
+  // End reaches the last card of all, the second chase that climbs in 2D.
   await page.keyboard.press("End");
   await expect(dialog.locator(".example-card:visible").last()).toBeFocused();
   await expect(page.locator(".example-card:focus")).toHaveAttribute(
-    "data-recursive-example",
-    "3",
+    "data-relief-example",
+    "4",
   );
 });
 

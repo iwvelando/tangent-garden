@@ -177,24 +177,24 @@ export function chaseEnd(r: ChaseReport): string {
       ? `Every pursuer comes within the capture distance of its target at t = ${t}`
       : `${capital(a)} comes within the capture distance of ${b} at t = ${t}`;
   const apart = `The arms end up to ${mm(r.spread)} apart, with nothing made up between them.`;
-  const meets =
-    r.meetsBy === undefined
-      ? ""
-      : ` Equal speeds would bring all of them together by t = ${readout(r.meetsBy, 4)}.`;
+  const by = r.meetsBy === undefined ? "" : readout(r.meetsBy, 4);
   const short =
     r.to > r.end + 1e-9 * Math.abs(r.to)
       ? ` The high rise, at t = ${readout(r.to, 4)}, is never reached.`
       : "";
+  // The polygon the pursuers form never grows, and equal speeds bound the time.
   const how = r.together
-    ? `${caught}, and the chase stops there for everyone. Every arm ends within ${mm(r.spread)} of the rest, and the polygon they form never grows, so any later meeting would lie inside it.`
-    : r.stop === "capture"
-      ? `${caught}, and the chase stops there for everyone. ${apart}`
-      : r.stop === "cut"
-        ? `The climb is cut at t = ${t}, with the chase still running. ${apart}`
-        : r.stop === "domain"
-          ? `The study ends at t = ${t}, with the chase still running. ${apart}`
-          : `The solver ran out of steps at t = ${t}, with the chase still running. ${apart}`;
-  return `${how}${meets}${short}`;
+    ? `${caught}, which stops the chase with every arm within ${mm(r.spread)} of the rest. A full meeting would lie among them${by && `, by t = ${by} at these equal speeds`}.`
+    : `${
+        r.stop === "capture"
+          ? `${caught}, which stops the chase for everyone.`
+          : r.stop === "cut"
+            ? `The climb is cut at t = ${t}, with the chase still running.`
+            : r.stop === "domain"
+              ? `The study ends at t = ${t}, with the chase still running.`
+              : `The solver ran out of steps at t = ${t}, with the chase still running.`
+      } ${apart}${by && ` Equal speeds would bring them all together by t = ${by}.`}`;
+  return `${how}${short}`;
 }
 export const contactText = (r: ChaseReport) =>
   r.contact

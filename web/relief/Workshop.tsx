@@ -2642,7 +2642,7 @@ function Report({
       )}
       {chase && (
         <p className="note" data-testid="chase-end">
-          {chaseEnd(chase)} {contactText(chase)}
+          {chaseEnd(chase)}
         </p>
       )}
       {s.climb?.riser && (
@@ -2692,6 +2692,7 @@ function Report({
       {chase && (
         <details className="lace-workshop-work">
           <summary>Each pursuer's arm</summary>
+          <p className="note">{contactText(chase)}</p>
           <ol className="fractal-levels" aria-label="Each pursuer">
             {chase.arms.map((_, i) => (
               <li key={i}>{armRow(chase, i)}</li>
