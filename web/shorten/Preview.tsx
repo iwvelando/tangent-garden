@@ -274,9 +274,9 @@ export function ShortenPreview({
     });
   };
   // A link saved with the workshop open, or its example, opens it over the
-  // flow.
+  // flow, by the tap or key that chose the example.
   useEffect(() => {
-    if (entry.study.shorten?.physical?.open) openPhysical("keyboard");
+    if (entry.study.shorten?.physical?.open) openPhysical(entry.via);
   }, []);
   // Whole-number fields are checked here, as the worker would, so the
   // refusal names the field without a round trip.
@@ -1170,7 +1170,10 @@ export function ShortenPreview({
             ref={physicalEntry}
             type="button"
             className="export"
-            disabled={!ready || playing || exporting}
+            // As the garden's: the workshop follows the loop itself, so the
+            // drawing need not be current, and a return before it is keeps the
+            // focus here.
+            disabled={!valid || playing || exporting}
             onClick={(e) =>
               openPhysical(e.detail === 0 ? "keyboard" : "pointer")
             }
