@@ -62,7 +62,7 @@ export class EngineClient {
       resolve: (value: any) => void;
       reject: (reason: Error) => void;
       timer?: ReturnType<typeof setTimeout>;
-      progress?: (p: FollowProgress) => void;
+      progress?: (p: any) => void;
     }
   >();
   constructor() {
@@ -77,7 +77,13 @@ export class EngineClient {
       this.pending.delete(data.id);
       if (data.error)
         task.reject(
-          new EngineError(data.error, data.field, data.sources, data.least),
+          new EngineError(
+            data.error,
+            data.field,
+            data.sources,
+            data.least,
+            data.history,
+          ),
         );
       else {
         // A planar, spatial or 4D result's large arrays arrive beside it.
@@ -101,7 +107,7 @@ export class EngineClient {
   private request(
     message: object,
     limit: number | null = 30000,
-    progress?: (p: FollowProgress) => void,
+    progress?: (p: any) => void,
   ): Promise<any> {
     if (this.closed)
       return Promise.reject(new Error("Numerical engine is closed."));
@@ -221,13 +227,18 @@ export class EngineClient {
   // a 2D study, an engraving's members or a garden, with the solid's
   // arrays and 3MF package. Each job runs on a client of its own:
   // disposing it cancels the job, and no time limit cuts it short.
-  async planarSolid(q: import("./relief/model").PlanarSolidMessage): Promise<{
+  // stage hears what a relief that takes a while is about to do.
+  async planarSolid(
+    q: import("./relief/model").PlanarSolidMessage,
+    stage?: (s: import("./relief/history").HistoryStage) => void,
+  ): Promise<{
     result: import("./relief/model").PlanarSolid;
     timings?: { prepare: number; bytes: number };
   }> {
     const reply = await this.request(
       { action: "planarSolid", planarSolid: q },
       null,
+      stage,
     );
     return { result: reply.result, timings: reply.timings };
   }
@@ -787,6 +798,9 @@ export class EngineError extends Error {
     // How many layers a relief's least step rises, when a profile's size did
     // not fit it (physical.RiserFit).
     readonly least?: number,
+    // Why a loop's outlines cannot be filled, and what would nest
+    // (physical.HistoryRefusal).
+    readonly history?: import("./relief/history").HistoryRefusal,
   ) {
     super(message);
   }

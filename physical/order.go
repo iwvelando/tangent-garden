@@ -182,9 +182,8 @@ type orderLine struct {
 
 // inOrder reports each member's height and what shows of it, along its curves
 // or, where the disk holds none of its own, its construction lines.
-func (r *ClimbReport) inOrder(c *climbField, q *PlanarSolidRequest, places []float64, lines []orderLine, paths []planarPath, shared map[string]int) {
-	r.Order = q.Climb.Order
-	for k, v := range q.Source.Values {
+func (r *ClimbReport) inOrder(c *climbField, values, places []float64, lines []orderLine, paths []planarPath, shared map[string]int) {
+	for k, v := range values {
 		r.Members = append(r.Members, ClimbMember{Index: k, Value: v, Top: c.top(places[k])})
 	}
 	r.sharedLines = shared

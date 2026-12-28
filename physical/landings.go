@@ -20,6 +20,7 @@ package physical
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"math/cmplx"
 	"slices"
@@ -601,7 +602,9 @@ func (s *PlanarSolid) coloredClimb(q PlanarSolidRequest, lim Limits) error {
 	if err != nil {
 		return err
 	}
-	record, err := json.Marshal(map[string]any{"colors": s.Colors.record()})
+	of := map[string]any{"colors": s.Colors.record()}
+	maps.Copy(of, s.sourceRecord)
+	record, err := json.Marshal(of)
 	if err != nil {
 		return err
 	}
@@ -656,6 +659,9 @@ func (r *ClimbReport) landingChecks(q PlanarSolidRequest) []CheckItem {
 	if r.Births != nil {
 		hint = "Use more layers per generation."
 	}
+	if r.History != nil {
+		hint = "Ask for fewer outlines, or a higher high rise."
+	}
 	var out []CheckItem
 	// Lines of one height alone have no rise between them to check; levels
 	// that all share a layer have none where one was asked for.
@@ -672,7 +678,10 @@ func (r *ClimbReport) landingChecks(q PlanarSolidRequest) []CheckItem {
 	if len(r.fins) > 0 {
 		pieces.Detail = fmt.Sprintf("thinner than %.3g mm where they stand on landing %s", q.Profile.XYDetail, strings.Join(r.finLandings(), ", "))
 	}
-	out = append(out, pieces)
+	// A filled history's parts are measured for themselves, on every landing.
+	if r.History == nil || r.History.Form != HistoryFilled {
+		out = append(out, pieces)
+	}
 	kept := CheckItem{ID: "landings", Label: "Landings", Evidence: Exact, Status: StatusPass, Value: float64(n), Limit: float64(r.Levels), Detail: "every level asked for has its own"}
 	if n < r.Levels {
 		kept.Status = StatusWarn

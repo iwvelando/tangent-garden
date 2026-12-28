@@ -166,6 +166,8 @@ type ClimbReport struct {
 	Turns *TurnReport `json:"turns,omitempty"`
 	// A packing's that climbs by generation (#777), in place of its lines.
 	Births *BirthReport `json:"births,omitempty"`
+	// A loop's (#783), whose outlines are Members by their times.
+	History *HistoryReport `json:"history,omitempty"`
 	// What a profile did to the steps (#948), nil where they are upright.
 	Riser *RiserReport `json:"riser,omitempty"`
 	// How many lines of each role every member draws alike.
@@ -2168,6 +2170,9 @@ func (r *ClimbReport) checks(q PlanarSolidRequest) []CheckItem {
 	if r.Births != nil {
 		out[0].Hint = "Use more layers per generation."
 		out = append(out, r.Births.check())
+	}
+	if r.History != nil {
+		out = append(out, r.historyChecks(q)...)
 	}
 	if r.Turns != nil {
 		if r.Turns.Reading == TurnsSigned {
