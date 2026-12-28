@@ -213,7 +213,8 @@ export const workshopSettings = {
         reliefEntry({
           args: 'study: PlanarStudy, via: "keyboard" | "pointer", name = physicalName(study.config, "custom"),',
           source: "studyRelief(study, name)",
-          opening: "defaultRelief(source.kind, studyRoles(study.layers))",
+          opening:
+            "openingFor( source, study, !!result?.contours && result.contours.discontinuities.length + result.contours.nonfinite > 0, )",
         }),
         // A link saved with the workshop open, over no other study.
         'if ( incoming.physical?.open && !incoming.loom && !incoming.garden && !incoming.lace && !incoming.shorten && !incoming.threeBody && !incoming.escape && !incoming.newton && !incoming.recursive ) openPhysical(incoming, "keyboard");',
@@ -232,7 +233,7 @@ export const workshopSettings = {
         'physical === undefined ? out : { ...out, physical: reliefLink(physical, "recursive.physical") }',
         // Called for settings a link carries and cannot keep (study-link.ts,
         // settleStudy).
-        'linkedGroups("2d", planarStudy, { physical: (p: ReliefPhysical) => openingRelief("curve", p), "garden.physical": (p: ReliefPhysical) => openingRelief("garden", p), "shorten.physical": (p: ReliefPhysical) => openingRelief("loop", p), "escape.physical": (p: EscapePhysical) => openingEscapeRelief(p), "recursive.physical": (p: ReliefPhysical) => openingRelief("fractal", p),',
+        'linkedGroups("2d", planarStudy, { physical: (p: ReliefPhysical, study) => openingStudyRelief(p, study), "garden.physical": (p: ReliefPhysical) => openingRelief("garden", p), "shorten.physical": (p: ReliefPhysical) => openingRelief("loop", p), "escape.physical": (p: EscapePhysical) => openingEscapeRelief(p), "recursive.physical": (p: ReliefPhysical) => openingRelief("fractal", p),',
       ],
     },
     "web/garden/Preview.tsx": {

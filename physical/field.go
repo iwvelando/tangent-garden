@@ -189,7 +189,7 @@ func PlanarLimits(q PlanarSolidRequest) Limits {
 	if q.Climb != nil && q.Climb.Turns != "" {
 		return TurnLimits
 	}
-	if q.History != nil {
+	if q.History != nil || q.Field != nil {
 		return HistoryLimits
 	}
 	return DefaultLimits

@@ -168,6 +168,11 @@ type ClimbReport struct {
 	Births *BirthReport `json:"births,omitempty"`
 	// A loop's (#783), whose outlines are Members by their times.
 	History *HistoryReport `json:"history,omitempty"`
+	// Field is an implicit field's levels (#785), in the same way.
+	Field *FieldReport `json:"field,omitempty"`
+	// The least distance between a filled field's level and the next, and which.
+	tread  float64
+	treads [2]int
 	// What a profile did to the steps (#948), nil where they are upright.
 	Riser *RiserReport `json:"riser,omitempty"`
 	// How many lines of each role every member draws alike.
@@ -2173,6 +2178,12 @@ func (r *ClimbReport) checks(q PlanarSolidRequest) []CheckItem {
 	}
 	if r.History != nil {
 		out = append(out, r.historyChecks(q)...)
+	}
+	if r.Field != nil {
+		if r.Levels == 1 {
+			out = out[1:] // one height climbs nowhere
+		}
+		out = append(out, r.Field.checks(q, r.tread, r.treads)...)
 	}
 	if r.Turns != nil {
 		if r.Turns.Reading == TurnsSigned {

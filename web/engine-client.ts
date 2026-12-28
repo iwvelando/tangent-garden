@@ -83,6 +83,7 @@ export class EngineClient {
             data.sources,
             data.least,
             data.history,
+            data.fieldBreaks,
           ),
         );
       else {
@@ -801,6 +802,8 @@ export class EngineError extends Error {
     // Why a loop's outlines cannot be filled, and what would nest
     // (physical.HistoryRefusal).
     readonly history?: import("./relief/history").HistoryRefusal,
+    // What keeps a field's levels from filling (physical.FieldRefusal).
+    readonly fieldBreaks?: import("./relief/field").FieldRefusal,
   ) {
     super(message);
   }

@@ -478,11 +478,16 @@ func (past *history) paths() []planarPath {
 	return out
 }
 
-// budget is how far an outline may be simplified, in millimeters: what of the
-// tolerance its own uncertainty leaves, up to the half every relief's lines have,
-// and at least a tenth.
-func (past *history) budget(tolerance, err float64) float64 {
-	return math.Max(tolerance/10, math.Min(tolerance/2, tolerance-err))
+func (past *history) budget(tolerance, err float64) float64 { return halfBudget(tolerance, err) }
+func (past *history) landings() *climbLevels                { return past.levels }
+func (past *history) fills() bool                           { return past.Form == HistoryFilled }
+func (past *history) heights() []float64                    { return past.places }
+func (past *history) values() []float64                     { return past.shares }
+func (past *history) attach(r *ClimbReport)                 { r.History = past.report }
+func (past *history) rename(err error) error                { return historyField(err) }
+
+func (past *history) climb() *Climb {
+	return &Climb{High: past.High, Levels: past.Count, Riser: past.Riser, Chamfer: past.Chamfer}
 }
 
 // uncertain is the most any outline is, in millimeters.
@@ -607,35 +612,11 @@ func (past *history) grid(p Plan, h, cap float64, lim Limits) (*Grid, []int16, e
 	return g, tier, nil
 }
 
-// filled reports a filled history as the climb it is, from the solid's own
-// faces: a landing each outline, and the upright walls between them.
+// filled reports a filled history as the climb it is: a landing each outline, and
+// the upright walls between them.
 func (past *history) filled(m *Mesh, framed bool) *ClimbReport {
 	l := past.levels
-	n := len(l.tops)
-	r := &ClimbReport{Low: l.tops[0], High: l.tops[n-1], Regions: n, Levels: n, FloorLayer: l.floor}
-	if framed {
-		r.Regions++
-		r.Roles = append(r.Roles, ClimbRole{"frame", l.tops[0], l.tops[0]})
-	}
-	area := make([]float64, n)
-	for i := 0; i < len(m.T); i += 3 {
-		a, b, c := m.vertex(m.T[i]), m.vertex(m.T[i+1]), m.vertex(m.T[i+2])
-		nx := (b[1]-a[1])*(c[2]-a[2]) - (b[2]-a[2])*(c[1]-a[1])
-		ny := (b[2]-a[2])*(c[0]-a[0]) - (b[0]-a[0])*(c[2]-a[2])
-		nz := (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0])
-		if nx == 0 && ny == 0 {
-			if k := slices.Index(l.tops, a[2]); k >= 0 && nz > 0 {
-				area[k] += nz / 2
-			}
-		} else if min(a[2], b[2], c[2]) >= l.tops[0] {
-			r.Walls += math.Hypot(nx, ny) / 2
-		}
-	}
-	below := l.floor
-	for k, z := range l.tops {
-		r.Landings = append(r.Landings, ClimbLanding{From: k + 1, To: k + 1, Asked: [2]float64{l.asked[k], l.asked[k]}, Top: z, First: below + 1, Layer: l.layer[k], Area: area[k]})
-		below = l.layer[k]
-	}
+	r := l.onFaces(m, framed)
 	// Every outline is a wall's whole top edge.
 	gap := float32(math.NaN())
 	for k, o := range past.trace.Outlines {

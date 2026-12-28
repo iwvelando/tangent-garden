@@ -33,12 +33,7 @@ import {
   ReliefWorkshopContext,
   type ReliefWorkshopEntry,
 } from "./relief/Context";
-import {
-  defaultRelief,
-  studyRelief,
-  studyRoles,
-  type ReliefPhysical,
-} from "./relief/model";
+import { openingFor, studyRelief, type ReliefPhysical } from "./relief/model";
 import { reliefFormats } from "./relief/formats";
 import { reliefPresets } from "./relief/examples";
 import { presetThreeBody } from "./threebody/model";
@@ -2125,7 +2120,14 @@ function App({
     reliefOwner.begin({
       source,
       settings:
-        settings ?? defaultRelief(source.kind, studyRoles(study.layers)),
+        settings ??
+        openingFor(
+          source,
+          study,
+          !!result?.contours &&
+            result.contours.discontinuities.length + result.contours.nonfinite >
+              0,
+        ),
       keep: setPhysical,
       link: (s) => ({ ...beneath, physical: s }),
       via,

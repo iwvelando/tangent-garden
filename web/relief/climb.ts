@@ -25,6 +25,7 @@ import {
 } from "./risers";
 import type { TurnReading, TurnReport } from "./turns";
 import type { BirthReport } from "./births";
+import type { FieldReport } from "./field";
 import type { HistoryReport } from "./history";
 
 // The rise above the floor at a line's far end, in millimeters; the relief is
@@ -118,6 +119,8 @@ export type ClimbReport = {
   // A loop's outlines at their times, in place of its lines, with members as
   // the outlines and their shares of the extinction time as values (#783).
   history?: HistoryReport;
+  // An implicit field's levels likewise, their values the members' (#785).
+  field?: FieldReport;
 };
 export type ClimbMember = {
   index: number;

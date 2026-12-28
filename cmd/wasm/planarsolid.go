@@ -29,7 +29,8 @@ import (
 // A line-density relief (#774) sends sections, its density across the plaque,
 // and envelope, its study's derived curve; a draft of one has no package.
 // A refusal is { error, field }, with least where a riser does not fit its step
-// and history where a loop's outlines do not nest (physical.HistoryRefusal).
+// history where a loop's outlines do not nest (physical.HistoryRefusal), and
+// fieldBreaks where a field's levels cannot fill (physical.FieldRefusal).
 // A second argument, a function, is called with each stage of a relief that
 // takes a while, as JSON (physical.Stage). Between calls only the last loop
 // followed is kept (physical/history.go).
@@ -61,6 +62,11 @@ func registerPlanarSolid() {
 			var no *physical.HistoryRefusal
 			if errors.As(err, &no) {
 				b, _ := json.Marshal(map[string]any{"error": no.Message, "field": no.Field, "history": no})
+				return string(b)
+			}
+			var gap *physical.FieldRefusal
+			if errors.As(err, &gap) {
+				b, _ := json.Marshal(map[string]any{"error": gap.Message, "field": gap.Field, "fieldBreaks": gap})
 				return string(b)
 			}
 			var fe *physical.FieldError

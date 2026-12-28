@@ -30,6 +30,9 @@ const (
 	// PlanarLoop is a closed loop as it evolves by curve shortening, its
 	// outlines at chosen times (history.go).
 	PlanarLoop = "loop"
+	// PlanarField is one implicit study, its field's levels at chosen values
+	// (implicit.go).
+	PlanarField = "field"
 	// PlanarPolylineKind is finite planar linework a consumer samples
 	// itself: polylines and whole circles, never filled regions.
 	PlanarPolylineKind = "polyline"
@@ -50,6 +53,8 @@ const (
 	RoleCircles = "circles"
 	// RoleOutlines is a loop's outlines at its times.
 	RoleOutlines = "outlines"
+	// RoleLevels is a field's levels.
+	RoleLevels = "levels"
 	// RoleLines is a polyline source's linework.
 	RoleLines = "lines"
 )
@@ -131,6 +136,9 @@ type PlanarSolidRequest struct {
 	// History stands a loop's outlines each at a height (#783): a loop's only
 	// form, and no other source's.
 	History *History `json:"history,omitempty"`
+	// Field stands an implicit study's levels each at a height (#785): a field's
+	// only form, and no other source's.
+	Field *FieldLevels `json:"field,omitempty"`
 	// Density raises the plaque where the source's straight construction
 	// lines crowd (#774), absent for one height.
 	Density *Density `json:"density,omitempty"`
@@ -143,7 +151,7 @@ type PlanarSolidRequest struct {
 // PlanarSource is a relief's source.
 //
 //   - Studies are engine.Requests as the notebook sends them: one for a
-//     curve, 2–32 for an engraving's members, each complete.
+//     curve or a field, 2–32 for an engraving's members, each complete.
 //   - Labels name an engraving's members, at most 120 bytes each.
 //   - Values are the members' values of the parameter that changes, which a
 //     climb in their order reads (order.go); the first and the last bound it.
@@ -408,11 +416,12 @@ func (q *PlanarSolidRequest) validate() error {
 		PlanarEngraving:    {RoleCurve, RoleConstruction, RoleConstructionLines},
 		PlanarGarden:       {RoleCircles},
 		PlanarLoop:         {RoleOutlines},
+		PlanarField:        {RoleLevels},
 		PlanarPolylineKind: {RoleLines},
 	}
 	allowed, ok := roles[src.Kind]
 	if !ok {
-		return bad("source.kind", "Choose a curve, an engraving, a garden, a loop or polylines.")
+		return bad("source.kind", "Choose a curve, an engraving, a garden, a loop, a field or polylines.")
 	}
 	if len(src.Name) > 120 {
 		return bad("source.name", "The source's name must be at most 120 bytes.")
@@ -449,19 +458,29 @@ func (q *PlanarSolidRequest) validate() error {
 		if q.History == nil {
 			return bad("history", "Choose how the loop's outlines stand.")
 		}
+	case PlanarField:
+		if len(src.Studies) != 1 {
+			return bad("source.studies", "A field is exactly one study.")
+		}
+		if q.Field == nil {
+			return bad("field", "Choose how the field's levels stand.")
+		}
 	case PlanarPolylineKind:
 		if len(src.Polylines)+len(src.Circles) == 0 {
 			return bad("source.polylines", "Enter at least one polyline or circle.")
 		}
 	}
-	if src.Kind != PlanarCurve && src.Kind != PlanarEngraving && len(src.Studies) > 0 {
-		return bad("source.studies", "Only a curve or an engraving has studies.")
+	if src.Kind != PlanarCurve && src.Kind != PlanarEngraving && src.Kind != PlanarField && len(src.Studies) > 0 {
+		return bad("source.studies", "Only a curve, an engraving or a field has studies.")
 	}
 	if src.Kind != PlanarGarden && len(src.Garden) > 0 {
 		return bad("source.garden", "Only a garden has garden settings.")
 	}
 	if src.Kind != PlanarLoop && (src.Loop != nil || q.History != nil) {
 		return bad("history", "Only a loop has a history.")
+	}
+	if src.Kind != PlanarField && q.Field != nil {
+		return bad("field", "Only an implicit field has levels.")
 	}
 	if src.Kind != PlanarPolylineKind && src.Disjoint {
 		return bad("source.disjoint", "Only polylines can be declared disjoint.")
@@ -479,6 +498,11 @@ func (q *PlanarSolidRequest) validate() error {
 	}
 	if q.History != nil {
 		if err := q.History.validate(q); err != nil {
+			return err
+		}
+	}
+	if q.Field != nil {
+		if err := q.Field.validate(q); err != nil {
 			return err
 		}
 	}
@@ -1528,6 +1552,8 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			q.Roles = []string{RoleCircles}
 		case PlanarLoop:
 			q.Roles = []string{RoleOutlines}
+		case PlanarField:
+			q.Roles = []string{RoleLevels}
 		default:
 			q.Roles = []string{RoleLines}
 		}
@@ -1577,8 +1603,8 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	// A garden's packing, and the circle in it that holds the rest.
 	var garden engine.GardenResult
 	rim := 0
-	// A loop's history.
-	var past *history
+	// A loop's history, or a field's levels.
+	var set standing
 	switch kind {
 	case PlanarCurve, PlanarEngraving:
 		var err error
@@ -1719,16 +1745,26 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		s.Scale = (R - q.Border - half) / s.Disk.Radius
 		s.Source.Points = len(paths)
 	case PlanarLoop:
-		var err error
-		if past, err = newHistory(&q, s.Levels.Rest, rho, margin, opt.tell); err != nil {
+		past, err := newHistory(&q, s.Levels.Rest, rho, margin, opt.tell)
+		if err != nil {
 			return nil, err
 		}
-		paths, places = past.paths(), past.places
+		set, paths, places = past, past.paths(), past.places
 		for _, p := range paths {
 			s.Source.Points += len(p.points) - 1
 		}
 		s.Scale, s.Automatic = past.scale, true
 		s.Disk = PlanarDisk{X: real(past.center), Y: imag(past.center), Radius: rho / past.scale}
+	case PlanarField:
+		im, err := newImplicit(&q, s.Levels.Rest, rho, margin, q.Tolerance)
+		if err != nil {
+			return nil, err
+		}
+		set, paths, places = im, im.paths(), im.places
+		for _, p := range paths {
+			s.Source.Points += len(p.points)
+		}
+		s.Scale, s.Automatic, s.Disk = im.scale, im.auto, im.disk
 	case PlanarPolylineKind:
 		for _, p := range q.Source.Polylines {
 			pts := make([]complex128, len(p.Points))
@@ -1861,8 +1897,8 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 				pts[k] = mm(z)
 			}
 			eps := q.Tolerance / 2
-			if past != nil {
-				eps = past.budget(q.Tolerance, p.err*S)
+			if set != nil {
+				eps = set.budget(q.Tolerance, p.err*S)
 			}
 			var simple []complex128
 			simple, dev = simplifyLine(pts, eps)
@@ -1890,8 +1926,8 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		}
 	}
 	s.Approximation.Bound = s.Approximation.Source + s.Approximation.Simplify
-	if past != nil {
-		// Each outline is simplified within what its own error leaves (budget):
+	if set != nil {
+		// Each line is simplified within what its own error leaves (budget):
 		// the farthest off counts, not the worst of each kind.
 		a := &s.Approximation
 		a.Bound = 0
@@ -2136,28 +2172,38 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		}
 		clip = R // whole circles, none of them cut
 	}
-	if past != nil {
-		climb = &Climb{High: past.High, Levels: past.Count, Riser: past.Riser, Chamfer: past.Chamfer}
+	if set != nil {
+		climb = set.climb()
 		if opt.tell != nil {
 			opt.tell(Stage{Name: "solid"})
 		}
 	}
 
 	var m *Mesh
-	if past != nil && past.Form == HistoryFilled {
-		g, tiers, err := past.grid(plan, h, cap, lim)
+	if set != nil && set.fills() {
+		g, tiers, err := set.grid(plan, h, cap, lim)
 		if err != nil {
 			return nil, err
 		}
 		s.Stats.Nodes = g.NX * g.NY
 		s.terraced = true
-		// The risers follow the outlines themselves.
-		s.Approximation = PlanarApproximation{Source: past.uncertain(), Bound: past.uncertain()}
+		// The risers follow the source's own edges.
+		s.Approximation = PlanarApproximation{Source: set.uncertain(), Bound: set.uncertain()}
 		sections := g.sections(tiers)
-		tops := past.levels.tops
+		im, _ := set.(*implicit)
+		if im != nil {
+			if err := im.sound(sections); err != nil {
+				return nil, err
+			}
+		}
+		tops := set.landings().tops
 		s.widths = sections.everyTier(len(tops), q.Design.LineNeed(q.Profile), rho, base.Framed)
 		for t := range tops {
 			s.gaps = append(s.gaps, sections.channels(t, need, rho, base.Framed))
+		}
+		if im != nil {
+			im.touching(s.widths, q.Design.LineNeed(q.Profile))
+			im.touching(s.gaps, need)
 		}
 		lap("contour")
 		var runs []stepRun
@@ -2168,8 +2214,11 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			return nil, fillRefusal(err, h)
 		}
 		s.Top = tops[len(tops)-1]
-		s.ClimbReport = past.filled(m, base.Framed)
-		s.ClimbReport.History = past.report
+		s.ClimbReport = set.filled(m, base.Framed)
+		set.attach(s.ClimbReport)
+		if im != nil {
+			s.ClimbReport.tread, s.ClimbReport.treads = im.tread()
+		}
 		g = nil
 		runtime.GC()
 	} else if t := opt.terrace; t != nil && t.fill {
@@ -2283,8 +2332,8 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			if n := climb.Levels; n > 0 {
 				lv = newClimbLevels(equalLevels(n), s.Levels.Rest, q.Design.Relief, climb.High, q.Profile)
 			}
-			if past != nil {
-				lv = past.levels
+			if set != nil {
+				lv = set.landings()
 			}
 			frameAt := 0.0
 			if turns != nil {
@@ -2332,8 +2381,9 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 						}
 					}
 					values := q.Source.Values
-					if past != nil {
-						values, s.ClimbReport.History = past.shares, past.report
+					if set != nil {
+						values = set.values()
+						set.attach(s.ClimbReport)
 					} else {
 						s.ClimbReport.Order = climb.Order
 					}
@@ -2390,8 +2440,8 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			if q.Births != nil {
 				err = bornField(err)
 			}
-			if past != nil {
-				err = historyField(err)
+			if set != nil {
+				err = set.rename(err)
 			}
 			return nil, fillRefusal(err, h)
 		}
@@ -2462,8 +2512,8 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	} else {
 		settings, err = json.Marshal(asked)
 	}
-	if past != nil && err == nil {
-		s.sourceRecord = past.record()
+	if set != nil && err == nil {
+		s.sourceRecord = set.record()
 		record, err = json.Marshal(s.sourceRecord)
 	}
 	if err != nil {
@@ -2472,7 +2522,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	s.Settings = settings
 	name := q.Source.Name
 	if name == "" {
-		name = map[string]string{PlanarCurve: "Planar curve", PlanarEngraving: "Finite engraving", PlanarGarden: "Apollonian garden", PlanarLoop: "A loop's history", PlanarPolylineKind: "Planar linework"}[kind]
+		name = map[string]string{PlanarCurve: "Planar curve", PlanarEngraving: "Finite engraving", PlanarGarden: "Apollonian garden", PlanarLoop: "A loop's history", PlanarField: "A field's levels", PlanarPolylineKind: "Planar linework"}[kind]
 	}
 	var pkg bytes.Buffer
 	title := fmt.Sprintf("%s, %s, %s mm", name, q.Design.Treatment, strconv.FormatFloat(q.Diameter, 'f', -1, 64))
@@ -2563,8 +2613,11 @@ func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []Chec
 		if q.History != nil {
 			hint = "Ask for fewer outlines, enlarge the plaque, or choose ridges."
 		}
+		if q.Field != nil {
+			hint = "Choose levels farther from where they meet or vanish, enlarge the plaque, or choose raised lines."
+		}
 		out = append(out, widthCheck("terrace-widths", "Terraces' narrowest width", "terrace", s.widths, q.Design.LineNeed(q.Profile), hint))
-		if q.History != nil {
+		if q.History != nil || q.Field != nil {
 			out = append(out, widthCheck("terrace-gaps", "Channels beside the terraces", "channel", s.gaps, q.Design.CellNeed(q.Profile), hint))
 		}
 	}
@@ -2641,6 +2694,8 @@ func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []Chec
 	}
 	if s.terraced && q.History != nil {
 		approx.Detail = fmt.Sprintf("terrace edges lie within about %.3g mm of the flow's own outlines", ap.Bound)
+	} else if s.terraced && q.Field != nil {
+		approx.Detail = "terrace edges are found on F itself, and follow each level between the grid's lines"
 	} else if s.terraced {
 		approx.Detail = fmt.Sprintf("terrace edges follow the sampled field, within %.3g mm of the level set it samples", ap.Bound)
 	}

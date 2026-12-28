@@ -249,7 +249,12 @@ func (ts *terraceSource) grid(p Plan, h, cap float64, lim Limits, c0 complex128,
 		return nil, nil, err
 	}
 	ts.fillBands()
-	plane := func(x complex128) complex128 { return c0 + x/complex(scale, 0) }
+	return bandGrid(g, p, h, func(x complex128) (int, bool) { return ts.bandAt(c0 + x/complex(scale, 0)) })
+}
+
+// bandGrid makes a plan's empty field g the terraces of the bands bandAt gives,
+// 0 for the floor, at each point of the plaque inside the clip, or says it cannot.
+func bandGrid(g *Grid, p Plan, h float64, bandAt func(x complex128) (int, bool)) (*Grid, []int16, error) {
 	n := g.NX * g.NY
 	tier := make([]int16, n)
 	for k := range n {
@@ -258,7 +263,7 @@ func (ts *terraceSource) grid(p Plan, h, cap float64, lim Limits, c0 complex128,
 		if r >= p.Clip {
 			continue
 		}
-		b, ok := ts.bandAt(plane(x))
+		b, ok := bandAt(x)
 		if !ok {
 			return nil, nil, errBand
 		}
@@ -303,7 +308,7 @@ func (ts *terraceSource) grid(p Plan, h, cap float64, lim Limits, c0 complex128,
 			// past reports whether the point t along the edge has reached
 			// the target band; it holds at the higher band's end.
 			past := func(t float64) bool {
-				bt, ok := ts.bandAt(plane(a + complex(t, 0)*(b-a)))
+				bt, ok := bandAt(a + complex(t, 0)*(b-a))
 				if !ok {
 					failed = true
 				}
@@ -327,7 +332,7 @@ func (ts *terraceSource) grid(p Plan, h, cap float64, lim Limits, c0 complex128,
 		inside: func(x complex128, t int16) bool {
 			r := cmplx.Abs(x)
 			if r < p.Clip {
-				b, ok := ts.bandAt(plane(x))
+				b, ok := bandAt(x)
 				if !ok {
 					failed = true
 				}
