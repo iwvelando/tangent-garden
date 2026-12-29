@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"tangentgarden/engine"
 )
@@ -747,6 +748,43 @@ func TestTurnsFillOnlyClosedOpenings(t *testing.T) {
 	}
 	if c := planarCheck(t, s, "simplified"); !strings.Contains(c.Detail, "closed openings") {
 		t.Errorf("%+v", c)
+	}
+	// One 1.4 mm across is large enough, and all of it stays, its narrow ends too.
+	q = turning(t, TurnsMagnitude, 0, oval(1, 0.036))
+	q.Design.Simplify = true
+	s = buildPlanar(t, q)
+	validated(t, s)
+	if z := heightOver(s.Solid, 0); s.Simplified.FilledArea > 0 || math.Abs(z-1.6) > 1e-6 {
+		t.Errorf("%g mm² of the larger opening filled, its middle at %g mm", s.Simplified.FilledArea, z)
+	}
+}
+
+// Two closed curves that start at one place are linked there, the end of the first to
+// the second. Following the first past its end goes round the second for good, and
+// asking whose a wall is must still come to an end where all of that one is near.
+func TestTurnsSharedStartsEnd(t *testing.T) {
+	ring := func(middle, from complex128, n int) (out []climbStroke) {
+		at := func(k int) complex128 { return middle + from*cmplx.Rect(1, 2*math.Pi*float64(k%n)/float64(n)) }
+		for k := range n {
+			a, b := at(k), at(k+1)
+			d := (b - a) / complex(cmplx.Abs(b-a), 0)
+			out = append(out, climbStroke{a: a, b: b, s0: 1, s1: 1, chain: true, m0: d, m1: d})
+		}
+		return out
+	}
+	c := newClimbField(append(ring(2, 18, 200), ring(complex(20, -0.4), complex(0, 0.4), 12)...), 1, 45, 50, 1, true, 50, 1.6, 1, 9, 0, nil)
+	e := &stepEnds{c: c, h: 0.2}
+	done := make(chan bool, 1)
+	go func() {
+		for k := range 1600 {
+			e.shared(complex(19+float64(k%40)/20, -2+float64(k/40)/20))
+		}
+		done <- true
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("following the lines never ends")
 	}
 }
 

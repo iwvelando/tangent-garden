@@ -602,7 +602,9 @@ const taperAlong = 0.94
 
 // taper draws out the end of a line that stops beside a higher one's wall, where it
 // has run into it: the blunt end left across the ledge goes on along that wall for as
-// far as the straight way there stays clear of it. The wall itself does not move.
+// far as the straight way there stays clear of it. The wall itself does not move. Where
+// lines are not cut short their round ends and bends are their own, so there the way
+// goes no farther off them than iron moves a place.
 func (e *stepEnds) taper(p int32) {
 	if len(e.at[p]) != 3 || cmplx.Abs(e.pts[p]) > e.c.clip-taperRun {
 		return
@@ -702,6 +704,9 @@ func (e *stepEnds) drawOut(p, low, over, own int32) bool {
 		if len(e.at[to]) != 2 || to == q || !e.free(q, e.pts[to], to, 1e-3*e.h, but...) {
 			continue
 		}
+		if !e.c.tapers && e.strays(own, e.pts[q], e.pts[to]) > ironWithin {
+			continue
+		}
 		// The strip that becomes the ledge's, all round.
 		strip := append(append([]int32{q}, turned...), p)
 		slices.Reverse(strip[1 : 1+len(turned)])
@@ -733,6 +738,25 @@ func (e *stepEnds) drawOut(p, low, over, own int32) bool {
 		return true
 	}
 	return false
+}
+
+// strays is how far the straight way from a to b goes, at most, from the sides of the
+// lines that stand there as high as label l.
+func (e *stepEnds) strays(l int32, a, b complex128) (most float64) {
+	steps := math.Ceil(cmplx.Abs(b-a)/e.h) + 1
+	for n := range int(steps) + 1 {
+		x := a + complex(float64(n)/steps, 0)*(b-a)
+		least := math.Inf(1)
+		i, j := e.c.place(x)
+		for _, s := range e.c.buckets[j*e.c.n+i] {
+			u, _ := e.c.strokes[s].between(x)
+			if _, z := e.c.face(s, u); z > e.c.height(l, x)-chainWeld {
+				least = math.Min(least, e.c.strokes[s].from(x))
+			}
+		}
+		most = math.Max(most, least-e.c.half)
+	}
+	return most
 }
 
 // ironWithin is how far, in millimeters, a place on a wall may be moved to take a jog
@@ -837,10 +861,10 @@ func (e *stepEnds) shared(x complex128) bool {
 	if first < 0 {
 		return true // no line's side
 	}
-	// The stretches of one pass follow each other.
+	// The stretches of one pass follow each other, round and round where it closes.
 	pass := []int32{near[first]}
 	for way := range 2 {
-		for s := e.c.links[near[first]][way]; s >= 0 && s != near[first] && reaches(s); s = e.c.links[s][way] {
+		for s := e.c.links[near[first]][way]; s >= 0 && !slices.Contains(pass, s) && reaches(s); s = e.c.links[s][way] {
 			pass = append(pass, s)
 		}
 	}

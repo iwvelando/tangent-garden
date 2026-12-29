@@ -765,6 +765,104 @@ func TestChaseWallsHaveNoStripes(t *testing.T) {
 	}
 }
 
+// Smoothing the walls that lines share puts nothing beside them: the outline of the
+// plan lies nowhere farther off every line than a place on a wall may move. An arm
+// that starts beside another keeps its round end, and a curve its bends.
+func TestSharedWallsStayOnTheLines(t *testing.T) {
+	const most = ironWithin + endRim
+	// The outline's farthest place from the lines' own edge, of its corners and its
+	// sides' middles. The lines are places on them close together, and 2 mm wide.
+	farthest := func(s *PlanarSolid, line []complex128) (off float64, at complex128, sides int) {
+		key := func(x complex128) [2]int { return [2]int{int(math.Floor(real(x))), int(math.Floor(imag(x)))} }
+		near := map[[2]int][]complex128{}
+		for _, x := range line {
+			near[key(x)] = append(near[key(x)], x)
+		}
+		m := s.Solid
+		for i := 0; i < len(m.T); i += 3 {
+			for k := range 3 {
+				a, b, o := m.vertex(m.T[i+k]), m.vertex(m.T[i+(k+1)%3]), m.vertex(m.T[i+(k+2)%3])
+				x, y := complex(a[0], a[1]), complex(b[0], b[1])
+				if a[2] != s.Levels.Rest || b[2] != s.Levels.Rest || o[2] <= a[2] || cmplx.Abs(x) > s.Clip-1.5 || cmplx.Abs(y) > s.Clip-1.5 {
+					continue
+				}
+				sides++
+				for _, x := range [2]complex128{x, (x + y) / 2} {
+					d, c := 3.0, key(x)
+					for n := range 49 {
+						for _, y := range near[[2]int{c[0] + n%7 - 3, c[1] + n/7 - 3}] {
+							d = math.Min(d, cmplx.Abs(x-y))
+						}
+					}
+					if d-1 > off {
+						off, at = d-1, x
+					}
+				}
+			}
+		}
+		return off, at, sides
+	}
+	for _, levels := range []int{0, 12} {
+		// Every other pursuer starts nearer the middle, where its neighbor runs past.
+		p := regularStart(14, 0, 2, .1, 1)
+		for j := range p {
+			if j%2 == 1 {
+				p[j].X, p[j].Y = p[j].X*.8, p[j].Y*.8
+			}
+		}
+		q := chasing(t, p, .001, 0, 3)
+		q.Climb = &Climb{High: 12, Levels: levels}
+		t.Run(fmt.Sprintf("arms, %d landings", levels), func(t *testing.T) {
+			s := buildPlanar(t, q)
+			soundMesh(t, s.Solid)
+			st, err := chaseStudy(q.Source.Studies)
+			if err != nil {
+				t.Fatal(err)
+			}
+			run, err := engine.RunChase(st.Curve)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var line []complex128
+			for k := range 6001 {
+				for _, x := range run.At(s.ClimbReport.Chase.End * float64(k) / 6000) {
+					line = append(line, s.at(complex(x.X, x.Y)))
+				}
+			}
+			if off, at, sides := farthest(s, line); off > most || sides < 1000 {
+				t.Errorf("of %d sides the farthest is %.3f mm off the arms, at %.2f", sides, off, at)
+			}
+		})
+	}
+	for name, c := range map[string]struct {
+		a, b, c, d, f, g, h float64
+		p, q, u, v          int
+		reading             string
+		diameter            float64
+		levels              int
+	}{
+		"a bend in landings": {1.091, .929, 1.637, 1, 1.845, 5.985, 4.370, 3, 5, 2, 3, TurnsMagnitude, 120, 12},
+		"a close crossing":   {1.804, 1.047, 1.171, .877, 1.129, 1.744, 1.560, 2, 4, 1, 3, TurnsSigned, 90, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			q := turning(t, c.reading, 0, bent{lo: 0, hi: 2 * math.Pi,
+				x: fmt.Sprintf("%g*cos(%d*t)+%g*cos(%d*t+%g)", c.a, c.p, c.b, c.q, c.f),
+				y: fmt.Sprintf("%g*sin(%d*t+%g)+%g*sin(%d*t+%g)", c.c, c.u, c.g, c.d, c.v, c.h)})
+			q.Diameter, q.Climb.Levels = c.diameter, c.levels
+			s := buildPlanar(t, q)
+			soundMesh(t, s.Solid)
+			var line []complex128
+			for k := range 40000 {
+				a := 2 * math.Pi * float64(k) / 40000
+				line = append(line, s.at(complex(c.a*math.Cos(float64(c.p)*a)+c.b*math.Cos(float64(c.q)*a+c.f), c.c*math.Sin(float64(c.u)*a+c.g)+c.d*math.Sin(float64(c.v)*a+c.h))))
+			}
+			if off, at, sides := farthest(s, line); off > most || sides < 500 {
+				t.Errorf("of %d sides the farthest is %.3f mm off the curve, at %.2f", sides, off, at)
+			}
+		})
+	}
+}
+
 // Landings, a step's profile, filaments and a seat apply to the arms as to any
 // climb, and the package's own settings build it again.
 func TestChaseLandingsFilamentsAndSeat(t *testing.T) {
