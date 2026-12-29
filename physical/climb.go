@@ -68,20 +68,26 @@ const (
 //     stands at full height, in the study's units, 0 for automatic.
 //   - From and To, for a pursuit's arms alone (#786, pursuit.go), are the times
 //     that stand low and high, in the study's own; absent, the chase's first and
-//     last.
+//     last. A vector field's lines have them too (#787, streamline.go): absent,
+//     its study's own start and the last moment a line is known.
+//   - Flow, FlowTime or FlowSpeed, for a vector field's lines alone, is what their
+//     height tells, and FullSpeed the speed that stands at full height, in the
+//     study's units, 0 for automatic.
 //   - Riser, RiserFoot, RiserBoth or RiserSlope, shapes the steps between
 //     landings, upright without it (#948, risers.go), and Chamfer is its size
 //     in ordinary layers where it has one.
 type Climb struct {
-	High    float64  `json:"high"`
-	Levels  int      `json:"levels,omitempty"`
-	Order   string   `json:"order,omitempty"`
-	Turns   string   `json:"turns,omitempty"`
-	Full    float64  `json:"full,omitempty"`
-	From    *float64 `json:"from,omitempty"`
-	To      *float64 `json:"to,omitempty"`
-	Riser   string   `json:"riser,omitempty"`
-	Chamfer int      `json:"chamfer,omitempty"`
+	High      float64  `json:"high"`
+	Levels    int      `json:"levels,omitempty"`
+	Order     string   `json:"order,omitempty"`
+	Turns     string   `json:"turns,omitempty"`
+	Full      float64  `json:"full,omitempty"`
+	From      *float64 `json:"from,omitempty"`
+	To        *float64 `json:"to,omitempty"`
+	Flow      string   `json:"flow,omitempty"`
+	FullSpeed float64  `json:"fullSpeed,omitempty"`
+	Riser     string   `json:"riser,omitempty"`
+	Chamfer   int      `json:"chamfer,omitempty"`
 }
 
 func (c *Climb) validate(q *PlanarSolidRequest) error {
@@ -96,6 +102,9 @@ func (c *Climb) validate(q *PlanarSolidRequest) error {
 		return bad("climb.levels", fmt.Sprintf("Landings must be a whole number, 2–%s.", grouped(maxClimbLevels)))
 	}
 	if err := c.validateChase(q); err != nil {
+		return err
+	}
+	if err := c.validateFlow(q); err != nil {
 		return err
 	}
 	if err := c.validateOrder(&q.Source); err != nil {
@@ -180,6 +189,8 @@ type ClimbReport struct {
 	Field *FieldReport `json:"field,omitempty"`
 	// Chase is a pursuit's (#786), whose arms climb in time.
 	Chase *ChaseReport `json:"chase,omitempty"`
+	// Flow is a vector field's (#787), whose lines stand by their time or speed.
+	Flow *FlowReport `json:"flow,omitempty"`
 	// The least distance between a filled field's level and the next, and which.
 	tread  float64
 	treads [2]int
@@ -327,7 +338,10 @@ type climbField struct {
 	strokes []climbStroke
 	// sphere is a bowl's design sphere, where widths and radii are measured,
 	// nil for a disk's plane (#780).
-	sphere    *Sphere
+	sphere *Sphere
+	// tapers says that a line may end beside another it has run into (settle,
+	// streamline.go): what stood out of it then narrows away along that one's wall.
+	tapers    bool
 	half      float64
 	clip      float64
 	radius    float64
@@ -910,6 +924,19 @@ func (k *climbCell) leaves(p, q complex128, l int32, halvings int) (t float64, n
 	return (lo + hi) / 2, next
 }
 
+// leavesPlan is where, on the way from p to q, the plan ends.
+func (k *climbCell) leavesPlan(p, q complex128) float64 {
+	lo, hi := 0.0, 1.0
+	for range climbHalvings {
+		if mid := (lo + hi) / 2; k.label(p+complex(mid, 0)*(q-p)) != 0 {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return lo
+}
+
 // climbWalk follows the border of one region, the tallest of those that
 // meet in a cell, from where it enters the cell to where it leaves. So what
 // meets it does so on its own edge, which is as smooth as its line.
@@ -1078,6 +1105,13 @@ func (c *climbField) sweep(g *Grid, lab []int32) {
 			if below < 0 {
 				continue
 			}
+			// Where a line stops over another that runs on, what shows of that one beside
+			// the round end is the wall's, not a dent in it.
+			if above > 0 && c.tapers {
+				if s, e, ok := c.endAt(x, above, 1.5*g.H); ok && c.beneath(s, e) {
+					below = above
+				}
+			}
 			for _, k := range nodes {
 				lab[k] = below
 			}
@@ -1174,14 +1208,28 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 		if mid := (p + q) / 2; c.taller(lab[k], lab[l], mid) {
 			own := stood(k)
 			t, beyond = s.leaves(p, q, own, climbHalvings)
-			if runs && lab[l] == 0 && beyond != 0 {
+			if c.tapers && lab[l] == 0 && (s.label(p) != own || beyond != 0 && c.levelWith(own, beyond, p+complex(t, 0)*(q-p))) {
+				// A patch taken into this region, or a line whose top is level with
+				// this one's: the wall is where the plan ends.
+				t, end = s.leavesPlan(p, q), true
+			}
+			if runs && !end && lab[l] == 0 && beyond != 0 {
 				t, end = c.lineEnds(s, p, q, own, t)
+			}
+			if c.tapers && !end && beyond != lab[l] {
+				t = c.sideOf(s, p, q, own, t)
 			}
 		} else {
 			own := stood(l)
 			t, beyond = s.leaves(q, p, own, climbHalvings)
-			if runs && lab[k] == 0 && beyond != 0 {
+			if c.tapers && lab[k] == 0 && (s.label(q) != own || beyond != 0 && c.levelWith(own, beyond, q+complex(t, 0)*(p-q))) {
+				t, end = s.leavesPlan(q, p), true
+			}
+			if runs && !end && lab[k] == 0 && beyond != 0 {
 				t, end = c.lineEnds(s, q, p, own, t)
+			}
+			if c.tapers && !end && beyond != lab[k] {
+				t = c.sideOf(s, q, p, own, t)
 			}
 			t = 1 - t
 		}
@@ -2205,6 +2253,9 @@ func (r *ClimbReport) checks(q PlanarSolidRequest) []CheckItem {
 	}
 	if r.Chase != nil {
 		out = append(out, r.Chase.check())
+	}
+	if r.Flow != nil {
+		out = append(out, r.Flow.checks()...)
 	}
 	if low, why := whyLow(r.contacts); low > 0 {
 		out = append(out, CheckItem{ID: "climb-low", Label: "Rays that stay low", Evidence: Exact, Status: StatusWarn, Value: float64(low),

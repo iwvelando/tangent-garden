@@ -3206,6 +3206,7 @@ const settingsModules = [
   "web/relief/model.ts",
   "web/relief/pursuit.ts",
   "web/relief/risers.ts",
+  "web/relief/streamline.ts",
 ];
 
 test("every workshop settings module still stands apart in this repository", () => {

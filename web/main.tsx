@@ -2109,9 +2109,11 @@ function App({
       : // Its construction is not printed.
         c.curve.format === "pursuit"
         ? "Cyclic pursuit"
-        : `${studyName(c)
-            .replace(/-/g, " ")
-            .replace(/^./, (x) => x.toUpperCase())} study`;
+        : c.curve.format === "field"
+          ? "Vector field"
+          : `${studyName(c)
+              .replace(/-/g, " ")
+              .replace(/^./, (x) => x.toUpperCase())} study`;
   const openPhysical = (
     study: PlanarStudy,
     via: "keyboard" | "pointer",

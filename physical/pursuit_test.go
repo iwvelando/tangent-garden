@@ -1,6 +1,7 @@
 package physical
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -91,10 +92,15 @@ func rk4(p []engine.Pursuer, lo, hi float64, n, sub int) [][]complex128 {
 // armTruth is the surface the arms should make: at a point, the latest moment
 // whose place on an arm is nearest it in its own neighborhood and within a line's
 // half width. arms are dense places in millimeters, one row a moment.
+//
+// own, when there is one, gives each arm a height of its own at each moment. A place
+// that is not a number is a moment the arm has no part in.
 type armTruth struct {
 	at   []float64 // each moment's height
+	own  [][]float64
 	arms [][]complex128
 	half float64
+	edge float64             // how near an arm's edge is left alone, 0.12 mm when 0
 	near map[[2]int][][2]int // the moments and arms by place, in squares as wide as a line
 }
 
@@ -104,17 +110,20 @@ func (a *armTruth) cell(x complex128) [2]int {
 
 // at x: the height, 0 where no arm reaches, and whether nothing changes nearby.
 func (a *armTruth) height(x complex128) (z float64, sure bool) {
-	const near = 0.12
+	near := cmp.Or(a.edge, 0.12)
 	if a.near == nil {
 		a.near = map[[2]int][][2]int{}
 		for k, row := range a.arms {
 			for j, y := range row {
+				if cmplx.IsNaN(y) {
+					continue
+				}
 				a.near[a.cell(y)] = append(a.near[a.cell(y)], [2]int{k, j})
 			}
 		}
 	}
 	in, out := 0.0, 0.0
-	last := len(a.at) - 1
+	last := len(a.arms) - 1
 	at := a.cell(x)
 	for c := range 9 {
 		for _, m := range a.near[[2]int{at[0] + c%3 - 1, at[1] + c/3 - 1}] {
@@ -123,9 +132,15 @@ func (a *armTruth) height(x complex128) (z float64, sure bool) {
 			if d > a.half+near || k > 0 && cmplx.Abs(x-a.arms[k-1][j]) < d || k < last && cmplx.Abs(x-a.arms[k+1][j]) < d {
 				continue
 			}
-			out = math.Max(out, a.at[k])
+			z := 0.0
+			if a.own != nil {
+				z = a.own[k][j]
+			} else {
+				z = a.at[k]
+			}
+			out = math.Max(out, z)
 			if d <= a.half-near {
-				in = math.Max(in, a.at[k])
+				in = math.Max(in, z)
 			}
 		}
 	}

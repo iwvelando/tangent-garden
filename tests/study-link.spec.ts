@@ -6930,6 +6930,43 @@ test("a field's levels conform in a study's settings, links from before them ope
   }
 });
 
+test("a flow's reading and full speed conform in its settings, links from before them open without either, and a damaged one is refused by its field", async () => {
+  const { defaultRelief } = await import("../web/relief/model");
+  const { presets } = await import("../web/presets");
+  const study = planarPreset(
+    presets.findIndex((p) => p.title === "Pendulum phase portrait"),
+  );
+  expect(planarStudy(study)).not.toHaveProperty("physical");
+  const having = (climb: unknown) => ({
+    ...study,
+    physical: { ...defaultRelief("flow"), open: true, climb },
+  });
+  for (const climb of [
+    { high: 9 },
+    { high: 9, flow: "time" },
+    { high: 9, from: -1.5, flow: "speed", fullSpeed: 0.25, levels: 5 },
+  ]) {
+    const saved = planarStudy(having(climb) as never);
+    expect(saved).toEqual(having(climb));
+    const decoded = await readStudyLink(await writeStudyLink("2d", saved));
+    expect(planarStudy(decoded.study)).toEqual(saved);
+  }
+  for (const [climb, at] of [
+    [{ high: 9, flow: "length" }, "flow"],
+    [{ high: 9, flow: "speed", fullSpeed: -1 }, "fullSpeed"],
+    [{ high: 9, fullSpeed: "2" }, "fullSpeed"],
+  ] as const) {
+    let error: unknown;
+    try {
+      planarStudy(having(climb) as never);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(LinkError);
+    expect((error as LinkError).field).toBe(`physical.climb.${at}`);
+  }
+});
+
 test("a chase's times conform in its settings, links from before them open without any, and a damaged one is refused by its field", async () => {
   const { defaultRelief } = await import("../web/relief/model");
   const { presets } = await import("../web/presets");

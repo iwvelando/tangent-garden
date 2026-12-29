@@ -181,13 +181,14 @@ var DensityLimits = Limits{
 }
 
 // PlanarLimits is the ceilings a planar request builds under in the app: a
-// line-density relief's, a turning curve's, which a pursuit's arms are built as, a
+// line-density relief's, a turning curve's, which a pursuit's arms and a
+// vector field's lines are built as, a
 // loop's history's, or DefaultLimits.
 func PlanarLimits(q PlanarSolidRequest) Limits {
 	if q.Density != nil {
 		return DensityLimits
 	}
-	if q.Climb != nil && (q.Climb.Turns != "" || q.Source.Kind == PlanarPursuit) {
+	if q.Climb != nil && (q.Climb.Turns != "" || q.Source.Kind == PlanarPursuit || q.Source.Kind == PlanarFlow) {
 		return TurnLimits
 	}
 	if q.History != nil || q.Field != nil {

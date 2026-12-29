@@ -1272,7 +1272,7 @@ A disk's own distance grows without end toward the ideal boundary, which on a bo
 
 ## Printable planar reliefs
 
-Make physical also turns a 2D study's curves, an implicit study's levels, a pursuit's paths, a finite engraving's members, an Apollonian garden's circles and a shrinking loop's outlines into a round plaque (`physical/planar.go`, `BuildPlanarSolid`). It reuses the lace's plan, field, contours, solid, checks, profiles and package ([Printable lace plaques](#printable-lace-plaques)); this section defines only what differs. Every length is in millimeters unless it is in the source's own units.
+Make physical also turns a 2D study's curves, an implicit study's levels, a pursuit's paths, a vector field's trajectories, a finite engraving's members, an Apollonian garden's circles and a shrinking loop's outlines into a round plaque (`physical/planar.go`, `BuildPlanarSolid`). It reuses the lace's plan, field, contours, solid, checks, profiles and package ([Printable lace plaques](#printable-lace-plaques)); this section defines only what differs. Every length is in millimeters unless it is in the source's own units.
 
 ### Sources and roles
 
@@ -1284,6 +1284,7 @@ Make physical also turns a 2D study's curves, an implicit study's levels, a purs
 | Loop | a closed loop, as its study asks the [curve-shortening](#curves-that-smooth-themselves) solver for it, and the `history` that chooses its times | `outlines` |
 | Field | one implicit study, and the `field` that chooses its [levels](#a-fields-levels-in-relief) | `levels` |
 | Pursuit | one [cyclic pursuit](#cyclic-pursuit), and the `climb` whose clock its [arms](#a-chase-in-relief) keep | `arms` |
+| Flow | one [vector field](#vector-field-trajectories), and the `climb` whose `flow` says what its [lines' heights](#streamlines-in-relief) tell | `streamlines` |
 | Polylines | a consumer's finite linework: polylines and whole circles in its own units | `lines` |
 
 The construction is the derived curve, with an offset stack's members or a circle envelope's branches. A caustic's virtual points, behind their rays, which the notebook dashes, are never admitted: they become breaks, and the report counts them. Construction lines are admitted only when chosen, as many as the study's lines setting draws, each an exact segment or circle from the engine's own rays:
@@ -1293,7 +1294,7 @@ The construction is the derived curve, with an offset stack's members or a circl
 - a pole's line to each foot, and a source's incident light, from a point source or from past the drawing;
 - the generating circles.
 
-Rolling placements and harmonic guides are never admitted. In an engraving, construction lines are drawn for the members the request names, as the notebook draws them: the selected member, or every member. The automatic disk frames the study's curve and construction whichever roles are printed, so a choice of lines never moves it. A curve or engraving admits only curves with a parameter (parametric, Cartesian, polar, roulette, Lissajous, Fourier), whose refinement bounds the approximation below. An implicit study is a source of its own, a field, and so is a pursuit. Iterated maps and vector fields are refused by name. A garden's inversive view is admitted when its pole lies inside a circle ([below](#circles-that-rise-by-generation)), and otherwise refused under `source.garden.inversion`. Imported linework is always linework: a closed polyline is a band along its edge, never a filled region.
+Rolling placements and harmonic guides are never admitted. In an engraving, construction lines are drawn for the members the request names, as the notebook draws them: the selected member, or every member. The automatic disk frames the study's curve and construction whichever roles are printed, so a choice of lines never moves it. A curve or engraving admits only curves with a parameter (parametric, Cartesian, polar, roulette, Lissajous, Fourier), whose refinement bounds the approximation below. An implicit study is a source of its own, a field, and so are a pursuit and a vector field, a flow. Iterated maps are refused by name. A garden's inversive view is admitted when its pole lies inside a circle ([below](#circles-that-rise-by-generation)), and otherwise refused under `source.garden.inversion`. Imported linework is always linework: a closed polyline is a band along its edge, never a filled region.
 
 Each admitted path keeps its identity through sampling, thickening and the union. A study's curve splits at every gap the engine leaves, and piece `k` of member `i` is `m<i>/curve/<k>`, `m<i>/construction/<k>` or `m<i>/family/<j>/<k>`; its construction lines are `m<i>/lines/<k>`, `m<i>/pole/<k>`, `m<i>/incident/<k>` and `m<i>/circle/<k>`, `k` the ray's or circle's index. A garden circle is `circle/<b>,<X>,<Y>`, its exact identity, with `;<b>,<X>,<Y>` for √3 coefficients. Gaps stay gaps: two pieces are never joined, and their ends must keep the gap like any separate pieces (below).
 
@@ -1661,6 +1662,55 @@ So the pursuers of one moment all stand at one height, however far each has run,
 
 **Checked by** `engine/chase_test.go` and `physical/pursuit_test.go`: regular polygons against the closed form at speeds other than 1, with heights predicted from the distance to the center; unequal speeds and a displaced start against a separate Runge–Kutta integration; the solid's surface at over 70,000 points of its triangles; every end; a cut disk; an open center after a wide capture; the lowest contact against the number of pieces the solid has outside and inside it; small disks where the arms wind closest; and the meeting bound against random chases run until one pursuer is left, and against four that meet later than a square would.
 
+#### Streamlines in relief
+
+A [vector field's trajectories](#vector-field-trajectories) can stand by the time or by the speed along them (`physical/streamline.go`, the source `flow`). `climb.flow` chooses, and moves no line: the plan is the same in both. The gallery example **Round a Stone, by Speed** opens by speed, and turns to time beside the drawing.
+
+With `t₀` and `t₁` the times that stand low and high, `V` the field and `v₁` the full speed, a place reached at time `t` stands at `floor + low + (high − low)·s`:
+
+| `climb.flow` | `s` | What stands low |
+| --- | --- | --- |
+| `time` | `(t − t₀)/(t₁ − t₀)` | The first moment, and the frame |
+| `speed` | `min(1, \|V(x, y, t)\|/v₁)` | Rest, and the frame |
+
+**One clock.** Every seed is at its place at the start of the study's domain, so in `time` one moment is one height on every line, however far each has run by then. Time is the solver's own, read between its steps. It is never taken from length along the line, from the study's samples or from their number.
+
+**Speed** is `|V|` at the place and time, in the study's units, from the field's own expressions. The notebook's arrows and direction field show directions alone, and no height is read from them. Multiplying `V` by a positive function of the place leaves its streamlines where they are and changes both readings: `(1, 0)` and `(1 + x², 0)` draw the same lines at unlike heights.
+
+**The interval.** `climb.from` is `t₀` and `climb.to` is `t₁`. Left out, `t₀` is the seeds' own time and `t₁` the last moment, within the study's domain, at which any line that moves is known. A `t₀` before the seeds follows each line back from its seed, by solving `r′ = −V(r, t_seed − τ)` in the time `τ` before it. Time increases along the flow on both sides, so the climb runs through the seed without a turn. A `t₁` past the study's domain follows the lines further than the study draws them. In `speed` the interval says only which part of each line is drawn.
+
+**Full speed** is `climb.fullSpeed`, any positive number, or automatic: the fastest that any line runs, but at most four times the lines' **mean speed** over their length, `∫v² dt / ∫v dt`. Taken over length, a long wait beside a point at rest adds nothing to the mean. Beside a pole speed has no bound, and everything else would sink to nothing. Faster stretches are cut off level, and the note **Speeds past full height** gives their share. Both are read along the whole of the lines, so a chosen disk changes neither. One full speed on two plaques compares them.
+
+**Lines.** Each becomes a chain of stretches, as [a turning curve](#curvature-as-height) does. A stretch is halved until it is no longer than a millimeter, turns by no more than 0.2 radians, bulges no more than a twentieth of the tolerance from its chord, and leaves its middle within a quarter of the tolerance of its height. Its length is integrated from the speed, so a loop between two readings is not taken for its chord.
+
+**Where a line all but stops,** time goes on. A stretch of 0.01 mm or less that climbs is an upright wall, from the height the line came at to the one it leaves at. So a whirl toward a point at rest ends as a spire in `time`, however long it waits there, and sinks to the low rise in `speed`.
+
+**Where a reading is missing** nothing is made up:
+
+| Seed | What stands there |
+| --- | --- |
+| Outside the escape circle, or where the field has no value | No line. `none` is `outside` or `undefined`, and the note **Seeds without a line** names the seed. |
+| One whose line has no part in the interval | No line, `gone`. |
+| At rest, or moving no farther than a grid step | A post. Every time is at one place, so no time can be read along it: in `time` it stands at the last moment's height, in `speed` at its fastest's. |
+
+**Ends.** `back` and `ahead` say why a line starts and ends where it does: at its `seed`, at a time asked for (`cut`), at the study's own end (`domain`), or for a [trajectory's reasons](#vector-field-trajectories), `escape`, `singular` and `exhausted`, which can hold backward too. A line that stops early in `time` stops short of the full height. Nothing is drawn past the last place computed, and nothing joins one line's end to another line or to its own start.
+
+**Where lines meet.** The higher stands over its whole width, with solid beneath. In `time` a line that passes over itself shows its later pass. A closed orbit therefore has an upright wall where its end meets its start, a whole turn's time high. In `speed`, where the field does not change with `t`, height belongs to the place, so a closed orbit has no seam. Lines that settle onto one orbit then share it.
+
+**Passes that close up.** A pass that runs within one and a half grid steps of another as high or higher, 0.3 mm at the ordinary step, is drawn as that one. It counts as high down to 0.1 mm below, half an ordinary layer, and a pass so hidden shows again only past half as far again. What would stand out of it is a ledge along the higher one's wall. The solid is traced between the nodes of its grid, which catch a ledge narrower than √2 steps in some places and miss it in others, so the wall would comb in and out along it. The highest pass over a place is kept, whichever line it is on: in `time` the latest is taken first, and in `speed` one already taken gives way to a pass more than 0.1 mm higher. So a whirl that quickens inward keeps its full height at the core, where turns lie closer than the grid can tell apart. A line cut short in this way goes over onto the other along its last 6 mm, by `u²(3 − 2u)` of what lay between them, and runs 0.45 mm on beneath it, so the wall they share has no jog where the first stops. That is the one place where a line is not drawn where it runs. Over 216 fields it moved by 0.29 mm in the middle case and 0.63 mm at the most. `climb.flow.eased` gives the plaque's own, and **Source approximation** names it beside the distance that holds elsewhere. What still stands out of the higher wall narrows away along it, over 6 mm at most. The two sides then agree to a few hundredths of a millimeter, less than the grid follows, and where the traced wall passes from one to the other within 0.4 mm the places there move by up to 0.12 mm to take out the jog, which would show as a stripe from top to bottom. `repeats` gives the share of each line beside one at an equal height.
+
+**A field that changes with `t`** has no streamlines that last. Its lines are the paths of moving points, each stretch at the field of its own time, and the report says so.
+
+**Accuracy.** The field is solved a second time at a tolerance a hundred times looser. The most the two differ over 401 even moments, with the bulge above, counts in **Source approximation** beside the simplification. The solver can step over a gust narrower than its steps, as the study does. Readings there lie further apart than the line has run, which no path can do, so the line is unresolved and the plaque is not validated. A smaller escape radius shortens the steps.
+
+**Landings, profiles, filaments and seats** apply as to any climb. [Landings](#landings) then stand for equal stretches of time or equal bands of speed.
+
+**Limits.** Up to 16 seeds and 50,000 solver steps each way, as the study. Times keep the bounds of a study's domain: within ±10⁶, and 10⁻⁶ to 10⁵ apart. A solver step below 10⁻¹² of the interval reads as a break in the field, so a longer interval stops lines short of one: `ẋ = −1/x` stops 0.0013 from its pole at 10⁵ and 0.035 at 10⁸. The lines may be read at 2 million places, against memory: a hundred turns of sixteen circles at 300 mm take 1.2 million and 266 MB natively, in 4.6 s. The solid is built under the ceilings of a turning curve. At 300 mm, sixteen lines of a slowly damped pendulum followed for 100 units of time take 244,000 triangles, 5.8 s and 285 MB.
+
+**In the report,** `climb.flow` gives the reading, the interval, the full and mean speeds, the share cut off, whether the field changes with `t`, and for each seed its times, ends, distance, length, top, fastest and slowest, and the share that shows. The package records the same beside its settings. Beside the mesh, 401 even moments hold every seed's place, speed and height, the top over it and the solid's own, which the workshop follows.
+
+**Checked by** `engine/flow_test.go` and `physical/streamline_test.go`, against closed forms: a steady wind; circles of three radii over 0.8, 1 and 1.6 turns; one set of lines at two paces; whirls that die away, to 60 units of time; a saddle passed at a distance of 10⁻⁹; a gust narrower than a line, and one the solver misses; a whirl that quickens as it narrows; two seeds of one circle; a pole ahead and behind; `(cos t, a t)` and other fields that change with time; and both ways from the seeds. Van der Pol's cycle is checked against the solver's own places, with a cut disk and other samples, and for walls as even over many turns as over one, with no stripe down them where lines run together. The solid's surface is read back from its triangles, up to 70,000 points at a time.
+
 #### Landings
 
 A climb can be cut into `n` level landings (`physical/landings.go`, the request's `climb.levels`). Without it the climb is smooth, and the two rises mean the same either way.
@@ -1848,6 +1898,7 @@ The pair hangs from both anchors `a_L` and `a_R`, as turned; its tilt is 0. With
 | A loop's history, as ridges or filled | One flat face; the outlines rise from the grown floor | Offered |
 | A field's levels, as terraces or lines | One flat face; the levels rise from the grown floor | Offered |
 | A pursuit's arms, smooth or terraced | One flat face; the arms rise from the grown floor | Offered |
+| A vector field's lines, by time or speed | One flat face; the lines rise from the grown floor | Offered |
 | Any of these, or a terraced climb, with filaments assigned | The Floor part and one part per band or level | Offered: the seat is cut into the Floor part (below) |
 | A lace disk with a floor | One flat face | Offered |
 | Openwork, or printed face down | No back, or the back faces up | Refused under the back |
@@ -2050,7 +2101,7 @@ A dendrite Julia set (`c = i`) filled between `ν = 5, 8, 11` at 120 mm narrows 
 
 #### Filaments by band
 
-With `colors` (`physical/colors.go`), a stepped relief, its lines or its terraces, a climb cut into [landings](#landings), [a pursuit's arms](#a-chase-in-relief) among them, [a loop's history](#a-loops-history-in-relief) or [a field's levels](#a-fields-levels-in-relief), is saved a second time with its filaments assigned, for Bambu Studio. The core package and its settings are unchanged, byte for byte.
+With `colors` (`physical/colors.go`), a stepped relief, its lines or its terraces, a climb cut into [landings](#landings), [a pursuit's arms](#a-chase-in-relief) and [a vector field's lines](#streamlines-in-relief) among them, [a loop's history](#a-loops-history-in-relief) or [a field's levels](#a-fields-levels-in-relief), is saved a second time with its filaments assigned, for Bambu Studio. The core package and its settings are unchanged, byte for byte.
 
 Each level of a contour, or each landing of a climb that prints, has a **rank** in the rise order, 0 the lowest. Filaments go to ranks one of two ways: they cycle over every rank (`colors{filaments, base}`), or neighbors share one as a band (`colors{bands, floor}`). A climb counts its landings after levels that share a layer have merged.
 

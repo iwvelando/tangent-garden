@@ -26,7 +26,7 @@ import (
 // member, in place of the first three, and a curve that rises with its curvature
 // (#776) sends turns, its readings. A packing that climbs by generation (#777)
 // sends births, its circles, and a pursuit whose arms climb in time (#786) chase,
-// its moments.
+// its moments; a vector field's lines (#787) send flow, theirs.
 // A line-density relief (#774) sends sections, its density across the plaque,
 // and envelope, its study's derived curve; a draft of one has no package.
 // A refusal is { error, field }, with least where a riser does not fit its step
@@ -85,7 +85,7 @@ func registerPlanarSolid() {
 			return `{"error":"nonfinite relief report"}`
 		}
 		v, t, p, c, f := s.Solid.V, s.Solid.T, s.Package, s.Project, s.Fitting
-		var along, smooth, turns, births, chase []float64
+		var along, smooth, turns, births, chase, flow []float64
 		var between, trace []float32
 		if r := s.ClimbReport; r != nil {
 			along, smooth, between, trace = r.Profiles, r.Smooth, r.Between, r.Trace
@@ -98,12 +98,15 @@ func registerPlanarSolid() {
 			if r.Chase != nil {
 				chase = r.Chase.Moments
 			}
+			if r.Flow != nil {
+				flow = r.Flow.Moments
+			}
 		}
 		var sections, envelope []float32
 		if r := s.DensityReport; r != nil {
 			sections, envelope = r.Sections, r.Envelope
 		}
-		buffer := js.Global().Get("ArrayBuffer").New(8*len(v) + 8*len(along) + 8*len(smooth) + 8*len(turns) + 8*len(births) + 8*len(chase) + 4*len(t) + 4*len(between) + 4*len(trace) + 4*len(sections) + 4*len(envelope) + len(p) + len(c) + len(f))
+		buffer := js.Global().Get("ArrayBuffer").New(8*len(v) + 8*len(along) + 8*len(smooth) + 8*len(turns) + 8*len(births) + 8*len(chase) + 8*len(flow) + 4*len(t) + 4*len(between) + 4*len(trace) + 4*len(sections) + 4*len(envelope) + len(p) + len(c) + len(f))
 		bytes := js.Global().Get("Uint8Array").New(buffer)
 		offset := 0
 		put := func(raw []byte) int {
@@ -119,6 +122,7 @@ func registerPlanarSolid() {
 		uat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(turns))), 8*len(turns)))
 		rat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(births))), 8*len(births)))
 		hat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(chase))), 8*len(chase)))
+		fat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(flow))), 8*len(flow)))
 		tat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(t))), 4*len(t)))
 		bat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(between))), 4*len(between)))
 		mat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(trace))), 4*len(trace)))
@@ -145,6 +149,9 @@ func registerPlanarSolid() {
 		}
 		if chase != nil {
 			reply["chase"] = js.Global().Get("Float64Array").New(buffer, hat, len(chase))
+		}
+		if flow != nil {
+			reply["flow"] = js.Global().Get("Float64Array").New(buffer, fat, len(flow))
 		}
 		if between != nil {
 			reply["between"] = js.Global().Get("Float32Array").New(buffer, bat, len(between))

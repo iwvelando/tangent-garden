@@ -78,6 +78,7 @@ import {
 } from "./fractal";
 import { reliefFormats } from "./formats";
 import { openingChase } from "./pursuit";
+import { openingFlow } from "./streamline";
 import {
   historyColors,
   historyOf,
@@ -108,7 +109,7 @@ import {
 } from "./colors";
 
 export type ReliefKind =
-  "curve" | "engraving" | "garden" | "loop" | "field" | "pursuit";
+  "curve" | "engraving" | "garden" | "loop" | "field" | "pursuit" | "flow";
 export type ReliefRole = "curve" | "construction" | "construction-lines";
 export type ReliefRim = "frame" | "open";
 
@@ -173,6 +174,12 @@ export type ReliefSource =
   // A pursuit, whose arms climb in time (pursuit.ts).
   | {
       kind: "pursuit";
+      name: string;
+      studies: { config: Config; bounds: Bounds }[];
+    }
+  // A vector field, whose lines stand by time or speed (streamline.ts).
+  | {
+      kind: "flow";
       name: string;
       studies: { config: Config; bounds: Bounds }[];
     }
@@ -473,9 +480,15 @@ export function studyRelief(
   if (!reliefFormats(c)) return undefined;
   // An overlay's members of another field would be other studies: the study's own
   // field stands.
-  if (c.curve.format === "implicit" || c.curve.format === "pursuit")
+  if (
+    c.curve.format === "implicit" ||
+    c.curve.format === "pursuit" ||
+    c.curve.format === "field"
+  )
     return {
-      kind: c.curve.format === "implicit" ? "field" : "pursuit",
+      kind: { implicit: "field", pursuit: "pursuit", field: "flow" }[
+        c.curve.format
+      ] as "field" | "pursuit" | "flow",
       name,
       studies: [{ config: structuredClone(c), bounds: { ...study.bounds } }],
     };
@@ -564,6 +577,8 @@ export const defaultRelief = (
   ...(kind === "field" && { simplify: true }),
   // As a chase's arms do toward its end.
   ...(kind === "pursuit" && { simplify: true, climb: { ...openingChase } }),
+  // Or a flow's lines where it narrows.
+  ...(kind === "flow" && { simplify: true, climb: { ...openingFlow } }),
   ...(kind !== "garden" && roles && { roles }),
   profile: profileValues(defaultProfiles[0]),
 });
@@ -634,7 +649,8 @@ export function reliefRequest(
   const garden = source.kind === "garden",
     loop = source.kind === "loop",
     field = source.kind === "field",
-    chase = source.kind === "pursuit";
+    // Lines that stand by their own time or speed.
+    chase = source.kind === "pursuit" || source.kind === "flow";
   const history = historyOf(source, p),
     levels = fieldOf(source, p);
   const climb = climbOf(source, p),
@@ -651,7 +667,9 @@ export function reliefRequest(
       ? { kind: "garden", name: source.name, garden: source.garden }
       : loop
         ? { kind: "loop", name: source.name, loop: source.loop }
-        : source.kind === "field" || source.kind === "pursuit"
+        : source.kind === "field" ||
+            source.kind === "pursuit" ||
+            source.kind === "flow"
           ? { kind: source.kind, name: source.name, studies: source.studies }
           : {
               kind: source.kind,
@@ -732,6 +750,8 @@ export function reliefLabel(
     "climb.full": "Full curvature",
     "climb.from": "Starts at t",
     "climb.to": "Ends at t",
+    "climb.flow": "Heights",
+    "climb.fullSpeed": "Full speed",
     "climb.riser": "Riser profile",
     "climb.chamfer": "Chamfer (layers)",
     births: "Heights",
@@ -903,9 +923,10 @@ export function reliefProblem(
       message: "The chamfer must be a whole number of layers, 1 or more.",
     };
   // Go reads 0 as automatic, which an empty field asks for.
-  // A pursuit's climb has no such field, nor asks for it.
+  // A pursuit's climb has no such field, nor asks for it, nor does a flow's.
   if (
     source?.kind !== "pursuit" &&
+    source?.kind !== "flow" &&
     p.climb?.turns &&
     p.climb.full !== undefined &&
     !(p.climb.full > 0)
@@ -916,7 +937,18 @@ export function reliefProblem(
         "The full curvature must be above 0; empty chooses it automatically.",
     };
   if (
-    source?.kind === "pursuit" &&
+    source?.kind === "flow" &&
+    p.climb?.flow === "speed" &&
+    p.climb.fullSpeed !== undefined &&
+    !(p.climb.fullSpeed > 0)
+  )
+    return {
+      field: "climb.fullSpeed",
+      message:
+        "The full speed must be above 0; empty chooses it automatically.",
+    };
+  if (
+    (source?.kind === "pursuit" || source?.kind === "flow") &&
     p.climb?.from !== undefined &&
     p.climb.to !== undefined &&
     !(p.climb.to > p.climb.from)

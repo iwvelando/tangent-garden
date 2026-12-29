@@ -57,6 +57,7 @@ const history = {
 const chase = presets.findIndex(
   (p) => p.title === "Seven pursuers & an evolute",
 );
+const swing = presets.findIndex((p) => p.title === "Pendulum phase portrait");
 const cassini = presets.findIndex(
   (p) => p.title === "Cassini ovals & the lemniscate",
 );
@@ -91,6 +92,15 @@ const groups: [
     {
       ...defaultRelief("pursuit"),
       climb: { high: 9, from: 0.5, to: 2, levels: 4, riser: "foot" },
+    },
+  ],
+  [
+    "physical",
+    "2d",
+    (physical) => ({ ...presetStudy(swing), physical }),
+    {
+      ...defaultRelief("flow"),
+      climb: { high: 9, from: -0.5, to: 2, flow: "speed", fullSpeed: 2 },
     },
   ],
   [

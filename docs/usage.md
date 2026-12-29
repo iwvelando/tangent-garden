@@ -289,7 +289,7 @@ A damaged or edited link leaves the current study unchanged and names the field 
 
 ## Make a study physical
 
-**Make physical…**, at the end of the 2D notebook's header, opens a workshop for a printable round plaque of the study's curves. It is offered for a curve with a parameter: parametric, Cartesian, polar, roulette, Lissajous or Fourier. An implicit curve prints [its levels](#a-fields-levels) and a cyclic pursuit [its arms](#a-chase-that-climbs). With a finite engraving on, the plaque holds every member. The Apollonian garden offers it too, beside **Export image**. An inverted view offers it only where its pole lies inside a circle, which then holds the rest and becomes the rim. In the examples gallery, **3D printable** lists exactly the examples it can print. Stop a motion first. The workshop holds the study as it was when it opened; **Return to study**, or Escape, goes back to it unchanged, with the workshop's settings kept for next time. **A lamp's lace** prints its sixteen caustics on their mirror; **A rose window made only of circles** prints the packing ([definitions](mathematics.md#printable-planar-reliefs)).
+**Make physical…**, at the end of the 2D notebook's header, opens a workshop for a printable round plaque of the study's curves. It is offered for a curve with a parameter: parametric, Cartesian, polar, roulette, Lissajous or Fourier. An implicit curve prints [its levels](#a-fields-levels), a cyclic pursuit [its arms](#a-chase-that-climbs) and a vector field [its trajectories](#streamlines-by-time-or-speed). With a finite engraving on, the plaque holds every member. The Apollonian garden offers it too, beside **Export image**. An inverted view offers it only where its pole lies inside a circle, which then holds the rest and becomes the rim. In the examples gallery, **3D printable** lists exactly the examples it can print. Stop a motion first. The workshop holds the study as it was when it opened; **Return to study**, or Escape, goes back to it unchanged, with the workshop's settings kept for next time. **A lamp's lace** prints its sixteen caustics on their mirror; **A rose window made only of circles** prints the packing ([definitions](mathematics.md#printable-planar-reliefs)).
 
 The settings are the lace's ([Make a lace physical](#make-a-lace-physical)): treatment, diameter, line width, floor, relief, wall preset, removing features below the minimums, face down, the printer and its values, and the grid step. A study adds:
 
@@ -425,6 +425,19 @@ A drawn loop takes a few seconds to follow. The status line says which part is u
 - **Each pursuer's arm** lists how far each ran, and how much of it shows.
 
 The study's construction is not printed, since only the pursuers have a time.
+
+### Streamlines by time or speed
+
+**Make physical…** over a vector field raises its trajectories by the time or by the speed along them ([definitions](mathematics.md#streamlines-in-relief)). Start with **Round a Stone, by Speed**.
+
+- **Time** and **Speed**, under the drawing, choose what the heights tell. The lines stay where they are. By time, one moment is one height on every line, and lines that lag behind are lower beside their neighbors. By speed, fast stretches stand high, and a line sinks where it slows to rest.
+- **Follow the flow** moves the clock and marks every seed's place on a stem of its own height. The curves are each seed's speed. The readout names the fastest and slowest, and **Every seed at t = …** lists each one's speed and height at that moment.
+- **Starts at t** and **Ends at t** choose the part of each line drawn. An earlier start than the study's follows the lines back from their seeds. Empty, they are the seeds' own time and the last moment any line lasts.
+- **High rise** is the height at the ending time, or at the **Full speed**. Empty, the full speed is the fastest a line runs, or four times the mean where a pole makes some far faster. Give two plaques the same one to compare them.
+- **Climb** cuts the lines into landings, each an equal stretch of time or band of speed, which can take [filaments](#normals-that-rise).
+- **Each seed's line** says how far each runs, why it ends, and how much of it shows. A line that passes over itself shows its later pass. A seed at rest is a post, since every time is at one place there.
+
+The study's construction, arrows and direction field are not printed.
 
 ### Where lines crowd
 
