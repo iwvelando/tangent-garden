@@ -3204,6 +3204,7 @@ const settingsModules = [
   "web/relief/history.ts",
   "web/relief/keyhole.ts",
   "web/relief/model.ts",
+  "web/relief/pursuit.ts",
   "web/relief/risers.ts",
 ];
 

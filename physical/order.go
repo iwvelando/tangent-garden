@@ -254,6 +254,9 @@ func (r *ClimbReport) peak() float64 {
 	if r.Turns != nil {
 		return r.Turns.peak
 	}
+	if r.Chase != nil {
+		return r.Chase.peak
+	}
 	if r.Order == "" {
 		return r.High
 	}

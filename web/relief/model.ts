@@ -77,6 +77,7 @@ import {
   type LevelRise,
 } from "./fractal";
 import { reliefFormats } from "./formats";
+import { openingChase } from "./pursuit";
 import {
   historyColors,
   historyOf,
@@ -106,7 +107,8 @@ import {
   type StepColors,
 } from "./colors";
 
-export type ReliefKind = "curve" | "engraving" | "garden" | "loop" | "field";
+export type ReliefKind =
+  "curve" | "engraving" | "garden" | "loop" | "field" | "pursuit";
 export type ReliefRole = "curve" | "construction" | "construction-lines";
 export type ReliefRim = "frame" | "open";
 
@@ -165,6 +167,12 @@ export type ReliefSource =
   // An implicit study, whose field's levels stand.
   | {
       kind: "field";
+      name: string;
+      studies: { config: Config; bounds: Bounds }[];
+    }
+  // A pursuit, whose arms climb in time (pursuit.ts).
+  | {
+      kind: "pursuit";
       name: string;
       studies: { config: Config; bounds: Bounds }[];
     }
@@ -465,9 +473,9 @@ export function studyRelief(
   if (!reliefFormats(c)) return undefined;
   // An overlay's members of another field would be other studies: the study's own
   // field stands.
-  if (c.curve.format === "implicit")
+  if (c.curve.format === "implicit" || c.curve.format === "pursuit")
     return {
-      kind: "field",
+      kind: c.curve.format === "implicit" ? "field" : "pursuit",
       name,
       studies: [{ config: structuredClone(c), bounds: { ...study.bounds } }],
     };
@@ -554,6 +562,8 @@ export const defaultRelief = (
   }),
   // Raised levels close up where they crowd.
   ...(kind === "field" && { simplify: true }),
+  // As a chase's arms do toward its end.
+  ...(kind === "pursuit" && { simplify: true, climb: { ...openingChase } }),
   ...(kind !== "garden" && roles && { roles }),
   profile: profileValues(defaultProfiles[0]),
 });
@@ -623,7 +633,8 @@ export function reliefRequest(
 ): PlanarSolidMessage {
   const garden = source.kind === "garden",
     loop = source.kind === "loop",
-    field = source.kind === "field";
+    field = source.kind === "field",
+    chase = source.kind === "pursuit";
   const history = historyOf(source, p),
     levels = fieldOf(source, p);
   const climb = climbOf(source, p),
@@ -640,8 +651,8 @@ export function reliefRequest(
       ? { kind: "garden", name: source.name, garden: source.garden }
       : loop
         ? { kind: "loop", name: source.name, loop: source.loop }
-        : field
-          ? { kind: "field", name: source.name, studies: source.studies }
+        : source.kind === "field" || source.kind === "pursuit"
+          ? { kind: source.kind, name: source.name, studies: source.studies }
           : {
               kind: source.kind,
               name: source.name,
@@ -657,6 +668,7 @@ export function reliefRequest(
       : !garden &&
         !loop &&
         !field &&
+        !chase &&
         !density &&
         p.roles && { roles: [...p.roles] }),
     ...(!garden && !loop && p.disk && { disk: { ...p.disk } }),
@@ -666,7 +678,7 @@ export function reliefRequest(
     design: density
       ? { treatment: "raised", line: 2, floor: p.floor, relief: 1.2 }
       : {
-          treatment: loop || field ? "raised" : p.treatment,
+          treatment: loop || field || chase ? "raised" : p.treatment,
           line: p.line,
           floor: p.floor,
           relief: p.relief,
@@ -674,7 +686,7 @@ export function reliefRequest(
           ...(p.simplify &&
             history?.form !== "filled" &&
             levels?.form !== "filled" && { simplify: true }),
-          ...(p.faceDown && !loop && !field && { faceDown: true }),
+          ...(p.faceDown && !loop && !field && !chase && { faceDown: true }),
         },
     ...(!garden && { rim: density ? "open" : (p.rim ?? "frame") }),
     ...(p.grid !== undefined && { grid: p.grid }),
@@ -718,6 +730,8 @@ export function reliefLabel(
     "climb.order": "Heights",
     "climb.turns": "Heights",
     "climb.full": "Full curvature",
+    "climb.from": "Starts at t",
+    "climb.to": "Ends at t",
     "climb.riser": "Riser profile",
     "climb.chamfer": "Chamfer (layers)",
     births: "Heights",
@@ -889,11 +903,27 @@ export function reliefProblem(
       message: "The chamfer must be a whole number of layers, 1 or more.",
     };
   // Go reads 0 as automatic, which an empty field asks for.
-  if (p.climb?.turns && p.climb.full !== undefined && !(p.climb.full > 0))
+  // A pursuit's climb has no such field, nor asks for it.
+  if (
+    source?.kind !== "pursuit" &&
+    p.climb?.turns &&
+    p.climb.full !== undefined &&
+    !(p.climb.full > 0)
+  )
     return {
       field: "climb.full",
       message:
         "The full curvature must be above 0; empty chooses it automatically.",
+    };
+  if (
+    source?.kind === "pursuit" &&
+    p.climb?.from !== undefined &&
+    p.climb.to !== undefined &&
+    !(p.climb.to > p.climb.from)
+  )
+    return {
+      field: "climb.to",
+      message: "The ending time must come after the starting time.",
     };
   if (p.births && source?.kind === "garden" && birthsOf(source, p))
     return birthsProblem(p.births, generationsOf(source.garden));

@@ -4,7 +4,8 @@
 // (#772). A line-density relief is seen the same way, with a section across it
 // (#774, Crowded.tsx), an engraving that rises in order with one member
 // followed instead (#775), and a packing that rises by generation with one
-// circle (#777). The view, the light, the line followed and the section are the workshop's alone: they never reach the request, the file or a link.
+// circle (#777). A pursuit that climbs in time is followed by its clock, every
+// pursuer at once (#786). The view, the light, the line followed and the section are the workshop's alone: they never reach the request, the file or a link.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LegendEntries } from "../Legend";
 import { count, plural, readout } from "../number-format";
@@ -54,6 +55,13 @@ import {
 import { sectionLine } from "./density";
 import { levelText } from "./field";
 import { outlineText } from "./history";
+import {
+  chaseMoment,
+  lastMoment,
+  smoothMoment,
+  type ChaseReport,
+} from "./pursuit";
+import { ChaseSection } from "./ChaseSection";
 import {
   placesText,
   smoothTop,
@@ -111,6 +119,8 @@ export function useTilted() {
   // The place followed along a curve that rises with its curvature (#776), as a
   // share of its length; none yet follows its sharpest turn.
   const [place, setPlace] = useState<number>();
+  // The step of time a chase is shown at (#786); none yet is its opening one.
+  const [moment, setMoment] = useState<number>();
   // How far a terraced climb is drawn from its smooth slopes to its landings
   // (#769), and the landing shown alone, counted from 1; 0 is none.
   const [blend, setBlend] = useState(1);
@@ -133,6 +143,8 @@ export function useTilted() {
     setCircle,
     place,
     setPlace,
+    moment,
+    setMoment,
     blend,
     setBlend,
     landing,
@@ -169,6 +181,10 @@ function useTurn(r: TurnReport | undefined, place: number | undefined) {
     return point && { track: track!, point };
   }, [r, track, place]);
 }
+
+// The moment a chase is shown at.
+const useMoment = (r: ChaseReport | undefined, at: number | undefined) =>
+  useMemo(() => r && chaseMoment(r, at), [r, at]);
 
 // The place in the report of the circle followed.
 const followedCircle = (r: BirthReport | undefined, circle?: number) =>
@@ -368,6 +384,7 @@ export function TiltedRelief({
   const member = followedMember(climb, tilt.member);
   const circle = followedCircle(climb?.births, tilt.circle);
   const bend = useTurn(climb?.turns, tilt.place);
+  const moment = useMoment(climb?.chase, tilt.moment);
   // The line followed, and what of a member lies under higher ones; or the
   // place followed on a curve, and those without curvature, as dots.
   const [path, under, dot, places] = useMemo((): [
@@ -376,7 +393,14 @@ export function TiltedRelief({
     string[],
     string[],
   ] => {
-    if (!followed && !member && !bend && !mark && circle === undefined)
+    if (
+      !followed &&
+      !member &&
+      !bend &&
+      !mark &&
+      !moment &&
+      circle === undefined
+    )
       return ["", "", [], []];
     const { min, max } = solid.mesh;
     const c = [0, 1, 2].map((k) => (min[k] + max[k]) / 2);
@@ -420,6 +444,29 @@ export function TiltedRelief({
         (r.places ?? []).map((p) => at(p.at[0], p.at[1], neutral)),
       ];
     }
+    if (moment) {
+      // Every pursuer at this moment, joined to its target, at the one height.
+      const { settings, levels } = solid;
+      const asked = settings as { climb?: { high: number } };
+      const slope = smoothMoment(
+        climb!.chase!,
+        moment.t,
+        levels.Plan,
+        levels.Rest + (asked.climb?.high ?? 0),
+      );
+      const own =
+        blend < 1 ? (1 - blend) * slope + blend * moment.top : moment.top;
+      const spots = moment.places.map((p) =>
+        Number.isNaN(p.over) ? undefined : at(p.x, p.y, own),
+      );
+      const edges = spots
+        .map((a, i) => {
+          const b = spots[(i + 1) % spots.length];
+          return a && b ? `M${a}L${b}` : "";
+        })
+        .join("");
+      return [edges, "", spots.filter((a) => a !== undefined), []];
+    }
     if (circle !== undefined)
       return [...birthPaths(climb!.births!, circle, at), [], []];
     if (member) {
@@ -449,6 +496,7 @@ export function TiltedRelief({
     member,
     circle,
     bend,
+    moment,
     mark,
     turn,
     aspect,
@@ -897,6 +945,7 @@ export function TiltedControls({
   const noun = climb.history ? "outline" : climb.field ? "level" : "member";
   const circle = followedCircle(climb.births, tilt.circle);
   const turn = useTurn(climb.turns, tilt.place);
+  const moment = useMoment(climb.chase, tilt.moment);
   const longest = useMemo(
     () =>
       (climb.lines ?? [])
@@ -914,9 +963,11 @@ export function TiltedControls({
             ? noun
             : circle !== undefined
               ? "circle"
-              : turn
-                ? "place"
-                : f && riser.line
+              : moment
+                ? "moment"
+                : turn
+                  ? "place"
+                  : f && riser.line
         }
         between={
           circle !== undefined && circleAt(climb.births!, circle).generation > 0
@@ -1030,6 +1081,20 @@ export function TiltedControls({
             />
           </label>
         )}
+        {moment && (
+          <label>
+            <span>Follow the chase</span>
+            <input
+              type="range"
+              min={0}
+              max={lastMoment(climb.chase!)}
+              step={1}
+              value={moment.index}
+              aria-valuetext={`t = ${readout(moment.t, 4)}, ${readout(moment.top, 3)} mm high`}
+              onChange={(e) => tilt.setMoment(e.currentTarget.valueAsNumber)}
+            />
+          </label>
+        )}
         {f && f.count > 1 && (
           <label>
             <span>Follow a {riser.line}</span>
@@ -1063,6 +1128,14 @@ export function TiltedControls({
           high={climb.high}
           circle={circle}
           fill={mix(p.line, p.bg, 0.45)}
+          ink={p.probe}
+        />
+      )}
+      {moment && (
+        <ChaseSection
+          chase={climb.chase!}
+          moment={moment}
+          line={p.incident}
           ink={p.probe}
         />
       )}

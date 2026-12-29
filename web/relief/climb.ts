@@ -25,6 +25,7 @@ import {
 } from "./risers";
 import type { TurnReading, TurnReport } from "./turns";
 import type { BirthReport } from "./births";
+import { openingChase, type ChaseReport } from "./pursuit";
 import type { FieldReport } from "./field";
 import type { HistoryReport } from "./history";
 
@@ -35,6 +36,8 @@ import type { HistoryReport } from "./history";
 // one height by its value instead: up from the first member, or down from it.
 // Turns lets the curve alone rise with its curvature, full being the one that
 // stands at the high rise, in 1 over the study's unit, absent for automatic.
+// From and to are a pursuit's (#786, pursuit.ts): the times that stand low and high,
+// absent for the chase's first and last.
 // Riser shapes the steps between landings (#948, risers.ts), absent for upright
 // walls, with chamfer its size in layers where it has one.
 export type Climb = {
@@ -44,6 +47,8 @@ export type Climb = {
   order?: ClimbOrder;
   turns?: TurnReading;
   full?: number;
+  from?: number;
+  to?: number;
   riser?: RiserProfile;
   chamfer?: number;
 };
@@ -121,6 +126,8 @@ export type ClimbReport = {
   history?: HistoryReport;
   // An implicit field's levels likewise, their values the members' (#785).
   field?: FieldReport;
+  // A pursuit's arms, in place of its lines (#786).
+  chase?: ChaseReport;
 };
 export type ClimbMember = {
   index: number;
@@ -246,6 +253,8 @@ export const climbSchema: SchemaOf<Climb> = {
     turns: { optional: { options: { magnitude: true, signed: true } } },
     // Any positive number: about the largest there is.
     full: { optional: { range: [0, 1.7e308] } },
+    from: { optional: { range: [-1.7e308, 1.7e308] } },
+    to: { optional: { range: [-1.7e308, 1.7e308] } },
     ...riserFields,
   },
 };
@@ -299,11 +308,14 @@ const climbIdle = (
   source: ReliefSource,
   p: Pick<ReliefPhysical, "treatment" | "climb">,
 ) =>
-  (p.climb?.order
-    ? orderUnavailable
-    : p.climb?.turns
-      ? turnsUnavailable
-      : climbUnavailable)(source, p);
+  // A pursuit's arms climb in time, whatever else is set.
+  source.kind === "pursuit"
+    ? undefined
+    : (p.climb?.order
+        ? orderUnavailable
+        : p.climb?.turns
+          ? turnsUnavailable
+          : climbUnavailable)(source, p);
 
 // A full curvature a request may carry.
 const wholeFull = (full: number | undefined) =>
@@ -315,7 +327,31 @@ export const climbOf = (
   p: Pick<ReliefPhysical, "treatment" | "climb">,
 ): Omit<Climb, "colors"> | undefined => {
   if (!p.climb || climbIdle(source, p)) return undefined;
-  const { colors: _, riser, chamfer, ...climb } = p.climb;
+  const {
+    colors: _,
+    riser,
+    chamfer,
+    order,
+    turns,
+    full,
+    from,
+    to,
+    ...rest
+  } = p.climb;
+  // Times belong to a pursuit, and the other readings to other sources.
+  const climb =
+    source.kind === "pursuit"
+      ? {
+          ...rest,
+          ...(from !== undefined && { from }),
+          ...(to !== undefined && { to }),
+        }
+      : {
+          ...rest,
+          ...(order && { order }),
+          ...(turns && { turns }),
+          ...(full !== undefined && { full }),
+        };
   // Only the steps between landings have a profile.
   return climb.levels === undefined
     ? climb
@@ -338,6 +374,8 @@ export function settledClimb(
   source: ReliefSource,
   p: ReliefPhysical,
 ): ReliefPhysical {
+  if (source.kind === "pursuit" && !p.climb)
+    return { ...p, climb: { ...openingChase } };
   const c = p.climb;
   const bad =
     c?.colors &&
@@ -367,6 +405,8 @@ export function settledClimb(
       ...(c.order && { order: c.order }),
       ...(c.turns && { turns: c.turns }),
       ...(c.full !== undefined && wholeFull(c.full) && { full: c.full }),
+      ...(c.from !== undefined && { from: c.from }),
+      ...(c.to !== undefined && { to: c.to }),
       ...(c.riser && { riser: c.riser }),
       ...(c.chamfer !== undefined && wholeChamfer(c) && { chamfer: c.chamfer }),
     },

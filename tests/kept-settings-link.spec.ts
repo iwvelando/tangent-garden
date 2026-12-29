@@ -54,6 +54,9 @@ const history = {
   ...defaultPathPhysical("spatial"),
   history: { start: 0, end: 5, lift: 1 },
 };
+const chase = presets.findIndex(
+  (p) => p.title === "Seven pursuers & an evolute",
+);
 const cassini = presets.findIndex(
   (p) => p.title === "Cassini ovals & the lemniscate",
 );
@@ -79,6 +82,15 @@ const groups: [
         riser: "foot",
         chamfer: 3,
       },
+    },
+  ],
+  [
+    "physical",
+    "2d",
+    (physical) => ({ ...presetStudy(chase), physical }),
+    {
+      ...defaultRelief("pursuit"),
+      climb: { high: 9, from: 0.5, to: 2, levels: 4, riser: "foot" },
     },
   ],
   [

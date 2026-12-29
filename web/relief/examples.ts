@@ -17,6 +17,27 @@ const cassini = presets.findIndex(
   (p) => p.title === "Cassini ovals & the lemniscate",
 );
 
+const heptagon = presets.findIndex(
+  (p) => p.title === "Seven pursuers & an evolute",
+);
+// Seven pursuers from a regular heptagon, their arms climbing to a height that
+// stands for the time to, or for the end of the chase.
+const chaseStudy = (to?: number): PlanarStudy => ({
+  ...presetStudy(heptagon),
+  physical: {
+    version: physicalVersion,
+    treatment: "raised" as const,
+    diameter: 120,
+    line: 2,
+    floor: 1.6,
+    relief: 1.2,
+    rim: "frame" as const,
+    profile: profileValues(defaultProfiles[0]),
+    simplify: true,
+    climb: { high: 25.2, ...(to !== undefined && { to }) },
+  },
+});
+
 export const reliefPresets: readonly {
   title: string;
   note: string;
@@ -146,6 +167,46 @@ export const reliefPresets: readonly {
                 { from: 4, filament: 3 },
                 { from: 7, filament: 4 },
               ],
+            },
+          },
+        },
+      };
+    },
+  },
+  {
+    title: "Seven Climb as One",
+    note: "Seven pursuers in raised arms: every moment of the chase is one height, up to where they meet",
+    family: "Cyclic pursuit",
+    keywords:
+      "cyclic pursuit chase mice heptagon logarithmic spiral time climb arms summit",
+    // From a regular heptagon at one speed, r = 1 − t sin(π/7): the arms are
+    // logarithmic spirals on a cone, since the distance left falls as evenly as
+    // the height grows. They come within 0.001 of one another at t ≈ 2.302.
+    study: () => chaseStudy(),
+  },
+  {
+    title: "The Slow One Is Caught",
+    note: "The same seven, one of them slow and far out: a capture ends the climb with the arms apart",
+    family: "Cyclic pursuit",
+    keywords:
+      "cyclic pursuit chase capture unequal speeds perturbed time climb arms apart",
+    // The third starts a third farther out and runs at 0.8 of the others' speed.
+    // The second catches it at t ≈ 2.061, and nothing is drawn after. Both
+    // plaques climb by one scale of time, so equal heights are equal moments.
+    study: () => {
+      const study = chaseStudy(2.3021);
+      const { pursuit } = study.config.curve;
+      return {
+        ...study,
+        config: {
+          ...study.config,
+          curve: {
+            ...study.config.curve,
+            pursuit: {
+              ...pursuit,
+              pursuers: pursuit.pursuers.map((p, i) =>
+                i === 2 ? { x: -0.3, y: 1.32, speed: 0.8 } : p,
+              ),
             },
           },
         },

@@ -6930,6 +6930,43 @@ test("a field's levels conform in a study's settings, links from before them ope
   }
 });
 
+test("a chase's times conform in its settings, links from before them open without any, and a damaged one is refused by its field", async () => {
+  const { defaultRelief } = await import("../web/relief/model");
+  const { presets } = await import("../web/presets");
+  const study = planarPreset(
+    presets.findIndex((p) => p.title === "Seven pursuers & an evolute"),
+  );
+  expect(planarStudy(study)).not.toHaveProperty("physical");
+  const having = (climb: unknown) => ({
+    ...study,
+    physical: { ...defaultRelief("pursuit"), open: true, climb },
+  });
+  for (const climb of [
+    { high: 9 },
+    { high: 9, from: -1.5 },
+    { high: 9, from: 0, to: 1e6, levels: 5, riser: "foot", chamfer: 2 },
+  ]) {
+    const saved = planarStudy(having(climb) as never);
+    expect(saved).toEqual(having(climb));
+    const decoded = await readStudyLink(await writeStudyLink("2d", saved));
+    expect(planarStudy(decoded.study)).toEqual(saved);
+  }
+  for (const [climb, at] of [
+    [{ high: 9, from: "0" }, "from"],
+    [{ high: 9, to: null }, "to"],
+    [{ high: 9, until: 2 }, "until"],
+  ] as const) {
+    let error: unknown;
+    try {
+      planarStudy(having(climb) as never);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(LinkError);
+    expect((error as LinkError).field).toBe(`physical.climb.${at}`);
+  }
+});
+
 test("a lace's heights conform in its settings, older links open at one height, and a damaged one is refused by its field", async () => {
   const { defaultLace } = await import("../web/lace/model");
   const { defaultPhysical } = await import("../web/lace/physical");

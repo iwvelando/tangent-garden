@@ -146,6 +146,7 @@ import {
   type ClimbReport,
   type Riser,
 } from "./climb";
+import { armRow, chaseEnd, chaseHelp, chaseTops, contactText } from "./pursuit";
 import { turnHelp, turnTops, type TurnReading } from "./turns";
 import {
   birthEnds,
@@ -285,6 +286,8 @@ export function ReliefWorkshop({
   const loop = source.kind === "loop";
   // An implicit field's levels, likewise (#785).
   const implicit = source.kind === "field";
+  // A pursuit, whose arms climb in time (#786).
+  const chase = source.kind === "pursuit";
   // One whose solver takes long keeps its worker, which keeps the loop it
   // followed: another form, size or color of it is then quick.
   const keeps = loop && !!source.loop.loop;
@@ -442,6 +445,9 @@ export function ReliefWorkshop({
         : reliefRequest(source, p),
     [source, p, draft],
   );
+  // Named for what is made: a source that only stands raised keeps a treatment
+  // chosen for another.
+  const made = { ...p, treatment: request.design.treatment };
   const key = JSON.stringify(request);
   const unstepped = JSON.stringify({
     ...request,
@@ -656,8 +662,8 @@ export function ReliefWorkshop({
                 profile?: { envelope: [number, number, number] };
               }
             )?.profile?.envelope ?? p.profile.envelope,
-            `${name}, ${p.treatment}, ${readout(p.diameter)} mm`,
-            reliefFileName(name, p, true).replace(/\.3mf$/, ""),
+            `${name}, ${made.treatment}, ${readout(p.diameter)} mm`,
+            reliefFileName(name, made, true).replace(/\.3mf$/, ""),
             keyhole && prepared.mount && !keyhole.bonded
               ? { report: keyhole, mount: prepared.mount }
               : undefined,
@@ -750,7 +756,7 @@ export function ReliefWorkshop({
     if (!s || !current) return;
     const bytes = project ? s.project : s.package;
     if (!bytes) return;
-    const file = reliefFileName(name, p, s.validated);
+    const file = reliefFileName(name, made, s.validated);
     saveFile(
       new Blob([bytes as BlobPart], { type: "model/3mf" }),
       project ? file.replace(/\.3mf$/, "-filaments.3mf") : file,
@@ -803,7 +809,13 @@ export function ReliefWorkshop({
           ? rest
           : { ...rest, disk };
       },
-      k === "radius" ? reliefHelp.disk : undefined,
+      k === "radius"
+        ? implicit
+          ? fieldHelp.disk
+          : chase
+            ? chaseHelp.disk
+            : reliefHelp.disk
+        : undefined,
     );
   const profileField = (k: ProfileLength) =>
     length(`profile.${k}`, p.profile[k], (s, v) => ({
@@ -918,6 +930,8 @@ export function ReliefWorkshop({
             ...s,
             climb: {
               high: s.climb.high,
+              ...(s.climb.from !== undefined && { from: s.climb.from }),
+              ...(s.climb.to !== undefined && { to: s.climb.to }),
               ...(s.climb.order && { order: s.climb.order }),
               ...(s.climb.turns && { turns: s.climb.turns }),
               ...(s.climb.full !== undefined && { full: s.climb.full }),
@@ -1040,11 +1054,13 @@ export function ReliefWorkshop({
               : "Every circle of the packing becomes a line of the plaque, drawn as the 3MF file holds it; circles too small to print leave whole."
             : history
               ? `The loop as it stood when this opened, and outlines of it at ${wholeOutlines(history.count) ? plural(history.count - 1, "later time") : "later times"} as it shrinks, each at a height of its own. All keep the one place and scale.`
-              : implicit
-                ? "The study's field as it stood when this opened. Each level stands at a height that comes from its value."
-                : source.kind === "engraving"
-                  ? `Each of the engraving's ${source.studies.length} members becomes lines of the plaque, drawn as the 3MF file holds it; no member is left out.`
-                  : "The study's curves become lines of the plaque, drawn as the 3MF file holds it.";
+              : chase
+                ? "The pursuers' paths as the study stood when this opened. Every arm climbs with the one clock, so all the pursuers of a moment stand level."
+                : implicit
+                  ? "The study's field as it stood when this opened. Each level stands at a height that comes from its value."
+                  : source.kind === "engraving"
+                    ? `Each of the engraving's ${source.studies.length} members becomes lines of the plaque, drawn as the 3MF file holds it; no member is left out.`
+                    : "The study's curves become lines of the plaque, drawn as the 3MF file holds it.";
 
   return (
     <dialog
@@ -1187,7 +1203,7 @@ export function ReliefWorkshop({
                         }}
                       />
                     )}
-                    {!loop && !implicit && (
+                    {!loop && !implicit && !chase && (
                       <Field label="Treatment" help={reliefHelp.treatment}>
                         <select
                           value={p.treatment}
@@ -1242,11 +1258,13 @@ export function ReliefWorkshop({
                                   : births
                                     ? birthHelp.low
                                     : rising
-                                      ? order
-                                        ? climbHelp.lowMember
-                                        : turning
-                                          ? turnHelp.low
-                                          : climbHelp.low
+                                      ? chase
+                                        ? chaseHelp.low
+                                        : order
+                                          ? climbHelp.lowMember
+                                          : turning
+                                            ? turnHelp.low
+                                            : climbHelp.low
                                       : reliefHelp.relief[p.treatment],
                             ),
                           ]),
@@ -1376,47 +1394,49 @@ export function ReliefWorkshop({
                     )}
                     {!garden && !fractal && !loop && !implicit && (
                       <>
-                        <Field
-                          label="Heights"
-                          help={
-                            inOrder ? climbHelp.engraving : climbHelp.heights
-                          }
-                        >
-                          <select
-                            value={
-                              order
-                                ? "order"
-                                : turning
-                                  ? "turns"
-                                  : rising
-                                    ? "centers"
-                                    : crowding
-                                      ? "crowd"
-                                      : "one"
+                        {!chase && (
+                          <Field
+                            label="Heights"
+                            help={
+                              inOrder ? climbHelp.engraving : climbHelp.heights
                             }
-                            disabled={!!level}
-                            onChange={(e) => rise(e.currentTarget.value)}
                           >
-                            <option value="one">One height</option>
-                            {inOrder && (
-                              <option value="order">
-                                Rise in the engraving's order
+                            <select
+                              value={
+                                order
+                                  ? "order"
+                                  : turning
+                                    ? "turns"
+                                    : rising
+                                      ? "centers"
+                                      : crowding
+                                        ? "crowd"
+                                        : "one"
+                              }
+                              disabled={!!level}
+                              onChange={(e) => rise(e.currentTarget.value)}
+                            >
+                              <option value="one">One height</option>
+                              {inOrder && (
+                                <option value="order">
+                                  Rise in the engraving's order
+                                </option>
+                              )}
+                              <option value="centers" disabled={!!stays}>
+                                {riser.choice}
                               </option>
-                            )}
-                            <option value="centers" disabled={!!stays}>
-                              {riser.choice}
-                            </option>
-                            {bends && (
-                              <option value="turns">
-                                Rise where the curve turns
+                              {bends && (
+                                <option value="turns">
+                                  Rise where the curve turns
+                                </option>
+                              )}
+                              <option value="crowd">
+                                Rise where lines crowd
                               </option>
-                            )}
-                            <option value="crowd">
-                              Rise where lines crowd
-                            </option>
-                          </select>
-                        </Field>
-                        {stays && !crowding && !order && !turning && (
+                            </select>
+                          </Field>
+                        )}
+                        {!chase && stays && !crowding && !order && !turning && (
                           <p className="note">{stays}</p>
                         )}
                         {crowding && (
@@ -1504,6 +1524,27 @@ export function ReliefWorkshop({
                         )}
                         {rising && (
                           <>
+                            {chase && (
+                              <div className="pair">
+                                {(["from", "to"] as const).map((k) =>
+                                  length(
+                                    `climb.${k}`,
+                                    p.climb![k],
+                                    (s, v) => {
+                                      if (!s.climb) return s;
+                                      const { [k]: _, ...climb } = s.climb;
+                                      return {
+                                        ...s,
+                                        climb: Number.isNaN(v)
+                                          ? climb
+                                          : { ...climb, [k]: v },
+                                      };
+                                    },
+                                    chaseHelp[k],
+                                  ),
+                                )}
+                              </div>
+                            )}
                             {paired([
                               length(
                                 "climb.high",
@@ -1512,11 +1553,13 @@ export function ReliefWorkshop({
                                   s.climb
                                     ? { ...s, climb: { ...s.climb, high: v } }
                                     : s,
-                                order
-                                  ? climbHelp.highMember
-                                  : turning
-                                    ? turnHelp.high
-                                    : climbHelp.high,
+                                chase
+                                  ? chaseHelp.high
+                                  : order
+                                    ? climbHelp.highMember
+                                    : turning
+                                      ? turnHelp.high
+                                      : climbHelp.high,
                               ),
                               ...(turning
                                 ? [
@@ -1625,7 +1668,7 @@ export function ReliefWorkshop({
                                 }
                               />
                             )}
-                            {!withLines && !order && !turning && (
+                            {!withLines && !order && !turning && !chase && (
                               <p className="note">
                                 Turn on Construction lines to draw the{" "}
                                 {riser.line}s that rise.
@@ -1676,6 +1719,7 @@ export function ReliefWorkshop({
                         {!fractal &&
                           !loop &&
                           !implicit &&
+                          !chase &&
                           !crowding &&
                           !turning && (
                             <>
@@ -1770,7 +1814,7 @@ export function ReliefWorkshop({
                           help={reliefHelp.simplify}
                         />
                       )}
-                    {!crowding && !loop && !implicit && (
+                    {!crowding && !loop && !implicit && !chase && (
                       <CheckSetting
                         label="Face down"
                         topic="Face down"
@@ -1936,7 +1980,7 @@ export function ReliefWorkshop({
                     {keyhole?.bonded && s && "fitting" in s && (
                       <FittingSave
                         fitting={s.fitting}
-                        file={reliefFileName(name, p, s.validated).replace(
+                        file={reliefFileName(name, made, s.validated).replace(
                           /\.3mf$/,
                           "",
                         )}
@@ -1950,7 +1994,7 @@ export function ReliefWorkshop({
                         solid={s as PlanarSolid}
                         radius={s.radius}
                         title={`${name}, ${readout(p.diameter)} mm`}
-                        file={reliefFileName(name, p, s.validated).replace(
+                        file={reliefFileName(name, made, s.validated).replace(
                           /\.3mf$/,
                           "",
                         )}
@@ -2522,10 +2566,11 @@ function Report({
     h = s.mesh.max[2] - s.mesh.min[2];
   const past = s.climb?.history;
   const field = s.climb?.field;
+  const chase = s.climb?.chase;
   const kept = s.members?.filter((m) => m.status === "kept").length ?? 0;
   const values = distinctReadouts(s.climb?.members?.map((m) => m.value) ?? []);
   const what =
-    past || field
+    past || field || chase
       ? ""
       : s.cutoff
         ? `${count(s.cutoff.admitted)} of ${count(s.cutoff.total)} circles kept${s.cutoff.left?.length ? `; circles of ${readout(s.cutoff.radius, 3)} mm or less leave whole` : ""}.`
@@ -2562,18 +2607,26 @@ function Report({
                   s.levels.Rest,
                   s.climb.roles.some((r) => r.role === "frame"),
                 )
-              : s.climb.members
-                ? memberTops(s)
-                : s.climb.turns
-                  ? turnTops(
-                      s.climb.turns,
-                      s.levels.Rest,
-                      s.climb.roles.some((r) => r.role === "frame"),
-                      s.climb.landings?.length,
-                    )
-                  : s.climb.births
-                    ? birthTops(s.climb.births, s.levels.Rest)
-                    : climbTops(s.climb, s.levels.Rest, riser)
+              : chase
+                ? chaseTops(
+                    chase,
+                    s.climb.low,
+                    s.levels.Rest,
+                    s.climb.roles.some((r) => r.role === "frame"),
+                    s.climb.landings?.length,
+                  )
+                : s.climb.members
+                  ? memberTops(s)
+                  : s.climb.turns
+                    ? turnTops(
+                        s.climb.turns,
+                        s.levels.Rest,
+                        s.climb.roles.some((r) => r.role === "frame"),
+                        s.climb.landings?.length,
+                      )
+                    : s.climb.births
+                      ? birthTops(s.climb.births, s.levels.Rest)
+                      : climbTops(s.climb, s.levels.Rest, riser)
           : terraced
             ? `Terraces rise from ${readout(s.levels.Plan)} mm past the first level, stepping by band to ${readout(s.top!)} mm${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm outside every level` : ", open outside every level"}.`
             : s.levels.Plan > s.levels.Rest
@@ -2588,6 +2641,11 @@ function Report({
       {field && (
         <p className="note" data-testid="field-note">
           {[fillNote(field), saddleNote(field)].filter(Boolean).join(" ")}
+        </p>
+      )}
+      {chase && (
+        <p className="note" data-testid="chase-end">
+          {chaseEnd(chase)}
         </p>
       )}
       {s.climb?.riser && (
@@ -2630,6 +2688,17 @@ function Report({
           <ol className="fractal-levels" aria-label="Each level">
             {field.levels.map((l, i) => (
               <li key={l.level}>{levelRow(field, i)}</li>
+            ))}
+          </ol>
+        </details>
+      )}
+      {chase && (
+        <details className="lace-workshop-work">
+          <summary>Each pursuer's arm</summary>
+          <p className="note">{contactText(chase)}</p>
+          <ol className="fractal-levels" aria-label="Each pursuer">
+            {chase.arms.map((_, i) => (
+              <li key={i}>{armRow(chase, i)}</li>
             ))}
           </ol>
         </details>
@@ -2727,8 +2796,9 @@ function Report({
         {s.climb && (
           <p className="note">
             The top is {plural(s.climb.regions, "region")}
-            {s.climb.turns || s.climb.riser ? "" : ", each one plane"}, with{" "}
-            {count(Math.round(s.climb.walls))} mm² of upright wall between them.
+            {s.climb.turns || chase || s.climb.riser ? "" : ", each one plane"},
+            with {count(Math.round(s.climb.walls))} mm² of upright wall between
+            them.
           </p>
         )}
         <p className="note">
