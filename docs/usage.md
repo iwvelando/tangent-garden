@@ -436,6 +436,7 @@ The study's construction is not printed, since only the pursuers have a time.
 - **Starts at t** and **Ends at t** choose the part of each line drawn. An earlier start than the study's follows the lines back from their seeds. Empty, they are the seeds' own time and the last moment any line lasts.
 - **High rise** is the height at the ending time, or at the **Full speed**. Empty, the full speed is the fastest a line runs, or four times the mean where a pole makes some far faster. Give two plaques the same one to compare them.
 - **Climb** cuts the lines into landings, each an equal stretch of time or band of speed, which can take [filaments](#normals-that-rise).
+- **Remove features below the minimums** fills only closed openings too small to print. Where two lines close in on each other, or on the frame, the gap stays open to where they meet, and a slicer may close its last part. For wider slits, enlarge the plaque, narrow the lines or choose an earlier **Ends at t**.
 - **Each seed's line** says how far each runs, why it ends, and how much of it shows. A line that passes over itself shows its later pass. A seed at rest is a post, since every time is at one place there.
 
 The study's construction, arrows and direction field are not printed.

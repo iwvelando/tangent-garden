@@ -816,8 +816,8 @@ func (c *flowed) ease(q *PlanarSolidRequest, parts []flowPart) {
 	}
 	reach, rise := 2*flowHold*flowBeside*q.Grid, q.Climb.High-q.Design.Relief
 	// over is how far x lies to the side of the nearest line as high as part i's
-	// reading there, and that one's way.
-	over := func(i int, r flowReading, x complex128) (off, way complex128) {
+	// reading there, that one's way, and how far up it stands.
+	over := func(i int, r flowReading, x complex128) (off, way complex128, up float64) {
 		least := reach
 		about(x, func(k [2]int) {
 			for _, o := range near[k] {
@@ -828,10 +828,12 @@ func (c *flowed) ease(q *PlanarSolidRequest, parts []flowPart) {
 				if d := segmentDistance(x, a.x, b.x); d < least && a.x != b.x {
 					way, least = (b.x-a.x)/complex(cmplx.Abs(b.x-a.x), 0), d
 					off = way * complex(0, cross(way, a.x-x))
+					u := math.Max(0, math.Min(1, dot(x-a.x, way)/cmplx.Abs(b.x-a.x)))
+					up = a.s + u*(b.s-a.s)
 				}
 			}
 		})
-		return off, way
+		return off, way, up
 	}
 	more := make([][2][]flowReading, len(parts))
 	for i, p := range parts {
@@ -845,7 +847,7 @@ func (c *flowed) ease(q *PlanarSolidRequest, parts []flowPart) {
 				continue
 			}
 			end := p.all[e*(len(p.all)-1)]
-			off, way := over(i, end, end.x)
+			off, way, _ := over(i, end, end.x)
 			if way == 0 {
 				continue
 			}
@@ -874,18 +876,26 @@ func (c *flowed) ease(q *PlanarSolidRequest, parts []flowPart) {
 				p.all[k].x += side
 			}
 			// The other may itself have stopped as far short, and between two round
-			// ends the wall would dip: this one runs on along it, just under its top.
+			// ends the wall would dip: this one runs on along it, just under its top. On a
+			// slope down it sinks as the other does as far ahead as its round end reaches,
+			// which would stand out as a bump.
 			if dot(way, end.x-p.all[1+e*(len(p.all)-3)].x) < 0 {
 				way = -way
 			}
 			at := p.all[e*(len(p.all)-1)]
-			for range 3 {
+			// low is as far down as the other may have come since it was last found.
+			low, half := at, q.Design.Line/2
+			low.s -= half / rise
+			for n := range 3 {
 				at.x += way * complex(reach/6, 0)
-				if side, on := over(i, end, at.x); on != 0 {
+				if side, on, _ := over(i, end, at.x); on != 0 {
 					at.x += side
 					if way = on; dot(on, at.x-end.x) < 0 {
 						way = -on
 					}
+				}
+				if _, on, up := over(i, low, at.x+way*complex(half*float64(n+1)/3, 0)); on != 0 {
+					at.s, low.s = math.Min(at.s, up), math.Min(at.s, up)-half/rise
 				}
 				at.run += float64(2*e-1) * reach / 6
 				at.s = math.Max(0, at.s-flowSlack/4/rise)

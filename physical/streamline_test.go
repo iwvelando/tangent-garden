@@ -902,9 +902,8 @@ func roughWalls(s *PlanarSolid, tall, sharp float64) (stripes, teeth []string, f
 }
 
 // A line cut short beside another runs over onto it, so no narrow stripe stands or is
-// sunk down a wall where one ends: no face more than 6 mm high and under 0.4 mm wide is
-// turned from both of its neighbors while those two agree. Lower down a gap too narrow to
-// print ends, filled.
+// sunk down a wall where one ends: no face more than 2 mm high and under 0.4 mm wide is
+// turned from both of its neighbors while those two agree.
 func TestFlowWallsHaveNoStripes(t *testing.T) {
 	vdp, two := [2]string{"y", "(1-x^2)*y-x"}, []engine.Seed{{X: .1}, {X: 3, Y: 3}}
 	for _, c := range []struct {
@@ -927,12 +926,7 @@ func TestFlowWallsHaveNoStripes(t *testing.T) {
 			if most := flowBeside * flowHold * s.Grid * 2; r.Eased <= 0 || r.Eased > most {
 				t.Errorf("eased by %g mm, at most %g", r.Eased, most)
 			}
-			// Lines by speed cross no wedge here, and stand lower.
-			tall := 6.0
-			if c.reading == FlowSpeed {
-				tall = 2
-			}
-			stripes, _, faces := roughWalls(s, tall, 15)
+			stripes, _, faces := roughWalls(s, 2, 15)
 			for _, f := range stripes {
 				t.Error("a stripe", f)
 			}
@@ -940,6 +934,194 @@ func TestFlowWallsHaveNoStripes(t *testing.T) {
 				t.Errorf("only %d wall faces", faces)
 			}
 		})
+	}
+}
+
+// Removal leaves the slits between a field's lines open to where the lines meet: it
+// fills an opening whole, and only one too small to print, or leaves it as it was.
+func TestFlowSlitsStayOpen(t *testing.T) {
+	vdp, two := [2]string{"y", "(1-x^2)*y-x"}, []engine.Seed{{X: .1}, {X: 3, Y: 3}}
+	for _, c := range []struct {
+		name, reading string
+		field         [2]string
+		seeds         []engine.Seed
+		hi            float64
+		levels        int
+		small         bool // its lines close off an opening too small to print
+	}{
+		{"by time", FlowTime, vdp, two, 30, 0, true},
+		{"by speed", FlowSpeed, vdp, two, 30, 0, true},
+		{"in landings", FlowTime, vdp, two, 30, 7, true},
+		// Side by side into a point at rest, with a wedge between each pair.
+		{"into a node", FlowSpeed, [2]string{"-x", "-2*y"}, []engine.Seed{{X: 2, Y: 2}, {X: 2, Y: 1}, {X: 2, Y: -1}, {X: -2, Y: 1.5}, {X: -2, Y: -.6}}, 5, 0, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			q := flowing(t, c.reading, c.field[0], c.field[1], c.seeds, 10, 0, c.hi)
+			q.Profile = DefaultProfiles()[0]
+			q.Design.Relief, q.Climb.High, q.Climb.Levels = 1.2, 25.2, c.levels
+			as, _ := buildFlow(t, q)
+			if cells := planarCheck(t, as, "cells"); (cells.Status == StatusFail) != c.small {
+				t.Errorf("without removal, %+v", cells)
+			}
+			q.Design.Simplify = true
+			s, _ := buildFlow(t, q)
+			validated(t, s)
+			// Each opening as the lines leave it, by the places in it a step apart.
+			const h, n = 0.1, 1201
+			before, after := surface(as.Solid, h, n), surface(s.Solid, h, n)
+			low := func(k int) bool {
+				return before[k] < s.Levels.Rest+.01 && math.Hypot(float64(k%n-n/2), float64(k/n-n/2))*h < s.Clip
+			}
+			seen := make([]bool, n*n)
+			filled, kept := 0, 0
+			for from := range seen {
+				if seen[from] || !low(from) {
+					continue
+				}
+				opening, raised, room := []int{from}, 0, false
+				seen[from] = true
+				for i := 0; i < len(opening); i++ {
+					k := opening[i]
+					if after[k] > s.Levels.Rest+.01 {
+						raised++
+					}
+					for _, d := range [4]int{1, -1, n, -n} {
+						if l := k + d; !seen[l] && low(l) {
+							seen[l] = true
+							opening = append(opening, l)
+						}
+					}
+					// Whether a disk as wide as the least gap fits about some place.
+					fits := !room
+					for a := 0; fits && a < 72; a++ {
+						r := GapNeed(q.Profile) / 2 * float64(1+a%3) / 3
+						d := cmplx.Rect(r/h, float64(a)*math.Pi/36)
+						fits = low(k + int(math.Round(real(d))) + n*int(math.Round(imag(d))))
+					}
+					room = room || fits
+				}
+				switch {
+				case raised == 0:
+					kept++
+				case raised < len(opening):
+					t.Errorf("%d of an opening's %d places are raised", raised, len(opening))
+				case room:
+					t.Errorf("an opening of %d places with room for the least gap is filled", len(opening))
+				default:
+					filled += len(opening)
+				}
+			}
+			if a := float64(filled) * h * h; (a > .1) != c.small || math.Abs(a-s.Simplified.FilledArea) > .1*a+.05 {
+				t.Errorf("%.2f mm² of openings filled, reported as %.2f", a, s.Simplified.FilledArea)
+			}
+			if kept == 0 {
+				t.Error("no opening is kept")
+			}
+			for id, says := range map[string]string{"simplified": "closed openings", "narrow": "no disk of the minimum reaches"} {
+				if k := planarCheck(t, s, id); !strings.Contains(k.Detail, says) {
+					t.Errorf("%+v", k)
+				}
+			}
+		})
+	}
+}
+
+// A small opening that the check keeps stands open. A line that ends beside a whirl's
+// eye, less than 6 mm round, was drawn out along the wall all the way about it.
+func TestFlowKeepsAWhirlsEye(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		q := flowing(t, FlowSpeed, "y", "x-x^3-0.239*y", []engine.Seed{{X: 1.238, Y: 1.853}}, 10, 0, 22.2265)
+		q.Profile = DefaultProfiles()[0]
+		q.Design.Line, q.Design.Relief, q.Climb.High, q.Design.Simplify = 2.6803, 1.2, 8.7, on
+		q.Diameter = 80
+		s, _ := buildFlow(t, q)
+		small := 0
+		for _, c := range s.Cells.Cells {
+			if c.Status != CellPass {
+				continue
+			}
+			if c.Radius < 1 {
+				small++
+			}
+			if z := heightOver(s.Solid, c.Center); z != s.Levels.Rest {
+				t.Errorf("removal %t: an opening %.2f mm across at %.1f stands %g mm high", on, 2*c.Radius, c.Center, z)
+			}
+		}
+		if small == 0 {
+			t.Errorf("removal %t: no small opening is kept", on)
+		}
+	}
+}
+
+// Where one pass of an orbit stops beside another its round end stays under that one's
+// top, on a slope too. It stood out as a bump where the orbit falls away past the end.
+func TestFlowLeavesNoBumpWhereAPassStops(t *testing.T) {
+	const hi, high = 30, 25.2
+	seeds := []engine.Seed{{X: .1}, {X: 3, Y: 3}}
+	field := engine.VectorField{X: "y", Y: "(1-x^2)*y-x", Seeds: seeds, Escape: 10}
+	q := flowing(t, FlowSpeed, field.X, field.Y, seeds, 10, 0, hi)
+	q.Profile = DefaultProfiles()[0]
+	q.Design.Relief, q.Climb.High, q.Design.Simplify = 1.2, high, true
+	s, r := buildFlow(t, q)
+	run, err := engine.RunFlow(engine.Curve{Format: "field", Field: field, Max: hi}, 0, hi)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Places on the lines, close together, with the height each one's speed gives it.
+	type place struct {
+		x       complex128
+		z       float64
+		settled bool // long on the orbit
+	}
+	near := map[[2]int][]place{}
+	key := func(x complex128) [2]int { return [2]int{int(math.Floor(real(x) / 2)), int(math.Floor(imag(x) / 2))} }
+	about := func(x complex128, within float64, visit func(place)) {
+		c := key(x)
+		for n := range 9 {
+			for _, o := range near[[2]int{c[0] + n%3 - 1, c[1] + n/3 - 1}] {
+				if cmplx.Abs(o.x-x) < within {
+					visit(o)
+				}
+			}
+		}
+	}
+	const n = 15000
+	for _, l := range run.Lines {
+		for k := range n + 1 {
+			at, v, _ := l.At(hi * float64(k) / n)
+			p := place{s.at(complex(at.X, at.Y)), s.Levels.Rest + 1.2 + (high-1.2)*math.Min(1, v.Norm()/r.Full), k > n*2/3}
+			near[key(p.x)] = append(near[key(p.x)], p)
+		}
+	}
+	worst, where, seen := 0.0, complex128(0), 0
+	for k := n * 3 / 4; k <= n; k += 2 {
+		at, _, _ := run.Lines[0].At(hi * float64(k) / n)
+		x := s.at(complex(at.X, at.Y))
+		// The orbit alone is here, and no line still on its way to it.
+		top, alone := 0.0, true
+		about(x, 2, func(o place) {
+			if alone && !o.settled {
+				off := 1.0
+				about(o.x, .3, func(p place) {
+					if p.settled {
+						off = math.Min(off, cmplx.Abs(p.x-o.x))
+					}
+				})
+				alone = off < .25
+			}
+			if cmplx.Abs(o.x-x) < .15 {
+				top = math.Max(top, o.z)
+			}
+		})
+		if !alone {
+			continue
+		}
+		if seen++; heightOver(s.Solid, x)-top > worst {
+			worst, where = heightOver(s.Solid, x)-top, x
+		}
+	}
+	if worst > .05 || seen < 500 {
+		t.Errorf("of %d places one stands %.2f mm over the lines, at %.1f", seen, worst, where)
 	}
 }
 

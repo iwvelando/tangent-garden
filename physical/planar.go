@@ -373,6 +373,9 @@ type PlanarSolid struct {
 	// terraced marks a relief filled as terraces (#747): it has no lines
 	// between which to check gaps.
 	terraced bool
+	// slits marks a relief whose lines keep the slits between them where features
+	// below the minimums are removed.
+	slits bool
 	// widths are a filled relief's sections, measured on every tier (#956).
 	widths []narrowReport
 	// gaps are a filled history's channels, measured on every landing.
@@ -2325,9 +2328,11 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		s.Cells = AnalyzeCells(g, plan, comp, need)
 		if q.Design.Simplify {
 			settle()
-			// Arms and turning curves close in on each other, or cross, each at a
-			// height of its own: a filling between them would be a web no path has.
-			s.Simplified = g.simplify(q.Design.Treatment != Recessed, chase != nil || turns != nil, wallNeed, gapNeed, plan.Outer, R)
+			// Arms, turning curves and streamlines close in on each other, or cross,
+			// each at a height of its own: a filling between them would be a web no
+			// path has.
+			s.slits = chase != nil || turns != nil || stream != nil
+			s.Simplified = g.simplify(q.Design.Treatment != Recessed, s.slits, wallNeed, gapNeed, plan.Outer, R)
 			s.Stats.Specks += g.Clean()
 			s.Simplified.count(g, s.Cells)
 			settle()
@@ -2738,14 +2743,13 @@ func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []Chec
 			simplified = &s.Simplified
 		}
 		out = append(out, cellCheck(c, q.Design.Treatment != Recessed, simplified, fixRemove+", or enlarge the plaque, narrow the lines, or choose a smaller disk."))
-		slits := s.ClimbReport != nil && (s.ClimbReport.Chase != nil || s.ClimbReport.Turns != nil)
 		separate := CheckItem{ID: "separate", Label: "Separate pieces stay apart", Required: true, Evidence: Sampled,
 			Status: pass(len(c.Fused) == 0), Value: float64(len(c.Fused)), Limit: c.Need,
 			Detail: separation(s.Source.Pieces, len(c.Fused), c.Need),
 			Hint:   fixRemove + " to join them deliberately, or enlarge the plaque or narrow the lines."}
 		if q.Design.Simplify && len(c.Fused) > 0 {
 			separate.Required, separate.Status, separate.Hint = false, StatusWarn, ""
-			if slits {
+			if s.slits {
 				separate.Detail += ", and the slits between them stay open"
 			} else {
 				separate.Detail += "; joined by removing features below the minimums"
@@ -2754,7 +2758,7 @@ func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []Chec
 		out = append(out, separate)
 		if q.Design.Simplify {
 			gaps := "gaps"
-			if slits {
+			if s.slits {
 				gaps = "closed openings"
 			}
 			out = append(out, CheckItem{ID: "simplified", Label: "Features below the minimums removed", Evidence: Sampled,
@@ -2762,7 +2766,7 @@ func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []Chec
 				Detail: fmt.Sprintf("%.3g mm² of material thinner than %.3g mm removed, %.3g mm² of %s narrower than %.3g mm filled",
 					s.Simplified.RemovedArea, WallNeed(q.Profile), s.Simplified.FilledArea, gaps, GapNeed(q.Profile))})
 		}
-		if !q.Design.Simplify || slits {
+		if !q.Design.Simplify || s.slits {
 			narrow := CheckItem{ID: "narrow", Label: "Narrow gap area", Evidence: Sampled, Value: c.NarrowArea, Status: StatusPass,
 				Detail: fmt.Sprintf("%s mm² of wedge corners, cusps and channels that no disk of the minimum reaches", strconv.FormatFloat(c.NarrowArea, 'g', 3, 64))}
 			if c.NarrowArea > 0 {

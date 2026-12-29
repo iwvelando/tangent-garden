@@ -273,6 +273,11 @@ test("the example turns from speed to time and back, and its file holds what its
   const d = relief(page);
   await prepared(d);
   await expect(d.locator(".lace-workshop-verdict")).toHaveText(passes);
+  // Removal leaves the slits between the lines open, and its help says so.
+  await d
+    .getByRole("button", { name: "About removing features below the minimums" })
+    .click();
+  await expect(d).toContainText("fills closed openings too small to print");
   const opened = (await requests(page)).at(-1);
   // Drops let go side by side: nearest the stone, one falls behind.
   await expect(followed(d)).toContainText("seed 8 the slowest");
