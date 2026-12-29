@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"tangentgarden/engine"
 )
@@ -761,7 +760,8 @@ func TestTurnsFillOnlyClosedOpenings(t *testing.T) {
 
 // Two closed curves that start at one place are linked there, the end of the first to
 // the second. Following the first past its end goes round the second for good, and
-// asking whose a wall is must still come to an end where all of that one is near.
+// asking whose a wall is must still come to an end where all of that one is near: an
+// endless walk fails here by the test run's time limit.
 func TestTurnsSharedStartsEnd(t *testing.T) {
 	ring := func(middle, from complex128, n int) (out []climbStroke) {
 		at := func(k int) complex128 { return middle + from*cmplx.Rect(1, 2*math.Pi*float64(k%n)/float64(n)) }
@@ -774,17 +774,14 @@ func TestTurnsSharedStartsEnd(t *testing.T) {
 	}
 	c := newClimbField(append(ring(2, 18, 200), ring(complex(20, -0.4), complex(0, 0.4), 12)...), 1, 45, 50, 1, true, 50, 1.6, 1, 9, 0, nil)
 	e := &stepEnds{c: c, h: 0.2}
-	done := make(chan bool, 1)
-	go func() {
-		for k := range 1600 {
-			e.shared(complex(19+float64(k%40)/20, -2+float64(k/40)/20))
+	both := 0
+	for k := range 1600 {
+		if e.shared(complex(19+float64(k%40)/20, -2+float64(k/40)/20)) {
+			both++
 		}
-		done <- true
-	}()
-	select {
-	case <-done:
-	case <-time.After(10 * time.Second):
-		t.Fatal("following the lines never ends")
+	}
+	if both == 0 {
+		t.Error("no wall is shared where the two curves lie on each other")
 	}
 }
 
