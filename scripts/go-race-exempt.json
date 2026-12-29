@@ -266,6 +266,7 @@
       "TestChaseSlowPursuerIsAPostWhereItRan",
       "TestChaseSmallDiskKeepsEveryArm",
       "TestChaseStillPursuerIsAPost",
+      "TestChaseTopIsThePlaques",
       "TestChaseUnequalSpeedsShareTheClock",
       "TestChoreographyTracesOverlap",
       "TestCircleTerracesKeepTheirRadii",

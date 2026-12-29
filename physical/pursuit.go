@@ -384,11 +384,16 @@ func (c *pursued) paths() []planarPath {
 	return out
 }
 
-// tell adds the chase to the climb's report, from the field its solid was built of.
-func (c *pursued) tell(r *ClimbReport, f *climbField, paths []PlanarPath) {
+// tell adds the chase to the climb's report, from the field its solid was built of
+// and the solid itself.
+func (c *pursued) tell(r *ClimbReport, f *climbField, m *Mesh, paths []PlanarPath) {
 	h := c.report
 	r.Chase = h
-	h.peak = f.top(c.up(h.End))
+	// The end may lie outside the disk, so the highest top is the solid's own.
+	end := f.top(c.up(h.End))
+	for i := 2; i < len(m.V); i += 3 {
+		h.peak = math.Max(h.peak, m.V[i])
+	}
 	n := len(c.arms)
 	h.Moments = make([]float64, 0, (chaseMoments+1)*(2+4*n))
 	for k := 0; k <= chaseMoments; k++ {
@@ -408,7 +413,7 @@ func (c *pursued) tell(r *ClimbReport, f *climbField, paths []PlanarPath) {
 	close := make([][]closePoint, n)
 	for i := range c.arms {
 		a := &c.arms[i]
-		arm := ChaseArm{Speed: c.run.Speeds[i], Distance: c.run.Speeds[i] * (h.End - c.from), Top: h.peak, Cut: paths[i].Clipped}
+		arm := ChaseArm{Speed: c.run.Speeds[i], Distance: c.run.Speeds[i] * (h.End - c.from), Top: end, Cut: paths[i].Clipped}
 		arm.Length = arm.Distance * c.scale
 		arm.Post = len(a.points) == 1
 		close[i] = a.close(f.clip)
@@ -423,7 +428,7 @@ func (c *pursued) tell(r *ClimbReport, f *climbField, paths []PlanarPath) {
 			arm.Shown = float64(shown) / float64(all)
 		}
 		h.Arms = append(h.Arms, arm)
-		if run := arm.Speed * (c.to - c.from) * c.scale / rise; run > 0 && !arm.Post {
+		if run := arm.Speed * (c.to - c.from) * c.scale / rise; run > 0 && run <= math.MaxFloat64/1e6 && !arm.Post {
 			r.gentlest = math.Max(r.gentlest, run)
 			if r.steepest == 0 || run < r.steepest {
 				r.steepest = run

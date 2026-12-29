@@ -1,6 +1,7 @@
 package physical
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"math/cmplx"
@@ -446,6 +447,26 @@ func TestChaseSmallDiskKeepsEveryArm(t *testing.T) {
 		if seen < 8 {
 			t.Errorf("around t = %g: only %d places looked at", u*end, seen)
 		}
+	}
+}
+
+// The highest top is one the plaque holds: a disk that leaves the end out stops
+// lower. A scale of time as long as a link may ask for still makes a report.
+func TestChaseTopIsThePlaques(t *testing.T) {
+	q := chasing(t, regularStart(7, 0, 1, 0, 1), 1e-3, 0, 10)
+	q.Disk = &PlanarDisk{X: 1, Radius: .3}
+	s := buildPlanar(t, q)
+	if z := s.Solid.top(); z > 15 || math.Abs(s.Top-z) > .1 {
+		t.Errorf("the highest top is %g, reported as %g", z, s.Top)
+	}
+	if r := s.ClimbReport.Chase; math.Abs(r.Arms[0].Top-22.6) > 1e-9 {
+		t.Errorf("the clock ends at %g", r.Arms[0].Top)
+	}
+	to := 1.7e308
+	q.Disk, q.Climb.To = nil, &to
+	s = buildPlanar(t, q)
+	if _, err := json.Marshal(s.Checks); err != nil {
+		t.Error(err)
 	}
 }
 

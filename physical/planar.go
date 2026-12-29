@@ -2430,7 +2430,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 					s.Top = s.ClimbReport.peak()
 				}
 				if chase != nil {
-					chase.tell(s.ClimbReport, field, reports)
+					chase.tell(s.ClimbReport, field, m, reports)
 					s.Top = s.ClimbReport.peak()
 				}
 				if q.Births != nil {
