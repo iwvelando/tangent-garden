@@ -74,6 +74,8 @@ declare const tangentGardenPlanarSolid: (
       births?: Float64Array;
       // A chase's moments, where a pursuit climbs in time (#786).
       chase?: Float64Array;
+      // A vector field's moments, whose lines stand by time or speed (#787).
+      flow?: Float64Array;
       // The pre-colored package, when its landings take filaments (#770).
       project?: Uint8Array;
       // A line-density relief's sections and derived curve (#774).
@@ -1660,6 +1662,7 @@ self.onmessage = async ({
       if (raw.turns) result.climb.turns.trace = raw.turns;
       if (raw.births) result.climb.births.circles = raw.births;
       if (raw.chase) result.climb.chase.moments = raw.chase;
+      if (raw.flow) result.climb.flow.moments = raw.flow;
       if (raw.project) result.project = raw.project;
       if (raw.sections) {
         result.density.sections = raw.sections;

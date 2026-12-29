@@ -372,7 +372,7 @@ function thumbnailFiles(dir: string, slugs: string[]) {
 }
 
 for (const [path, dir, curves, count, titles] of [
-  ["/", "2d", 88, 178, presets.map((p) => p.title)],
+  ["/", "2d", 88, 179, presets.map((p) => p.title)],
   ["/?study=3d", "3d", 171, 187, spatialPresets.map((p) => p.name)],
   ["/?study=4d", "4d", 45, 45, tesseractPresets.map((p) => p.name)],
 ] as const)
@@ -567,12 +567,12 @@ test("arrow keys move between cards", async ({ page }) => {
   await page.keyboard.press("ArrowDown");
   const below = page.locator("[data-example]:focus");
   expect((await below.boundingBox())!.y).toBeGreaterThan(top);
-  // End reaches the last card of all, the second chase that climbs in 2D.
+  // End reaches the last card of all, the flow in relief in 2D.
   await page.keyboard.press("End");
   await expect(dialog.locator(".example-card:visible").last()).toBeFocused();
   await expect(page.locator(".example-card:focus")).toHaveAttribute(
     "data-relief-example",
-    "4",
+    "5",
   );
 });
 

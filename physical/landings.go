@@ -207,6 +207,162 @@ func (c *climbField) lineEnds(k *climbCell, p, q complex128, l int32, t float64)
 	return t, false
 }
 
+// sideOf is where, on the way from p to q, the line that holds p ends its side,
+// when its stretch labeled l gives way at t to the next of its own before the lower
+// region at q: else it is t. A grid's side can pass one stretch and a sliver of the
+// next, and the border between the two regions must not go in after it.
+func (c *climbField) sideOf(k *climbCell, p, q complex128, l int32, t float64) float64 {
+	at := func(t float64) complex128 { return p + complex(t, 0)*(q-p) }
+	from := at(math.Max(0, t-1e-6))
+	s, ok := c.lineAt(from, l)
+	if !ok || c.runsTo(s, q, 3*k.step) {
+		return t
+	}
+	lo, hi := t, 1.0
+	for range climbHalvings {
+		if mid := (lo + hi) / 2; c.runsTo(s, at(mid), 3*k.step) {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	// Another line may stand higher between.
+	if w := k.label(at((t + lo) / 2)); lo > t+1e-9 && !c.oneLine(at((t+lo)/2), from, w, 3*k.step) {
+		return t
+	}
+	return lo
+}
+
+// levelWith says whether the tops labeled a and b stand level at x, or too nearly so
+// for a print to tell.
+func (c *climbField) levelWith(a, b int32, x complex128) bool {
+	return math.Abs(c.at(a, x)-c.at(b, x)) <= flowSlack
+}
+
+// lineAt is a stroke of the line that stands at x with the label l.
+func (c *climbField) lineAt(x complex128, l int32) (int32, bool) {
+	i, j := c.place(x)
+	for _, s := range c.buckets[j*c.n+i] {
+		u, d := c.on(s, x)
+		if d > c.half {
+			continue
+		}
+		if c.strokes[s].chain {
+			var holds bool
+			if u, holds = c.strokes[s].between(x); !holds {
+				continue
+			}
+		}
+		if own, _ := c.face(s, u); own == l {
+			return s, true
+		}
+	}
+	return -1, false
+}
+
+// endRim is how far off a line's side, in millimeters, a corner of the plan that
+// belongs on it may lie.
+const endRim = 0.02
+
+// endAt is a stroke whose line's round end, labeled l, x lies on or no farther than
+// off outside, and that end.
+func (c *climbField) endAt(x complex128, l int32, off float64) (s int32, e complex128, ok bool) {
+	i, j := c.place(x)
+	for _, s := range c.buckets[j*c.n+i] {
+		for way := range 2 {
+			label, _ := c.face(s, float64(way))
+			b := &c.strokes[s]
+			e, out := b.a, b.a-b.b
+			if way == 1 {
+				e, out = b.b, -out
+			}
+			if label == l && b.chain && c.links[s][way] < 0 && dot(x-e, out) > 0 && cmplx.Abs(x-e) <= c.half+off {
+				return s, e, true
+			}
+		}
+	}
+	return -1, 0, false
+}
+
+// strokeOf is a stroke whose stretch, or whose line's end, is labeled l near x.
+func (c *climbField) strokeOf(l int32, x complex128) (best int32, ok bool) {
+	if k := c.cells[l]; k >= 0 {
+		return k, true
+	}
+	i, j := c.place(x)
+	best, least := int32(-1), math.Inf(1)
+	for _, s := range c.buckets[j*c.n+i] {
+		a, _ := c.face(s, 0)
+		b, _ := c.face(s, 1)
+		if a == l || b == l {
+			if d := c.strokes[s].from(x); d < least {
+				best, least = s, d
+			}
+		}
+	}
+	return best, best >= 0
+}
+
+// beneath says whether another line runs past the end e of the line of stroke s,
+// beside it and the same way.
+func (c *climbField) beneath(s int32, e complex128) bool {
+	w := c.strokes[s].b - c.strokes[s].a
+	i, j := c.place(e)
+	return slices.ContainsFunc(c.buckets[j*c.n+i], func(o int32) bool {
+		b := &c.strokes[o]
+		v := b.b - b.a
+		_, d := c.on(o, e)
+		return b.chain && d <= c.half/2 && math.Abs(cross(v, w)) < 0.3*cmplx.Abs(v)*cmplx.Abs(w) && !c.joined(s, o)
+	})
+}
+
+// joined says whether strokes s and o are a few apart on one line.
+func (c *climbField) joined(s, o int32) bool {
+	for _, way := range [2]int{0, 1} {
+		for k, n := s, 0; k >= 0 && n < 32; k, n = c.links[k][way], n+1 {
+			if k == o {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// side is the place nearest x on the side of the line labeled l, if x is about there.
+func (c *climbField) side(l int32, x complex128) (complex128, bool) {
+	s, ok := c.strokeOf(l, x)
+	if !ok {
+		return 0, false
+	}
+	middle, d := c.middleOf(s, x)
+	if math.Abs(d-c.half) > 0.1 {
+		return 0, false // a corner, or another line's
+	}
+	return middle + (x-middle)*complex(c.half/d, 0), true
+}
+
+// middleOf is the nearest point to x of the middle of the line of stroke s, over a few
+// line widths either way, and how far it is.
+func (c *climbField) middleOf(s int32, x complex128) (at complex128, least float64) {
+	least = math.Inf(1)
+	for _, way := range [2]int{0, 1} {
+		k, run := s, 0.0
+		for run < 6*c.half {
+			b := &c.strokes[k]
+			e := b.b - b.a
+			run += cmplx.Abs(e)
+			u := math.Max(0, math.Min(1, dot(x-b.a, e)/dot(e, e)))
+			if m := b.a + complex(u, 0)*e; cmplx.Abs(x-m) < least {
+				at, least = m, cmplx.Abs(x-m)
+			}
+			if k = c.links[k][way]; k < 0 {
+				break
+			}
+		}
+	}
+	return at, least
+}
+
 // oneLine says whether a line that stands on the landing labeled l at x holds y
 // as well, looking this far along it.
 func (c *climbField) oneLine(x, y complex128, l int32, far float64) bool {

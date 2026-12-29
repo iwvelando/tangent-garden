@@ -147,6 +147,13 @@ import {
   type Riser,
 } from "./climb";
 import { armRow, chaseEnd, chaseHelp, chaseTops, contactText } from "./pursuit";
+import {
+  flowHelp,
+  flowNote,
+  flowRow,
+  flowTops,
+  type FlowReading,
+} from "./streamline";
 import { turnHelp, turnTops, type TurnReading } from "./turns";
 import {
   birthEnds,
@@ -288,6 +295,8 @@ export function ReliefWorkshop({
   const implicit = source.kind === "field";
   // A pursuit, whose arms climb in time (#786).
   const chase = source.kind === "pursuit";
+  // A vector field, whose lines stand by time or speed (#787).
+  const flow = source.kind === "flow";
   // One whose solver takes long keeps its worker, which keeps the loop it
   // followed: another form, size or color of it is then quick.
   const keeps = loop && !!source.loop.loop;
@@ -814,7 +823,9 @@ export function ReliefWorkshop({
           ? fieldHelp.disk
           : chase
             ? chaseHelp.disk
-            : reliefHelp.disk
+            : flow
+              ? flowHelp.disk
+              : reliefHelp.disk
         : undefined,
     );
   const profileField = (k: ProfileLength) =>
@@ -932,6 +943,10 @@ export function ReliefWorkshop({
               high: s.climb.high,
               ...(s.climb.from !== undefined && { from: s.climb.from }),
               ...(s.climb.to !== undefined && { to: s.climb.to }),
+              ...(s.climb.flow && { flow: s.climb.flow }),
+              ...(s.climb.fullSpeed !== undefined && {
+                fullSpeed: s.climb.fullSpeed,
+              }),
               ...(s.climb.order && { order: s.climb.order }),
               ...(s.climb.turns && { turns: s.climb.turns }),
               ...(s.climb.full !== undefined && { full: s.climb.full }),
@@ -982,6 +997,14 @@ export function ReliefWorkshop({
     update((s) =>
       s.climb?.turns ? { ...s, climb: { ...s.climb, turns } } : s,
     );
+  }
+
+  // So is telling a flow's other quantity, along the same lines.
+  const telling = flow ? (p.climb?.flow ?? "time") : undefined;
+  function tell(flow: FlowReading) {
+    if (telling === flow) return;
+    turned.current = true;
+    update((s) => (s.climb ? { ...s, climb: { ...s.climb, flow } } : s));
   }
 
   // Where a field's levels touch themselves, ringed, and where F passes them
@@ -1056,11 +1079,13 @@ export function ReliefWorkshop({
               ? `The loop as it stood when this opened, and outlines of it at ${wholeOutlines(history.count) ? plural(history.count - 1, "later time") : "later times"} as it shrinks, each at a height of its own. All keep the one place and scale.`
               : chase
                 ? "The pursuers' paths as the study stood when this opened. Every arm climbs with the one clock, so all the pursuers of a moment stand level."
-                : implicit
-                  ? "The study's field as it stood when this opened. Each level stands at a height that comes from its value."
-                  : source.kind === "engraving"
-                    ? `Each of the engraving's ${source.studies.length} members becomes lines of the plaque, drawn as the 3MF file holds it; no member is left out.`
-                    : "The study's curves become lines of the plaque, drawn as the 3MF file holds it.";
+                : flow
+                  ? "The field's trajectories as the study stood when this opened. The same lines can stand by the time or by the speed along them."
+                  : implicit
+                    ? "The study's field as it stood when this opened. Each level stands at a height that comes from its value."
+                    : source.kind === "engraving"
+                      ? `Each of the engraving's ${source.studies.length} members becomes lines of the plaque, drawn as the 3MF file holds it; no member is left out.`
+                      : "The study's curves become lines of the plaque, drawn as the 3MF file holds it.";
 
   return (
     <dialog
@@ -1203,7 +1228,7 @@ export function ReliefWorkshop({
                         }}
                       />
                     )}
-                    {!loop && !implicit && !chase && (
+                    {!loop && !implicit && !chase && !flow && (
                       <Field label="Treatment" help={reliefHelp.treatment}>
                         <select
                           value={p.treatment}
@@ -1260,11 +1285,13 @@ export function ReliefWorkshop({
                                     : rising
                                       ? chase
                                         ? chaseHelp.low
-                                        : order
-                                          ? climbHelp.lowMember
-                                          : turning
-                                            ? turnHelp.low
-                                            : climbHelp.low
+                                        : flow
+                                          ? flowHelp.low
+                                          : order
+                                            ? climbHelp.lowMember
+                                            : turning
+                                              ? turnHelp.low
+                                              : climbHelp.low
                                       : reliefHelp.relief[p.treatment],
                             ),
                           ]),
@@ -1394,7 +1421,7 @@ export function ReliefWorkshop({
                     )}
                     {!garden && !fractal && !loop && !implicit && (
                       <>
-                        {!chase && (
+                        {!chase && !flow && (
                           <Field
                             label="Heights"
                             help={
@@ -1436,9 +1463,12 @@ export function ReliefWorkshop({
                             </select>
                           </Field>
                         )}
-                        {!chase && stays && !crowding && !order && !turning && (
-                          <p className="note">{stays}</p>
-                        )}
+                        {!chase &&
+                          !flow &&
+                          stays &&
+                          !crowding &&
+                          !order &&
+                          !turning && <p className="note">{stays}</p>}
                         {crowding && (
                           <>
                             <div className="pair">
@@ -1524,7 +1554,7 @@ export function ReliefWorkshop({
                         )}
                         {rising && (
                           <>
-                            {chase && (
+                            {(chase || flow) && (
                               <div className="pair">
                                 {(["from", "to"] as const).map((k) =>
                                   length(
@@ -1540,7 +1570,7 @@ export function ReliefWorkshop({
                                           : { ...climb, [k]: v },
                                       };
                                     },
-                                    chaseHelp[k],
+                                    (chase ? chaseHelp : flowHelp)[k],
                                   ),
                                 )}
                               </div>
@@ -1555,11 +1585,13 @@ export function ReliefWorkshop({
                                     : s,
                                 chase
                                   ? chaseHelp.high
-                                  : order
-                                    ? climbHelp.highMember
-                                    : turning
-                                      ? turnHelp.high
-                                      : climbHelp.high,
+                                  : flow
+                                    ? flowHelp.high
+                                    : order
+                                      ? climbHelp.highMember
+                                      : turning
+                                        ? turnHelp.high
+                                        : climbHelp.high,
                               ),
                               ...(turning
                                 ? [
@@ -1577,6 +1609,26 @@ export function ReliefWorkshop({
                                         };
                                       },
                                       turnHelp.full,
+                                    ),
+                                  ]
+                                : []),
+                              ...(telling === "speed"
+                                ? [
+                                    length(
+                                      "climb.fullSpeed",
+                                      p.climb!.fullSpeed,
+                                      (s, v) => {
+                                        if (!s.climb) return s;
+                                        const { fullSpeed: _, ...climb } =
+                                          s.climb;
+                                        return {
+                                          ...s,
+                                          climb: Number.isNaN(v)
+                                            ? climb
+                                            : { ...climb, fullSpeed: v },
+                                        };
+                                      },
+                                      flowHelp.full,
                                     ),
                                   ]
                                 : []),
@@ -1668,12 +1720,16 @@ export function ReliefWorkshop({
                                 }
                               />
                             )}
-                            {!withLines && !order && !turning && !chase && (
-                              <p className="note">
-                                Turn on Construction lines to draw the{" "}
-                                {riser.line}s that rise.
-                              </p>
-                            )}
+                            {!withLines &&
+                              !order &&
+                              !turning &&
+                              !chase &&
+                              !flow && (
+                                <p className="note">
+                                  Turn on Construction lines to draw the{" "}
+                                  {riser.line}s that rise.
+                                </p>
+                              )}
                           </>
                         )}
                       </>
@@ -1720,6 +1776,7 @@ export function ReliefWorkshop({
                           !loop &&
                           !implicit &&
                           !chase &&
+                          !flow &&
                           !crowding &&
                           !turning && (
                             <>
@@ -1814,7 +1871,7 @@ export function ReliefWorkshop({
                           help={reliefHelp.simplify}
                         />
                       )}
-                    {!crowding && !loop && !implicit && !chase && (
+                    {!crowding && !loop && !implicit && !chase && !flow && (
                       <CheckSetting
                         label="Face down"
                         topic="Face down"
@@ -2332,6 +2389,31 @@ export function ReliefWorkshop({
                       />
                     </div>
                   )}
+                  {telling && !behind && !sideways && !detail && (
+                    <div className="relief-order">
+                      <div
+                        className="keyhole-faces"
+                        role="group"
+                        aria-label="Heights tell"
+                      >
+                        {(["time", "speed"] as const).map((v) => (
+                          <button
+                            key={v}
+                            type="button"
+                            aria-pressed={telling === v}
+                            onClick={() => tell(v)}
+                          >
+                            {v === "time" ? "Time" : "Speed"}
+                          </button>
+                        ))}
+                      </div>
+                      <SteadyNote
+                        testid="flow-reading"
+                        text={`${flowHelp.reading[telling]}${running ? " Preparing…" : ""}`}
+                        longest={`${flowHelp.reading.time} Preparing…`}
+                      />
+                    </div>
+                  )}
                   {(climb || crowded) && viewFailed && (
                     <p className="note">The tilted view: {viewFailed}</p>
                   )}
@@ -2567,10 +2649,11 @@ function Report({
   const past = s.climb?.history;
   const field = s.climb?.field;
   const chase = s.climb?.chase;
+  const flow = s.climb?.flow;
   const kept = s.members?.filter((m) => m.status === "kept").length ?? 0;
   const values = distinctReadouts(s.climb?.members?.map((m) => m.value) ?? []);
   const what =
-    past || field || chase
+    past || field || chase || flow
       ? ""
       : s.cutoff
         ? `${count(s.cutoff.admitted)} of ${count(s.cutoff.total)} circles kept${s.cutoff.left?.length ? `; circles of ${readout(s.cutoff.radius, 3)} mm or less leave whole` : ""}.`
@@ -2615,18 +2698,27 @@ function Report({
                     s.climb.roles.some((r) => r.role === "frame"),
                     s.climb.landings?.length,
                   )
-                : s.climb.members
-                  ? memberTops(s)
-                  : s.climb.turns
-                    ? turnTops(
-                        s.climb.turns,
-                        s.levels.Rest,
-                        s.climb.roles.some((r) => r.role === "frame"),
-                        s.climb.landings?.length,
-                      )
-                    : s.climb.births
-                      ? birthTops(s.climb.births, s.levels.Rest)
-                      : climbTops(s.climb, s.levels.Rest, riser)
+                : flow
+                  ? flowTops(
+                      flow,
+                      s.climb.low,
+                      s.climb.high,
+                      s.levels.Rest,
+                      s.climb.roles.some((r) => r.role === "frame"),
+                      s.climb.landings?.length,
+                    )
+                  : s.climb.members
+                    ? memberTops(s)
+                    : s.climb.turns
+                      ? turnTops(
+                          s.climb.turns,
+                          s.levels.Rest,
+                          s.climb.roles.some((r) => r.role === "frame"),
+                          s.climb.landings?.length,
+                        )
+                      : s.climb.births
+                        ? birthTops(s.climb.births, s.levels.Rest)
+                        : climbTops(s.climb, s.levels.Rest, riser)
           : terraced
             ? `Terraces rise from ${readout(s.levels.Plan)} mm past the first level, stepping by band to ${readout(s.top!)} mm${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm outside every level` : ", open outside every level"}.`
             : s.levels.Plan > s.levels.Rest
@@ -2646,6 +2738,11 @@ function Report({
       {chase && (
         <p className="note" data-testid="chase-end">
           {chaseEnd(chase)}
+        </p>
+      )}
+      {flow && flowNote(flow) && (
+        <p className="note" data-testid="flow-note">
+          {flowNote(flow)}
         </p>
       )}
       {s.climb?.riser && (
@@ -2699,6 +2796,16 @@ function Report({
           <ol className="fractal-levels" aria-label="Each pursuer">
             {chase.arms.map((_, i) => (
               <li key={i}>{armRow(chase, i)}</li>
+            ))}
+          </ol>
+        </details>
+      )}
+      {flow && (
+        <details className="lace-workshop-work">
+          <summary>Each seed's line</summary>
+          <ol className="fractal-levels" aria-label="Each seed">
+            {flow.lines.map((_, i) => (
+              <li key={i}>{flowRow(flow, i)}</li>
             ))}
           </ol>
         </details>
@@ -2796,9 +2903,11 @@ function Report({
         {s.climb && (
           <p className="note">
             The top is {plural(s.climb.regions, "region")}
-            {s.climb.turns || chase || s.climb.riser ? "" : ", each one plane"},
-            with {count(Math.round(s.climb.walls))} mm² of upright wall between
-            them.
+            {s.climb.turns || chase || flow || s.climb.riser
+              ? ""
+              : ", each one plane"}
+            , with {count(Math.round(s.climb.walls))} mm² of upright wall
+            between them.
           </p>
         )}
         <p className="note">

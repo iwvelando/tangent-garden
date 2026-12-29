@@ -450,3 +450,39 @@ test("a chase's times take constants from end to end and refuse variables", asyn
     { timeout: 60_000 },
   );
 });
+
+test("a flow's times and full speed take constants and refuse variables", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await choosePreset(page, { label: "Round a Stone, by Speed" });
+  const w = page.getByRole("dialog", { name: "A printable relief" });
+  const prepare = w.getByRole("button", { name: /^Prepare (solid|again)$/ });
+  await expect(prepare).toBeEnabled({ timeout: 60_000 });
+  for (const [label, text] of [
+    ["Starts at t", "-1/pi"],
+    ["Ends at t", "2*pi"],
+    ["Full speed", "sqrt(3)"],
+  ] as const) {
+    const input = w.getByLabel(label, { exact: true });
+    for (const bad of ["t", "x", "a", "1/0"]) {
+      await input.fill(bad);
+      await expect(input).toHaveAttribute("aria-invalid", "true");
+      await expect(prepare).toBeDisabled();
+    }
+    // Empty is the flow's own.
+    await input.fill("");
+    await expect(prepare).toBeEnabled();
+    await input.fill(text);
+    await input.blur();
+    await expect(input).not.toHaveAttribute("aria-invalid", "true");
+    await expect(prepare).toBeEnabled();
+    await expect(input).toHaveValue(text);
+  }
+  await prepare.click();
+  await expect(w.getByRole("region", { name: "Solid report" })).toContainText(
+    "from 2.8 mm at rest to 14.8 mm at 1.732.",
+    { timeout: 60_000 },
+  );
+});

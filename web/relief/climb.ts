@@ -26,6 +26,7 @@ import {
 import type { TurnReading, TurnReport } from "./turns";
 import type { BirthReport } from "./births";
 import { openingChase, type ChaseReport } from "./pursuit";
+import { openingFlow, type FlowReading, type FlowReport } from "./streamline";
 import type { FieldReport } from "./field";
 import type { HistoryReport } from "./history";
 
@@ -37,7 +38,9 @@ import type { HistoryReport } from "./history";
 // Turns lets the curve alone rise with its curvature, full being the one that
 // stands at the high rise, in 1 over the study's unit, absent for automatic.
 // From and to are a pursuit's (#786, pursuit.ts): the times that stand low and high,
-// absent for the chase's first and last.
+// absent for the chase's first and last. A vector field's lines have them too (#787,
+// streamline.ts), with flow, what their height tells, absent for time, and fullSpeed,
+// the speed that stands at the high rise, absent for automatic.
 // Riser shapes the steps between landings (#948, risers.ts), absent for upright
 // walls, with chamfer its size in layers where it has one.
 export type Climb = {
@@ -49,6 +52,8 @@ export type Climb = {
   full?: number;
   from?: number;
   to?: number;
+  flow?: FlowReading;
+  fullSpeed?: number;
   riser?: RiserProfile;
   chamfer?: number;
 };
@@ -128,6 +133,8 @@ export type ClimbReport = {
   field?: FieldReport;
   // A pursuit's arms, in place of its lines (#786).
   chase?: ChaseReport;
+  // A vector field's lines, likewise (#787).
+  flow?: FlowReport;
 };
 export type ClimbMember = {
   index: number;
@@ -255,6 +262,8 @@ export const climbSchema: SchemaOf<Climb> = {
     full: { optional: { range: [0, 1.7e308] } },
     from: { optional: { range: [-1.7e308, 1.7e308] } },
     to: { optional: { range: [-1.7e308, 1.7e308] } },
+    flow: { optional: { options: { time: true, speed: true } } },
+    fullSpeed: { optional: { range: [0, 1.7e308] } },
     ...riserFields,
   },
 };
@@ -308,8 +317,9 @@ const climbIdle = (
   source: ReliefSource,
   p: Pick<ReliefPhysical, "treatment" | "climb">,
 ) =>
-  // A pursuit's arms climb in time, whatever else is set.
-  source.kind === "pursuit"
+  // A pursuit's arms climb in time, and a vector field's lines by time or speed,
+  // whatever else is set.
+  source.kind === "pursuit" || source.kind === "flow"
     ? undefined
     : (p.climb?.order
         ? orderUnavailable
@@ -336,15 +346,22 @@ export const climbOf = (
     full,
     from,
     to,
+    flow = "time",
+    fullSpeed,
     ...rest
   } = p.climb;
-  // Times belong to a pursuit, and the other readings to other sources.
+  // Times belong to a pursuit or a vector field, and the other readings to other
+  // sources.
   const climb =
-    source.kind === "pursuit"
+    source.kind === "pursuit" || source.kind === "flow"
       ? {
           ...rest,
           ...(from !== undefined && { from }),
           ...(to !== undefined && { to }),
+          ...(source.kind === "flow" && { flow }),
+          ...(source.kind === "flow" &&
+            flow === "speed" &&
+            fullSpeed !== undefined && { fullSpeed }),
         }
       : {
           ...rest,
@@ -376,6 +393,8 @@ export function settledClimb(
 ): ReliefPhysical {
   if (source.kind === "pursuit" && !p.climb)
     return { ...p, climb: { ...openingChase } };
+  if (source.kind === "flow" && !p.climb)
+    return { ...p, climb: { ...openingFlow } };
   const c = p.climb;
   const bad =
     c?.colors &&
@@ -386,6 +405,7 @@ export function settledClimb(
     (Number.isFinite(c.high) &&
       wholeLevels(c.levels) &&
       wholeFull(c.full) &&
+      wholeFull(c.fullSpeed) &&
       wholeChamfer(c) &&
       !bad) ||
     !climbIdle(source, p)
@@ -407,6 +427,9 @@ export function settledClimb(
       ...(c.full !== undefined && wholeFull(c.full) && { full: c.full }),
       ...(c.from !== undefined && { from: c.from }),
       ...(c.to !== undefined && { to: c.to }),
+      ...(c.flow && { flow: c.flow }),
+      ...(c.fullSpeed !== undefined &&
+        wholeFull(c.fullSpeed) && { fullSpeed: c.fullSpeed }),
       ...(c.riser && { riser: c.riser }),
       ...(c.chamfer !== undefined && wholeChamfer(c) && { chamfer: c.chamfer }),
     },

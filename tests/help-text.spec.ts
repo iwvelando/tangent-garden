@@ -94,6 +94,7 @@ import { birthHelp } from "../web/relief/births";
 import { fieldHelp } from "../web/relief/field";
 import { historyHelp } from "../web/relief/history";
 import { chaseHelp } from "../web/relief/pursuit";
+import { flowHelp } from "../web/relief/streamline";
 import { climbHelp } from "../web/relief/climb";
 import { crowdingHelp } from "../web/relief/density";
 import { turnHelp } from "../web/relief/turns";
@@ -273,6 +274,13 @@ test("every help a setting reveals keeps to the same limits", () => {
     add(`relief chase ${k}`, chaseHelp[k], true);
   for (const k of ["high", "disk"] as const)
     add(`relief chase ${k}`, chaseHelp[k]);
+  // A vector field's lines (#787), likewise, with the full speed beside the high
+  // rise, and what each reading says beside the drawing.
+  for (const k of ["from", "to", "low", "high", "full"] as const)
+    add(`relief flow ${k}`, flowHelp[k], true);
+  add("relief flow disk", flowHelp.disk);
+  for (const k of ["time", "speed"] as const)
+    add(`relief flow ${k}`, flowHelp.reading[k]);
   // A rise where lines crowd (#774): its floor beside the diameter, then its
   // rise and blur, its transfer and full height, in pairs.
   for (const k of ["floor", "high", "blur", "transfer", "full"] as const)

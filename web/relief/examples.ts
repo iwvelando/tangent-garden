@@ -38,6 +38,54 @@ const chaseStudy = (to?: number): PlanarStudy => ({
   },
 });
 
+const pendulum = presets.findIndex(
+  (p) => p.title === "Pendulum phase portrait",
+);
+// A steady stream past a round stone of radius a = 1: the potential flow
+// V = 1 − a²/z² in complex form, its conjugate as (dx/dt, dy/dt). It runs at 1 far
+// away, at rest at the stone's front and back, and at 2 beside it. Fourteen drops
+// start side by side upstream.
+const streamStudy = (): PlanarStudy => {
+  const study = presetStudy(pendulum);
+  return {
+    ...study,
+    config: {
+      ...study.config,
+      kind: "offset",
+      curve: {
+        ...study.config.curve,
+        a: 1,
+        min: 0,
+        max: 6.5,
+        field: {
+          x: "1-a^2*(x^2-y^2)/(x^2+y^2)^2",
+          y: "-2*a^2*x*y/(x^2+y^2)^2",
+          seeds: [
+            2.6, 2.2, 1.8, 1.4, 1, 0.6, 0.2, -0.2, -0.6, -1, -1.4, -1.8, -2.2,
+            -2.6,
+          ].map((y) => ({ x: -3, y })),
+          escape: 12,
+        },
+      },
+    },
+    bounds: { min: "0", max: "6.5" },
+    layers: { ...study.layers, derived: false },
+    physical: {
+      version: physicalVersion,
+      treatment: "raised",
+      diameter: 120,
+      line: 2,
+      floor: 1.6,
+      relief: 1.2,
+      rim: "frame",
+      profile: profileValues(defaultProfiles[0]),
+      simplify: true,
+      disk: { x: 0, y: 0, radius: 3 },
+      climb: { high: 13.2, flow: "speed" as const },
+    },
+  };
+};
+
 export const reliefPresets: readonly {
   title: string;
   note: string;
@@ -212,5 +260,13 @@ export const reliefPresets: readonly {
         },
       };
     },
+  },
+  {
+    title: "Round a Stone, by Speed",
+    note: "A stream's lines stand by its speed: low before and behind the stone, highest beside it",
+    family: "Vector fields",
+    keywords:
+      "vector field streamlines potential flow cylinder stone river speed stagnation",
+    study: () => streamStudy(),
   },
 ];

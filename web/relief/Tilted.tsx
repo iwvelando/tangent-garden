@@ -5,7 +5,8 @@
 // (#774, Crowded.tsx), an engraving that rises in order with one member
 // followed instead (#775), and a packing that rises by generation with one
 // circle (#777). A pursuit that climbs in time is followed by its clock, every
-// pursuer at once (#786). The view, the light, the line followed and the section are the workshop's alone: they never reach the request, the file or a link.
+// pursuer at once (#786), and so are a vector field's lines, seed by seed (#787). The
+// view, the light, the line followed and the section are the workshop's alone: they never reach the request, the file or a link.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LegendEntries } from "../Legend";
 import { count, plural, readout } from "../number-format";
@@ -63,6 +64,13 @@ import {
 } from "./pursuit";
 import { ChaseSection } from "./ChaseSection";
 import {
+  flowMoment,
+  lastStep,
+  smoothPlace,
+  type FlowReport,
+} from "./streamline";
+import { StreamSection } from "./StreamSection";
+import {
   placesText,
   smoothTop,
   turnPoint,
@@ -119,7 +127,8 @@ export function useTilted() {
   // The place followed along a curve that rises with its curvature (#776), as a
   // share of its length; none yet follows its sharpest turn.
   const [place, setPlace] = useState<number>();
-  // The step of time a chase is shown at (#786); none yet is its opening one.
+  // The step of time a chase (#786) or a flow (#787) is shown at; none yet is its
+  // opening one.
   const [moment, setMoment] = useState<number>();
   // How far a terraced climb is drawn from its smooth slopes to its landings
   // (#769), and the landing shown alone, counted from 1; 0 is none.
@@ -185,6 +194,9 @@ function useTurn(r: TurnReport | undefined, place: number | undefined) {
 // The moment a chase is shown at.
 const useMoment = (r: ChaseReport | undefined, at: number | undefined) =>
   useMemo(() => r && chaseMoment(r, at), [r, at]);
+
+const useStream = (r: FlowReport | undefined, at: number | undefined) =>
+  useMemo(() => r && flowMoment(r, at), [r, at]);
 
 // The place in the report of the circle followed.
 const followedCircle = (r: BirthReport | undefined, circle?: number) =>
@@ -385,6 +397,7 @@ export function TiltedRelief({
   const circle = followedCircle(climb?.births, tilt.circle);
   const bend = useTurn(climb?.turns, tilt.place);
   const moment = useMoment(climb?.chase, tilt.moment);
+  const stream = useStream(climb?.flow, tilt.moment);
   // The line followed, and what of a member lies under higher ones; or the
   // place followed on a curve, and those without curvature, as dots.
   const [path, under, dot, places] = useMemo((): [
@@ -399,6 +412,7 @@ export function TiltedRelief({
       !bend &&
       !mark &&
       !moment &&
+      !stream &&
       circle === undefined
     )
       return ["", "", [], []];
@@ -467,6 +481,29 @@ export function TiltedRelief({
         .join("");
       return [edges, "", spots.filter((a) => a !== undefined), []];
     }
+    if (stream) {
+      // Every seed at this moment, on a stem from the low rise to its own height.
+      const { settings, levels } = solid;
+      const asked = settings as { climb?: { high: number } };
+      const spots = stream.places.flatMap((p) => {
+        if (!p || Number.isNaN(p.over)) return [];
+        const slope = smoothPlace(
+          climb!.flow!,
+          stream.t,
+          p.speed,
+          levels.Plan,
+          levels.Rest + (asked.climb?.high ?? 0),
+        );
+        const top = blend < 1 ? (1 - blend) * slope + blend * p.top : p.top;
+        return [[at(p.x, p.y, climb!.low), at(p.x, p.y, top)]];
+      });
+      return [
+        spots.map(([low, top]) => `M${low}L${top}`).join(""),
+        "",
+        spots.map(([, top]) => top),
+        [],
+      ];
+    }
     if (circle !== undefined)
       return [...birthPaths(climb!.births!, circle, at), [], []];
     if (member) {
@@ -497,6 +534,7 @@ export function TiltedRelief({
     circle,
     bend,
     moment,
+    stream,
     mark,
     turn,
     aspect,
@@ -946,6 +984,7 @@ export function TiltedControls({
   const circle = followedCircle(climb.births, tilt.circle);
   const turn = useTurn(climb.turns, tilt.place);
   const moment = useMoment(climb.chase, tilt.moment);
+  const stream = useStream(climb.flow, tilt.moment);
   const longest = useMemo(
     () =>
       (climb.lines ?? [])
@@ -963,7 +1002,7 @@ export function TiltedControls({
             ? noun
             : circle !== undefined
               ? "circle"
-              : moment
+              : moment || stream
                 ? "moment"
                 : turn
                   ? "place"
@@ -1095,6 +1134,20 @@ export function TiltedControls({
             />
           </label>
         )}
+        {stream && (
+          <label>
+            <span>Follow the flow</span>
+            <input
+              type="range"
+              min={0}
+              max={lastStep(climb.flow!)}
+              step={1}
+              value={stream.index}
+              aria-valuetext={`t = ${readout(stream.t, 4)}`}
+              onChange={(e) => tilt.setMoment(e.currentTarget.valueAsNumber)}
+            />
+          </label>
+        )}
         {f && f.count > 1 && (
           <label>
             <span>Follow a {riser.line}</span>
@@ -1135,6 +1188,14 @@ export function TiltedControls({
         <ChaseSection
           chase={climb.chase!}
           moment={moment}
+          line={p.incident}
+          ink={p.probe}
+        />
+      )}
+      {stream && (
+        <StreamSection
+          flow={climb.flow!}
+          moment={stream}
           line={p.incident}
           ink={p.probe}
         />

@@ -121,18 +121,18 @@ type ChaseContact struct {
 
 func (c *Climb) validateChase(q *PlanarSolidRequest) error {
 	bad := func(field, msg string) error { return &FieldError{field, msg} }
-	if q.Source.Kind != PlanarPursuit {
+	if q.Source.Kind != PlanarPursuit && q.Source.Kind != PlanarFlow {
 		if c.From != nil {
-			return bad("climb.from", "Only a pursuit's arms rise from a starting time.")
+			return bad("climb.from", "Only a pursuit's arms or a vector field's lines rise from a starting time.")
 		}
 		if c.To != nil {
-			return bad("climb.to", "Only a pursuit's arms rise to an ending time.")
+			return bad("climb.to", "Only a pursuit's arms or a vector field's lines rise to an ending time.")
 		}
 		return nil
 	}
 	finite := func(v *float64) bool { return v == nil || math.Abs(*v) <= math.MaxFloat64 }
 	switch {
-	case c.Order != "":
+	case c.Order != "" && q.Source.Kind == PlanarPursuit:
 		return bad("climb.order", "A pursuit's arms rise in time, not in an order.")
 	case !finite(c.From):
 		return bad("climb.from", "The starting time must be a finite number.")
@@ -416,7 +416,7 @@ func (c *pursued) tell(r *ClimbReport, f *climbField, m *Mesh, paths []PlanarPat
 		arm := ChaseArm{Speed: c.run.Speeds[i], Distance: c.run.Speeds[i] * (h.End - c.from), Top: end, Cut: paths[i].Clipped}
 		arm.Length = arm.Distance * c.scale
 		arm.Post = len(a.points) == 1
-		close[i] = a.close(f.clip)
+		close[i] = a.piece.close(f.clip)
 		shown, all := 0, 0
 		for _, p := range close[i] {
 			all++
@@ -444,9 +444,17 @@ type closePoint struct {
 	s float64
 }
 
-// close are an arm's places inside the disk, no farther apart than chaseApart.
-func (a *pursuedArm) close(clip float64) []closePoint {
-	pts := a.piece.legs[0].points
+// close are a line's places inside the disk, no farther apart than chaseApart.
+func (piece *turnPiece) close(clip float64) []closePoint {
+	var out []closePoint
+	for _, leg := range piece.legs {
+		out = append(out, leg.close(clip)...)
+	}
+	return out
+}
+
+func (l turnLeg) close(clip float64) []closePoint {
+	pts := l.points
 	var out []closePoint
 	put := func(x complex128, s float64) {
 		if cmplx.Abs(x) <= clip {

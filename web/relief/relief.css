@@ -124,3 +124,25 @@
 .history-offers {
   grid-template-columns: 1fr;
 }
+
+/* Every seed's values at the moment followed (#787): columns that hold still as
+   the clock moves. */
+.relief-values {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+.relief-values th,
+.relief-values td {
+  padding: 2px 8px 2px 0;
+  text-align: left;
+  font-weight: 400;
+}
+.relief-values th:first-child {
+  width: 4em;
+}
+.relief-values thead th {
+  color: var(--muted);
+}
