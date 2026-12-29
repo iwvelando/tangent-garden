@@ -309,12 +309,19 @@ test("a link carries the times, and an older one opens a pursuit without any", a
     physical: {
       ...defaultRelief("pursuit"),
       open: true,
+      // Grooves, kept from another study: arms are raised, and named so.
+      treatment: "recessed" as const,
       climb: { high: 14, from: 0.25, to: 2.5 },
     },
   };
   await link(page, study);
   const d = relief(page);
   await prepared(d);
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    d.getByRole("button", { name: /^Save 3MF/ }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe("cyclic-pursuit-raised-120mm.3mf");
   await expect(field(d, "Starts at t")).toHaveValue("0.25");
   await expect(field(d, "Ends at t")).toHaveValue("2.5");
   expect((await requests(page)).at(-1).climb).toEqual({
@@ -425,4 +432,10 @@ test("times stay with a pursuit, and a pursuit keeps only its own climb", () => 
   expect(
     reliefRequest(source, { ...p, treatment: "recessed", faceDown: true }),
   ).toMatchObject({ design: { treatment: "raised" } });
+  // What a curve's own rise left unusable has no field here to mend it in.
+  const left: Climb = { high: 9, turns: "signed", full: 0 };
+  expect(reliefProblem({ ...p, climb: left }, false, other)).toMatchObject({
+    field: "climb.full",
+  });
+  expect(reliefProblem({ ...p, climb: left }, false, source)).toBeUndefined();
 });

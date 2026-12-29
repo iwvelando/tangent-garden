@@ -445,6 +445,9 @@ export function ReliefWorkshop({
         : reliefRequest(source, p),
     [source, p, draft],
   );
+  // Named for what is made: a source that only stands raised keeps a treatment
+  // chosen for another.
+  const made = { ...p, treatment: request.design.treatment };
   const key = JSON.stringify(request);
   const unstepped = JSON.stringify({
     ...request,
@@ -659,8 +662,8 @@ export function ReliefWorkshop({
                 profile?: { envelope: [number, number, number] };
               }
             )?.profile?.envelope ?? p.profile.envelope,
-            `${name}, ${p.treatment}, ${readout(p.diameter)} mm`,
-            reliefFileName(name, p, true).replace(/\.3mf$/, ""),
+            `${name}, ${made.treatment}, ${readout(p.diameter)} mm`,
+            reliefFileName(name, made, true).replace(/\.3mf$/, ""),
             keyhole && prepared.mount && !keyhole.bonded
               ? { report: keyhole, mount: prepared.mount }
               : undefined,
@@ -753,7 +756,7 @@ export function ReliefWorkshop({
     if (!s || !current) return;
     const bytes = project ? s.project : s.package;
     if (!bytes) return;
-    const file = reliefFileName(name, p, s.validated);
+    const file = reliefFileName(name, made, s.validated);
     saveFile(
       new Blob([bytes as BlobPart], { type: "model/3mf" }),
       project ? file.replace(/\.3mf$/, "-filaments.3mf") : file,
@@ -1977,7 +1980,7 @@ export function ReliefWorkshop({
                     {keyhole?.bonded && s && "fitting" in s && (
                       <FittingSave
                         fitting={s.fitting}
-                        file={reliefFileName(name, p, s.validated).replace(
+                        file={reliefFileName(name, made, s.validated).replace(
                           /\.3mf$/,
                           "",
                         )}
@@ -1991,7 +1994,7 @@ export function ReliefWorkshop({
                         solid={s as PlanarSolid}
                         radius={s.radius}
                         title={`${name}, ${readout(p.diameter)} mm`}
-                        file={reliefFileName(name, p, s.validated).replace(
+                        file={reliefFileName(name, made, s.validated).replace(
                           /\.3mf$/,
                           "",
                         )}

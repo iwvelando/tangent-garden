@@ -54,7 +54,8 @@ const (
 	// chaseApart is how closely arms are read where they may touch, in
 	// millimeters.
 	chaseApart = 0.2
-	// chasePost is the width of a post's stretch, in millimeters.
+	// chasePost is the least length of a post's stretch, in millimeters, where the
+	// tolerance allows it.
 	chasePost = 0.01
 )
 
@@ -285,20 +286,29 @@ func (c *pursued) read(q *PlanarSolidRequest, i int, rho float64, left *int) (pu
 		way := ps[(i+1)%n].Sub(ps[i])
 		return turnPoint{Bend: engine.Bend{T: t, Point: ps[i], Tangent: &way}, x: c.mm(ps[i]), s: c.up(t), known: true}
 	}
-	// A pursuer that hardly moves would be a cliff within its own width.
+	// sag is the farthest a path this long can lie from the chord between its ends.
+	sag := func(run, long float64) float64 { return math.Sqrt(math.Max(0, run*run-long*long)) / 2 }
+	// A pursuer that hardly moves would be a cliff within its own width: the way it
+	// ran stands whole at the last moment's height.
 	if length := c.run.Speeds[i] * (c.report.End - c.from) * c.scale; length <= q.Grid {
-		end := at(c.report.End)
-		start := end
-		start.x -= chasePost
+		start, end := at(c.from), at(c.report.End)
+		start.s = end.s
+		a.bulge = sag(length, cmplx.Abs(end.x-start.x))
+		if least := math.Min(chasePost, q.Tolerance/4); cmplx.Abs(end.x-start.x) < least {
+			start.x = end.x - complex(least, 0)
+			a.bulge = length + least
+		}
 		a.piece.legs, a.points = []turnLeg{{points: []turnPoint{start, end}}}, []complex128{complex(end.Point.X, end.Point.Y)}
-		a.bulge = length + chasePost
 		return a, nil
 	}
 	var all []turnPoint
 	var between func(p, r turnPoint, depth int) bool
 	between = func(p, r turnPoint, depth int) bool {
 		long := cmplx.Abs(r.x - p.x)
-		if depth == 0 || segmentDistance(0, p.x, r.x) > rho+2*half {
+		run := c.run.Speeds[i] * (r.T - p.T) * c.scale
+		// Only a stretch that cannot reach the disk is left as its chord: it may wind
+		// through it with both ends outside.
+		if depth == 0 || segmentDistance(0, p.x, r.x)-sag(run, long) > rho+2*half {
 			return true
 		}
 		m := at((p.T + r.T) / 2)
@@ -309,7 +319,6 @@ func (c *pursued) read(q *PlanarSolidRequest, i int, rho float64, left *int) (pu
 			return true
 		}
 		off := segmentDistance(m.x, p.x, r.x)
-		run := c.run.Speeds[i] * (r.T - p.T) * c.scale
 		if run <= turnStep && off <= q.Tolerance/20 && run-long <= q.Tolerance/20 && (run <= turnGap || math.Abs(cmplx.Phase(r.dir()/p.dir())) <= turnAngle) {
 			a.bulge = math.Max(a.bulge, off)
 			return true

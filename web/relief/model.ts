@@ -903,7 +903,13 @@ export function reliefProblem(
       message: "The chamfer must be a whole number of layers, 1 or more.",
     };
   // Go reads 0 as automatic, which an empty field asks for.
-  if (p.climb?.turns && p.climb.full !== undefined && !(p.climb.full > 0))
+  // A pursuit's climb has no such field, nor asks for it.
+  if (
+    source?.kind !== "pursuit" &&
+    p.climb?.turns &&
+    p.climb.full !== undefined &&
+    !(p.climb.full > 0)
+  )
     return {
       field: "climb.full",
       message:

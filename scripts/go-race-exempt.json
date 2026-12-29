@@ -263,6 +263,8 @@
       "TestChasePerturbedStartKeepsTheClock",
       "TestChaseRegularArmsKeepOneClock",
       "TestChaseSaysHowItEnds",
+      "TestChaseSlowPursuerIsAPostWhereItRan",
+      "TestChaseSmallDiskKeepsEveryArm",
       "TestChaseStillPursuerIsAPost",
       "TestChaseUnequalSpeedsShareTheClock",
       "TestChoreographyTracesOverlap",

@@ -64,15 +64,16 @@ func TestChaseRunRefusals(t *testing.T) {
 }
 
 // Equal speeds close every loop, at the latest when the perimeter would run out
-// at its least rate. From a regular polygon of four or more that is the moment
-// itself, r₀ / (v sin(π/n)).
+// at its least rate. From two pursuers, or a regular polygon of seven or more,
+// that is the moment itself, r₀ / (v sin(π/n)).
 func TestChaseMeetsBy(t *testing.T) {
-	for _, n := range []int{2, 4, 5, 7, 16} {
+	for _, n := range []int{2, 3, 4, 5, 6, 7, 16} {
 		v := 1.3
 		r := runChase(t, chaseCurve(polygon(n, Vec{2, 1}, 1.5, .4, v), 1e-2, 3, 60))
 		want := 3 + 1.5/(v*math.Sin(math.Pi/float64(n)))
 		for _, at := range []float64{3, (3 + r.End) / 2, r.End} {
-			if by, ok := r.MeetsBy(at); !ok || math.Abs(by-want) > 1e-8 {
+			by, ok := r.MeetsBy(at)
+			if exact := n == 2 || n >= 7; !ok || by < want-1e-8 || exact && by > want+1e-8 {
 				t.Errorf("n=%d from t = %g: met by %v, %v; want %g", n, at, by, ok, want)
 			}
 		}
@@ -83,6 +84,17 @@ func TestChaseMeetsBy(t *testing.T) {
 	if _, ok := runChase(t, chaseCurve(polygon(3, Vec{}, 1, 0, 0), 1e-3, 0, 5)).MeetsBy(0); ok {
 		t.Error("still pursuers promise no meeting")
 	}
+	// Four whose perimeter falls more slowly than a square's: one is far off, and
+	// the turns are nearly π, π/3, π/3 and π/3. They meet later than L/4v.
+	late := []Pursuer{{.5548, .3084, 1}, {.6673, .101, 1}, {.9738, .1108, 1}, {.6209, 1.323, 1}}
+	long := 0.0
+	for i, p := range late {
+		q := late[(i+1)%4]
+		long += math.Hypot(q.X-p.X, q.Y-p.Y)
+	}
+	if at, by := meeting(t, late); at < 1.02*long/4 || at > by {
+		t.Errorf("met at %g, promised by %g, with a quarter of the perimeter %g", at, by, long/4)
+	}
 	// Random chases, each pursuer that catches another running on with it, all
 	// meet by then.
 	rng := rand.New(rand.NewPCG(786, 1))
@@ -91,28 +103,68 @@ func TestChaseMeetsBy(t *testing.T) {
 		for range 2 + rng.IntN(9) {
 			p = append(p, Pursuer{rng.Float64() * 3, rng.Float64() * 3, 1})
 		}
-		at, by := 0.0, math.NaN()
-		for len(p) > 1 {
-			r := runChase(t, chaseCurve(p, 1e-4, at, at+1000))
-			if r.Capture == nil && !r.Exhausted {
-				t.Fatalf("%d equal pursuers never closed", len(p))
-			}
-			if math.IsNaN(by) {
-				by, _ = r.MeetsBy(at)
-			}
-			ends := r.At(r.End)
-			at = r.End
-			var left []Pursuer
-			for i, q := range ends {
-				// One that ran out of steps goes on from there with as many more.
-				if r.Capture == nil || i != r.Capture.Pursuer {
-					left = append(left, Pursuer{q.X, q.Y, 1})
-				}
-			}
-			p = left
-		}
-		if at > by+1e-2 {
+		if at, by := meeting(t, p); at > by+1e-2 {
 			t.Errorf("met at %g, promised by %g", at, by)
 		}
 	}
+}
+
+// No closed polygon's perimeter falls more slowly than MeetsBy allows, however
+// its corners turn.
+func TestChaseMeetsByAtTheLeastRate(t *testing.T) {
+	for n := 2; n <= maxPursuers; n++ {
+		rate := func(turns []float64) (sum float64) {
+			for _, a := range turns {
+				sum += 1 - math.Cos(a)
+			}
+			return sum
+		}
+		// One turn of any size and the rest equal, 2π in all, holds the least.
+		least := math.Inf(1)
+		for k := 0; k <= 4000; k++ {
+			a := math.Pi * float64(k) / 4000
+			b := (2*math.Pi - a) / float64(n-1)
+			if b > math.Pi {
+				continue
+			}
+			turns := []float64{a}
+			for range n - 1 {
+				turns = append(turns, b)
+			}
+			least = math.Min(least, rate(turns))
+		}
+		p := polygon(n, Vec{}, 1, 0, 1)
+		long := 2 * float64(n) * math.Sin(math.Pi/float64(n))
+		by, ok := runChase(t, chaseCurve(p, 1e-2, 0, 60)).MeetsBy(0)
+		if got := long / by; !ok || math.Abs(got-math.Min(4, least)) > 1e-5 {
+			t.Errorf("n=%d: a perimeter that falls at %g or more, want %g", n, got, math.Min(4, least))
+		}
+	}
+}
+
+// meeting follows equal pursuers until one is left, each that catches another
+// running on with it, and says when, and by when MeetsBy promised it.
+func meeting(t *testing.T, p []Pursuer) (at, by float64) {
+	t.Helper()
+	by = math.NaN()
+	for len(p) > 1 {
+		r := runChase(t, chaseCurve(p, 1e-4, at, at+1000))
+		if r.Capture == nil && !r.Exhausted {
+			t.Fatalf("%d equal pursuers never closed", len(p))
+		}
+		if math.IsNaN(by) {
+			by, _ = r.MeetsBy(at)
+		}
+		ends := r.At(r.End)
+		at = r.End
+		var left []Pursuer
+		for i, q := range ends {
+			// One that ran out of steps goes on from there with as many more.
+			if r.Capture == nil || i != r.Capture.Pursuer {
+				left = append(left, Pursuer{q.X, q.Y, 1})
+			}
+		}
+		p = left
+	}
+	return at, by
 }

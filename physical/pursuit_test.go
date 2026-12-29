@@ -414,6 +414,41 @@ func TestChaseClipped(t *testing.T) {
 	truth.follows(t, s, 0.05)
 }
 
+// A small disk in the thick of the winding still holds every arm that passes
+// through it, however far each runs outside between two even steps of time.
+func TestChaseSmallDiskKeepsEveryArm(t *testing.T) {
+	const n = 16
+	sin := math.Sin(math.Pi / n)
+	end := (1 - 1e-4/(2*sin)) / sin
+	for _, u := range []float64{.95, .97, .98} {
+		q := chasing(t, regularStart(n, 0, 1, 0, 1), 1e-4, 0, 50)
+		middle := spiralAt(n, 0, 0, 1, 0, 1, u*end)
+		q.Disk = &PlanarDisk{X: real(middle), Y: imag(middle), Radius: .1 * (1 - u)}
+		s, err := BuildPlanarSolid(q, PlanarLimits(q))
+		if err != nil {
+			t.Errorf("around t = %g: %v", u*end, err)
+			continue
+		}
+		seen, last := 0, -1.0
+		for k := range 40001 {
+			at := end * float64(k) / 40000
+			for j := range n {
+				x := (spiralAt(n, j, 0, 1, 0, 1, at) - middle) * complex(s.Scale, 0)
+				if cmplx.Abs(x) > s.Clip-1.5 || at-last < 1e-4*end {
+					continue
+				}
+				seen, last = seen+1, at
+				if z, want := heightOver(s.Solid, x), 2.6+20*at/end; z < want-.1 {
+					t.Errorf("around t = %g: pursuer %d at t = %g stands %g mm high, want %g or more", u*end, j+1, at, z, want)
+				}
+			}
+		}
+		if seen < 8 {
+			t.Errorf("around t = %g: only %d places looked at", u*end, seen)
+		}
+	}
+}
+
 // The lowest contact is where two arms' sides first touch, going in: outside it
 // the solid's arms are apart, and inside they are one.
 func TestChaseLowestContact(t *testing.T) {
@@ -479,6 +514,34 @@ func TestChaseStillPursuerIsAPost(t *testing.T) {
 	for _, d := range []complex128{0, .8, -.8, .8i, -.8i} {
 		if z := heightOver(s.Solid, x+d); math.Abs(z-22.6) > 1e-9 {
 			t.Errorf("the post is %g mm high %v from its middle", z, d)
+		}
+	}
+}
+
+// One that hardly moves is a post along the way it ran, so its place is as sure
+// as any arm's, at any tolerance.
+func TestChaseSlowPursuerIsAPostWhereItRan(t *testing.T) {
+	for _, c := range []struct{ speed, tolerance float64 }{{0, .001}, {.0001, .05}, {.0017, .05}} {
+		q := chasing(t, []engine.Pursuer{{X: 0, Y: 0, Speed: 1}, {X: 1, Y: 2, Speed: c.speed}}, .01, 0, 10)
+		q.Tolerance = c.tolerance
+		s := buildPlanar(t, q)
+		soundMesh(t, s.Solid)
+		r := s.ClimbReport.Chase
+		if !r.Arms[1].Post {
+			t.Errorf("%+v: no post: %+v", c, r.Arms[1])
+		}
+		if check := planarCheck(t, s, "approximation"); check.Status != StatusPass {
+			t.Errorf("%+v: %+v", c, check)
+		}
+		// Straight at the first, from where it began.
+		for _, ran := range []float64{0, r.Arms[1].Distance} {
+			x := (1 + 2i) * complex(1-ran/math.Sqrt(5), 0)
+			x = (x - complex(s.Disk.X, s.Disk.Y)) * complex(s.Scale, 0)
+			for _, d := range []complex128{0, .8, -.8, .8i, -.8i} {
+				if z := heightOver(s.Solid, x+d); math.Abs(z-22.6) > 1e-9 {
+					t.Errorf("%+v: the post is %g mm high %v from where it was after %g", c, z, d, ran)
+				}
+			}
 		}
 	}
 }

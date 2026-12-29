@@ -70,11 +70,12 @@ func (r *ChaseRun) Apart(t float64) float64 {
 //
 // The perimeter L of the polygon they form falls at v Σ(1 − cos φᵢ), φᵢ how far
 // the closed polygon turns at each corner. Those turns add up to 2π or more, so
-// the rate is at least v·cₙ, with cₙ the least sum of n such terms: 4 for n ≤ 4,
-// two corners that turn right back, and n(1 − cos(2π/n)) past it, equal turns.
-// It grows as n falls, so pursuers that run on together only hasten it, and
-// L/(v·cₙ) bounds the time left. A regular polygon of four or more takes exactly
-// that long.
+// the rate is at least v·cₙ, with cₙ the least sum of n such terms. 1 − cos φ is
+// convex up to π/2 and concave past it, so the least has equal turns, or one
+// corner that turns right back and the rest equal, π between them (two that turn
+// right back, 4, are never less). It grows as n falls, so pursuers that run on
+// together only hasten it, and L/(v·cₙ) bounds the time left. Two pursuers, and a
+// regular polygon of seven or more, take exactly that long.
 func (r *ChaseRun) MeetsBy(t float64) (by float64, ok bool) {
 	ps := r.At(t)
 	v := r.Speeds[0]
@@ -89,9 +90,7 @@ func (r *ChaseRun) MeetsBy(t float64) (by float64, ok bool) {
 		}
 		long += ps[(i+1)%n].Sub(p).Norm()
 	}
-	least := 4.0
-	if n > 4 {
-		least = float64(n) * (1 - math.Cos(2*math.Pi/float64(n)))
-	}
+	turns := func(n int, whole float64) float64 { return float64(n) * (1 - math.Cos(whole/float64(n))) }
+	least := math.Min(turns(n, 2*math.Pi), 2+turns(n-1, math.Pi))
 	return t + long/(v*least), true
 }
