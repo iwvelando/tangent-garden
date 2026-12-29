@@ -112,7 +112,9 @@ func RunFlow(c Curve, from, to float64) (*FlowRun, error) {
 			// Solved as the study solves it, to the end of its domain or past it.
 			end := math.Max(c.Max, to)
 			l.next = half(func(s float64, p, out []float64) { f(c.Min+s, p, out) }, end-c.Min)
-			if l.To = c.Min + l.next.run.End; l.To < to {
+			if l.To = c.Min + l.next.run.End; l.next.run.Complete {
+				l.To = end // the sum can round short of it
+			} else if l.To < to {
 				l.Ahead = l.next.run.reason
 			}
 		}

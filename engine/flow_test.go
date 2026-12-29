@@ -24,6 +24,9 @@ func follow(t *testing.T, l *FlowLine, exact func(t float64) Vec, speed, run fun
 	t.Helper()
 	for k := range 41 {
 		at := l.From + (l.To-l.From)*float64(k)/40
+		if k == 40 {
+			at = l.To // which the sum can round past
+		}
 		p, v, ok := l.At(at)
 		if !ok {
 			t.Fatalf("no place at t = %g in %g–%g", at, l.From, l.To)
@@ -130,6 +133,22 @@ func TestFlowRunEnds(t *testing.T) {
 	l = runFlow(t, fieldCurve(spinX, spinY, []Seed{{1, 0}}, 10, 0, 50), -50, 50).Lines[0]
 	if l.Back != "exhausted" || l.Ahead != "exhausted" || !(l.From > -50 && l.From < 0 && l.To > 0 && l.To < 50) {
 		t.Errorf("out of steps: %+v", l)
+	}
+}
+
+// A line that lasts reaches the end asked for exactly, though −3.9 + (0.7 − (−3.9)) falls
+// a rounding short of 0.7, and 0.3 − (0.3 − (−0.1)) misses −0.1.
+func TestFlowRunReachesItsEnds(t *testing.T) {
+	for _, c := range [][4]float64{{-3.9, .7, -3.9, .7}, {3.7, 12.6, 3.6, 12.6}, {4.4, 9, 4.4, 20.8}, {-4.8, 7.1, -4.8, 7.1}, {.3, 1, -.1, .7}, {.1, 2, .1, .7}} {
+		l := runFlow(t, fieldCurve("1", "0", []Seed{{0, 0}}, 100, c[0], c[1]), c[2], c[3]).Lines[0]
+		if l.Back != FlowReached || l.Ahead != FlowReached || l.From != c[2] || l.To != c[3] {
+			t.Errorf("%v: %+v", c, l)
+		}
+		for _, at := range c[2:] {
+			if p, _, ok := l.At(at); !ok || math.Abs(p.X-(at-c[0])) > 1e-9 {
+				t.Errorf("%v: at t = %g it is at %v, %v", c, at, p, ok)
+			}
+		}
 	}
 }
 

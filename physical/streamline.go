@@ -585,9 +585,10 @@ func (d *flowDrawn) cell(x complex128) [2]int {
 	return [2]int{int(math.Floor(real(x) / turnStep)), int(math.Floor(imag(x) / turnStep))}
 }
 
-// covers says whether a stretch drawn before runs beside x at height s or higher, and
-// by how much. What line itself has only just drawn does not count.
-func (d *flowDrawn) covers(x complex128, s, beside float64, line int32, run float64) (above float64, ok bool) {
+// covers says whether a stretch drawn before runs beside x, no lower than least above
+// height s, and by how much it is higher. What line itself has only just drawn does not
+// count.
+func (d *flowDrawn) covers(x complex128, s, beside float64, line int32, run, least float64) (above float64, ok bool) {
 	in := d.cell(x)
 	for i := in[0] - 1; i <= in[0]+1; i++ {
 		for j := in[1] - 1; j <= in[1]+1; j++ {
@@ -599,7 +600,7 @@ func (d *flowDrawn) covers(x complex128, s, beside float64, line int32, run floa
 				if w := o.b - o.a; w != 0 {
 					u = math.Max(0, math.Min(1, dot(x-o.a, w)/dot(w, w)))
 				}
-				if z := (o.s0 + u*(o.s1-o.s0) - s) * d.rise; z >= -d.slack {
+				if z := (o.s0 + u*(o.s1-o.s0) - s) * d.rise; z >= least {
 					above, ok = math.Max(above, z), true
 				}
 			}
@@ -611,26 +612,39 @@ func (d *flowDrawn) covers(x complex128, s, beside float64, line int32, run floa
 // put draws the stretch from p to n of a line, unless one drawn before covers it; it
 // says whether it did, and otherwise whether that one stands higher.
 func (d *flowDrawn) put(p, n flowReading, line int) (drawn, under bool) {
-	run := (p.run + n.run) / 2
-	beside := d.beside
-	if d.hidden[line] {
+	above, ok := d.along(p, n, line, d.hidden[line], -d.slack)
+	if d.hidden[line] = ok; ok {
+		return false, above > math.Max(0.03, d.slack)
+	}
+	d.add(p, n, line)
+	return true, false
+}
+
+// along is covers for the whole of a stretch from p to n, and the most it is by. held
+// says that the stretch next to it was covered.
+func (d *flowDrawn) along(p, n flowReading, line int, held bool, least float64) (above float64, ok bool) {
+	run, beside := (p.run+n.run)/2, d.beside
+	if held {
 		beside *= flowHold
 	}
-	d.hidden[line] = false
-	if z0, ok := d.covers(p.x, p.s, beside, int32(line), run); ok {
-		if z1, ok := d.covers((p.x+n.x)/2, (p.s+n.s)/2, beside, int32(line), run); ok {
-			if z2, ok := d.covers(n.x, n.s, beside, int32(line), run); ok {
-				d.hidden[line] = true
-				return false, math.Max(z0, math.Max(z1, z2)) > math.Max(0.03, d.slack)
-			}
+	for k := range 3 {
+		u := float64(k) / 2
+		z, ok := d.covers(p.x+complex(u, 0)*(n.x-p.x), p.s+u*(n.s-p.s), beside, int32(line), run, least)
+		if !ok {
+			return 0, false
 		}
+		above = math.Max(above, z)
 	}
+	return above, true
+}
+
+// add puts a stretch down.
+func (d *flowDrawn) add(p, n flowReading, line int) {
 	// Stretches are no longer than a cell, but for those outside the disk.
 	if cmplx.Abs(n.x-p.x) <= 2*turnStep {
 		in := d.cell((p.x + n.x) / 2)
-		d.cells[in] = append(d.cells[in], flowStretch{p.x, n.x, p.s, n.s, int32(line), run})
+		d.cells[in] = append(d.cells[in], flowStretch{p.x, n.x, p.s, n.s, int32(line), (p.run + n.run) / 2})
 	}
-	return true, false
 }
 
 // draw says which of a line's stretches show, each named by the reading it ends at.
@@ -687,6 +701,53 @@ func (c *flowed) settle(q *PlanarSolidRequest) {
 		all := a.runs[o.run].all
 		shows[o.line][o.run][o.at] = a.tally(d, all[o.at-1], all[o.at], o.line)
 	}
+	if c.reading == FlowSpeed {
+		// Speeds come in no order, so what is drawn first can lie lower, beside a pass
+		// drawn since. It gives way, the highest kept first. A whirl that quickens inward
+		// is all such passes, and the sweep that clears ledges too thin for the grid
+		// would lower each in turn to the one before it.
+		at := func(o stretch) (a *flowedLine, p, n flowReading, show *bool) {
+			a = &c.lines[o.line]
+			all := a.runs[o.run].all
+			return a, all[o.at-1], all[o.at], &shows[o.line][o.run][o.at]
+		}
+		var up, left []stretch
+		for _, o := range order {
+			if _, _, _, show := at(o); *show {
+				up = append(up, o)
+			} else {
+				left = append(left, o)
+			}
+		}
+		slices.SortStableFunc(up, func(a, b stretch) int {
+			_, p, n, _ := at(a)
+			_, u, v, _ := at(b)
+			return cmp.Compare(u.s+v.s, p.s+n.s)
+		})
+		kept, gone := c.drawn(q), map[stretch]bool{}
+		for _, o := range up {
+			a, p, n, show := at(o)
+			held := gone[stretch{o.line, o.run, o.at - 1}] || gone[stretch{o.line, o.run, o.at + 1}]
+			if _, ok := kept.along(p, n, o.line, held, kept.slack); ok {
+				gone[o], *show = true, false
+				a.under += cmplx.Abs(n.x - p.x)
+			} else {
+				kept.add(p, n, o.line)
+			}
+		}
+		// What hid behind one that gave way may lie too far from the higher one.
+		if len(gone) == 0 {
+			left = nil
+		}
+		for _, o := range left {
+			a, p, n, show := at(o)
+			if *show, _ = kept.put(p, n, o.line); *show {
+				long := cmplx.Abs(n.x - p.x)
+				again := math.Min(long, a.again)
+				a.again, a.under = a.again-again, math.Max(0, a.under-long+again)
+			}
+		}
+	}
 	var parts []flowPart
 	for i := range c.lines {
 		for j, r := range c.lines[i].runs {
@@ -716,7 +777,6 @@ func (c *flowed) settle(q *PlanarSolidRequest) {
 	}
 }
 
-// paths are the lines as the relief's source paths.
 // flowPart is a part of a line that shows, and whether each of its ends is the
 // line's own.
 type flowPart struct {
@@ -844,6 +904,7 @@ func (c *flowed) ease(q *PlanarSolidRequest, parts []flowPart) {
 	}
 }
 
+// paths are the lines as the relief's source paths.
 func (c *flowed) paths() []planarPath {
 	var out []planarPath
 	for i := range c.lines {

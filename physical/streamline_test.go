@@ -2,6 +2,7 @@ package physical
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"math/cmplx"
 	"slices"
@@ -219,9 +220,12 @@ func TestFlowTowardRest(t *testing.T) {
 		if math.Abs(r.Full-speed) > 1e-6 {
 			t.Errorf("full speed %g, want %g", r.Full, speed)
 		}
-		flowTruth(s, 2, 0, until, 40000, func(i int, t float64) (complex128, float64) {
+		truth = flowTruth(s, 2, 0, until, 40000, func(i int, t float64) (complex128, float64) {
 			return place(i, t), 2.6 + 20*math.Exp(-.25*t)
-		}).follows(t, s, 0.06)
+		})
+		// And here as the higher.
+		truth.edge = flowBeside * flowHold * s.Grid
+		truth.follows(t, s, 0.06)
 	}
 }
 
@@ -396,6 +400,85 @@ func TestFlowTowardAPole(t *testing.T) {
 	for x, z := range map[float64]float64{.9: 1 / .9, .5: 2, .25: 4, .1: 5} {
 		if got := heightOver(s.Solid, s.at(complex(x, 0))); math.Abs(got-2.6-4*z) > .06 {
 			t.Errorf("at x = %g it stands %g mm high, want %g", x, got, 2.6+4*z)
+		}
+	}
+}
+
+// A whirl that quickens as it narrows: every turn stands higher than the one outside it,
+// however near they come, up to a core as high as the fastest place.
+func TestFlowQuickensInward(t *testing.T) {
+	seeds := []engine.Seed{{X: 1.2, Y: .3}, {X: -.9, Y: .5}}
+	for _, c := range []struct {
+		pull, hi float64
+		seeds    []engine.Seed
+	}{{.114, 24, seeds[:1]}, {.114, 20, seeds[:1]}, {.3, 10, seeds}} {
+		// ṙ = −kr and θ̇ = 1/r².
+		at := func(i int, t float64) (complex128, float64) {
+			z := complex(c.seeds[i].X, c.seeds[i].Y)
+			far := cmplx.Abs(z)
+			r := far * math.Exp(-c.pull*t)
+			return z * cmplx.Rect(r/far, (math.Exp(2*c.pull*t)-1)/(2*c.pull*far*far)), math.Hypot(1/r, c.pull*r)
+		}
+		q := flowing(t, FlowSpeed, fmt.Sprintf("-y/(x^2+y^2)-%g*x", c.pull), fmt.Sprintf("x/(x^2+y^2)-%g*y", c.pull), c.seeds, 8, 0, c.hi)
+		q.Design.Simplify = true
+		s, r := buildFlow(t, q)
+		if !s.Validated {
+			t.Errorf("%+v: not validated", c)
+		}
+		for k := range 4001 {
+			i := k % len(c.seeds)
+			z, v := at(i, c.hi*float64(k)/4000)
+			// A higher turn may cover it, and nothing may stand lower.
+			if x := s.at(z); cmplx.Abs(x) < s.Clip-2 {
+				if got, want := heightOver(s.Solid, x), 2.6+20*math.Min(1, v/r.Full); got < want-.35 {
+					t.Fatalf("%+v: line %d is %g mm high at t = %g, want %g", c, i, got, c.hi*float64(k)/4000, want)
+				}
+			}
+		}
+	}
+}
+
+// A pass hidden by one that then gives way to a higher is drawn after all where the
+// higher runs too far off, so no place of a line is left with nothing drawn near it.
+func TestFlowHiddenPassesStayNear(t *testing.T) {
+	seeds := []engine.Seed{{X: 1.224600774387532, Y: .04977942760675669}, {X: .5089019283754421, Y: -.015179126591018832}, {X: -.6459831787737098, Y: .11332058104994491}}
+	q := flowing(t, FlowSpeed, "y", "1.034*(1-x^2)*y-x+0.53*cos(2.211*t)", seeds, 10, 0, 30)
+	st, err := flowStudy(q.Source.Studies)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.Tolerance, q.Grid = .05, .2
+	c, err := newFlowed(&q, st, 58, 3.4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	near := map[[2]int][][2]complex128{}
+	in := func(x complex128) [2]int { return [2]int{int(math.Floor(real(x))), int(math.Floor(imag(x)))} }
+	hidden := 0.0
+	for i := range c.lines {
+		hidden += c.lines[i].under
+		for _, leg := range c.lines[i].piece.legs {
+			for k := 1; k < len(leg.points); k++ {
+				a, b := leg.points[k-1].x, leg.points[k].x
+				near[in((a+b)/2)] = append(near[in((a+b)/2)], [2]complex128{a, b})
+			}
+		}
+	}
+	if hidden < .1 {
+		t.Errorf("only %g of the lines gives way to higher ones", hidden)
+	}
+	for i := range c.lines {
+		for k := range 3001 {
+			p, _, _ := c.lines[i].At(30 * float64(k) / 3000)
+			x, least := c.mm(p), math.Inf(1)
+			for n := range 25 {
+				for _, o := range near[[2]int{in(x)[0] + n%5 - 2, in(x)[1] + n/5 - 2}] {
+					least = math.Min(least, segmentDistance(x, o[0], o[1]))
+				}
+			}
+			if least > .75 {
+				t.Fatalf("line %d at t = %g lies %g mm from what is drawn", i, 30*float64(k)/3000, least)
+			}
 		}
 	}
 }
@@ -891,6 +974,7 @@ func TestFlowMergingLinesStaySound(t *testing.T) {
 		{FlowSpeed, "y", "x-x^3-0.175*y", []engine.Seed{{X: 1.9930952440339782, Y: .5967536663936945}}, 37.56396735899744, 22.69611520438425, 0},
 		{FlowSpeed, "y", "-sin(x)-0.229*y", []engine.Seed{{X: -1.52054761512907, Y: 1.2269951588687973}, {X: -1.4946406795709453, Y: 1.062103626858275}, {X: -1.9711300373817693, Y: .7931553597975634}, {X: -1.024983416741439, Y: -.19240731327316807}}, 32.58419079237602, 9.135225767395216, 0},
 		{FlowTime, "x-1.539*y-x*(x^2+y^2)", "1.539*x+y-y*(x^2+y^2)", []engine.Seed{{X: -1.6214970287216044, Y: -1.6043222152869205}}, 15.904186244364375, 23.114412508774034, 0},
+		{FlowSpeed, "y", "0.829*(1-x^2)*y-x+0.5*cos(2.151*t)", []engine.Seed{{X: -1.8490278141664256, Y: -1.1331188395411629}, {X: -.9074247420776476, Y: .25497430860991965}, {X: -.5959313223005827, Y: -.24035060107192407}, {X: 1.9568623361746629, Y: 1.5327897636860754}}, 27.091482085056025, 20.019105322683853, 0},
 		{FlowTime, "-0.277*x-2*y", "2*x-0.277*y", []engine.Seed{{X: -1.307, Y: .164}, {X: .177, Y: -.886}, {X: -.307, Y: .122}}, 24, 18, 6},
 	} {
 		q := flowing(t, c.reading, c.x, c.y, c.seeds, 10, 0, c.hi)

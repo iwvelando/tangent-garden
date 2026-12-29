@@ -311,7 +311,8 @@ func (e *stepEnds) onWall(p, of, a, b int32) bool {
 	return e.put(p, x)
 }
 
-// put moves point p to x if none of its borders then crosses another.
+// put moves point p to x if none of its borders then crosses another, or passes one on
+// the way.
 func (e *stepEnds) put(p int32, x complex128) bool {
 	room := 1e-3 * e.h
 	for _, i := range e.at[p] {
@@ -335,11 +336,36 @@ func (e *stepEnds) put(p int32, x complex128) bool {
 			return false
 		}
 	}
+	if e.passes(p, x) {
+		return false
+	}
 	e.pts[p] = x
 	for _, i := range e.at[p] {
 		e.list(i)
 	}
 	return true
+}
+
+// passes says whether point p, moved to x, or a border it draws along, would go past
+// another border or take in another point. Nothing need cross once it is there: past
+// the far side of a small region that one is inside out, and a whole one swept over
+// lies in what was beside it.
+func (e *stepEnds) passes(p int32, x complex128) (hit bool) {
+	was := e.pts[p]
+	e.squares(was, x, func(k [2]int) {
+		for _, j := range e.near[k] {
+			s := e.segs[j]
+			hit = hit || s.a != p && s.b != p && linesCross(was, x, e.pts[s.a], e.pts[s.b])
+		}
+	})
+	// The place it goes to, for as long as this takes.
+	to := int32(len(e.pts))
+	e.pts = append(e.pts, x)
+	for _, i := range e.at[p] {
+		hit = hit || e.holds([]int32{p, to, e.other(i, p)})
+	}
+	e.pts = e.pts[:to]
+	return hit
 }
 
 // middle is the nearest point of any line's middle to x, and how far it is.

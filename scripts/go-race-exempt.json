@@ -335,6 +335,7 @@
       "TestFlowLinesThatMeet",
       "TestFlowMergingLinesStaySound",
       "TestFlowMoments",
+      "TestFlowQuickensInward",
       "TestFlowSameLinesAtAnotherPace",
       "TestFlowSeedAtRest",
       "TestFlowSharpGust",
