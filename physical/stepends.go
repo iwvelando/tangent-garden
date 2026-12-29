@@ -38,13 +38,15 @@ func (c *climbField) squareSteps(points []complex128, borders []climbSeg, ends [
 	for i := range int32(len(segs)) {
 		e.list(i)
 	}
-	if c.tapers {
+	if c.shares {
 		defer func() {
 			for p := range int32(len(e.pts)) {
 				e.taper(p)
 			}
-			for p := range int32(len(e.pts)) {
-				e.ledge(p)
+			if c.tapers {
+				for p := range int32(len(e.pts)) {
+					e.ledge(p)
+				}
 			}
 			e.iron()
 			pts, segs = e.pts, e.segs
@@ -171,8 +173,8 @@ func (e *stepEnds) joint(g *Grid, p int32) bool {
 	// The outline's nearest points on the line's edge either way, and how many
 	// other joints wait between: a tight turn can leave several in one notch.
 	middle := e.c.middle
-	if e.c.tapers {
-		// Another line may run along just under this one's side.
+	if e.c.shares {
+		// Another line may run along just under this one's side, a little farther out.
 		for _, i := range e.at[p] {
 			if b := e.segs[i]; b.l != 0 && b.r != 0 {
 				if s, ok := e.c.strokeOf(b.l, e.pts[p]); ok {
@@ -242,7 +244,7 @@ func (e *stepEnds) joint(g *Grid, p int32) bool {
 		if corner && math.Abs(d-e.c.half) > endRim {
 			return false
 		}
-		if !e.c.tapers && e.c.banded(x+out*1e-6) {
+		if !e.c.shares && e.c.banded(x+out*1e-6) {
 			return false
 		}
 	}
@@ -787,7 +789,7 @@ func (e *stepEnds) iron() {
 				// In their order, whatever way they went.
 				w = math.Max(float64(n+1)/float64(len(jog)+1)/3, math.Min(1-float64(len(jog)-n)/float64(len(jog)+1)/3, w))
 				flat[n] = from + complex(w, 0)*along
-				fits = fits && cmplx.Abs(flat[n]-first[k]) <= ironWithin
+				fits = fits && cmplx.Abs(flat[n]-first[k]) <= ironWithin && e.may(first[k], flat[n])
 			}
 			if !fits {
 				continue
@@ -813,6 +815,36 @@ func (e *stepEnds) iron() {
 			return
 		}
 	}
+}
+
+// may says whether iron may move a place on a wall from x to y. Where lines keep
+// their own sides, one that no other shares moves only along it.
+func (e *stepEnds) may(x, y complex128) bool {
+	if !e.c.keeps || e.shared(x) {
+		return true
+	}
+	off := func(x complex128) float64 { _, d := e.c.middle(x); return math.Abs(d - e.c.half) }
+	return off(y) <= math.Max(endRim, off(x))
+}
+
+// shared says whether a wall at x is more than one line's: two of them, or two passes
+// of one, have their sides there.
+func (e *stepEnds) shared(x complex128) bool {
+	i, j := e.c.place(x)
+	near := e.c.buckets[j*e.c.n+i]
+	reaches := func(s int32) bool { return e.c.strokes[s].from(x) <= e.c.half+endRim }
+	first := slices.IndexFunc(near, reaches)
+	if first < 0 {
+		return true // no line's side
+	}
+	// The stretches of one pass follow each other.
+	pass := []int32{near[first]}
+	for way := range 2 {
+		for s := e.c.links[near[first]][way]; s >= 0 && s != near[first] && reaches(s); s = e.c.links[s][way] {
+			pass = append(pass, s)
+		}
+	}
+	return slices.ContainsFunc(near, func(s int32) bool { return reaches(s) && !slices.Contains(pass, s) })
 }
 
 // turnAt is how far the way from a to b to c turns at b.

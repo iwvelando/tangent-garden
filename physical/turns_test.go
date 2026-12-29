@@ -680,10 +680,17 @@ func TestTurnsJointsHalveTheAngle(t *testing.T) {
 func TestTurnsLeaveNoNotchInTheOutline(t *testing.T) {
 	flat := oval(2, 0.5)
 	for name, of := range map[string]bent{"a wave": wave, "an oval": flat, "loops": loops, "a knot": knot} {
-		for _, reading := range []string{TurnsMagnitude, TurnsSigned} {
-			t.Run(name+" "+reading, func(t *testing.T) {
+		for _, kind := range []string{TurnsMagnitude, TurnsSigned, "removed"} {
+			t.Run(name+" "+kind, func(t *testing.T) {
 				t.Parallel()
-				s := buildPlanar(t, turning(t, reading, 0, of))
+				q := turning(t, TurnsSigned, 0, of)
+				if kind == "removed" {
+					// Removal fills no corner where the curve crosses itself.
+					q.Design.Simplify = true
+				} else {
+					q.Climb.Turns = kind
+				}
+				s := buildPlanar(t, q)
 				validated(t, s)
 				tr := newTurnTruth(s, 0, nil, of)
 				seen := map[complex128]bool{}
@@ -719,6 +726,62 @@ func TestTurnsLeaveNoNotchInTheOutline(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Removal fills an opening too small to print, and nothing else: here a thin oval's
+// inside, 0.6 mm across, which stands as high as the curve's lowest place beside it.
+func TestTurnsFillOnlyClosedOpenings(t *testing.T) {
+	q := turning(t, TurnsMagnitude, 0, oval(1, 0.0275))
+	if c := planarCheck(t, buildPlanar(t, q), "cells"); c.Status != StatusFail {
+		t.Errorf("open, %+v", c)
+	}
+	q.Design.Simplify = true
+	s := buildPlanar(t, q)
+	validated(t, s)
+	if a := s.Simplified.FilledArea; a < 20 || a > 60 {
+		t.Errorf("%g mm² filled", a)
+	}
+	if z := heightOver(s.Solid, 0); math.Abs(z-2.6) > .05 {
+		t.Errorf("the inside stands %g mm high", z)
+	}
+	if c := planarCheck(t, s, "simplified"); !strings.Contains(c.Detail, "closed openings") {
+		t.Errorf("%+v", c)
+	}
+}
+
+// Where the curve runs close to itself its walls have no narrow stripe or tooth from
+// top to bottom.
+func TestTurnsWallsHaveNoStripes(t *testing.T) {
+	for name, c := range map[string]struct {
+		of             bent
+		reading        string
+		diameter, high float64
+		levels         int
+	}{
+		"a knot":          {knot, TurnsSigned, 100, 9.2, 0},
+		"in landings":     {bent{x: "1.4*cos(t)+0.7*cos(3*t+1)", y: "2*sin(2*t+0.6)", hi: 2 * math.Pi}, TurnsSigned, 100, 15, 6},
+		"a crossed curve": {bent{x: "sin(3*t+pi/2)", y: "sin(2*t)", hi: 2 * math.Pi}, TurnsSigned, 100, 9.2, 0},
+		// It runs beside itself, a little farther out and lower, past several joints.
+		"a long approach": {bent{x: "2.511*cos(t)+cos(3*t+2.38)", y: "2.327*sin(4*t+0.552)+0.068*sin(t)", hi: 2 * math.Pi}, TurnsMagnitude, 160, 10.27, 0},
+		"a fold":          {bent{x: "2.26*cos(2*t)+0.924*cos(2*t+1.24)", y: "1.534*sin(t+1.656)+0.119*sin(2*t)", hi: 2 * math.Pi}, TurnsSigned, 80, 19.23, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			q := turning(t, c.reading, 0, c.of)
+			q.Diameter, q.Climb.High, q.Climb.Levels, q.Design.Simplify = c.diameter, c.high, c.levels, true
+			s := buildPlanar(t, q)
+			soundMesh(t, s.Solid)
+			stripes, teeth, faces := roughWalls(s, 3, 10)
+			for _, f := range stripes {
+				t.Error("a stripe", f)
+			}
+			for _, f := range teeth {
+				t.Error("a tooth", f)
+			}
+			if faces < 300 {
+				t.Errorf("only %d wall faces", faces)
+			}
+		})
 	}
 }
 

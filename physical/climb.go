@@ -339,13 +339,17 @@ type climbField struct {
 	// sphere is a bowl's design sphere, where widths and radii are measured,
 	// nil for a disk's plane (#780).
 	sphere *Sphere
-	// tapers says that a line may end beside another it has run into (settle,
-	// streamline.go): what stood out of it then narrows away along that one's wall.
-	tapers    bool
-	half      float64
-	clip      float64
-	radius    float64
-	low, high float64
+	// tapers says that a line may be cut short beside another it has run into
+	// (settle, streamline.go), and its places drawn aside there.
+	tapers bool
+	// shares says that lines may run into each other and share a wall, which is
+	// then smoothed (stepends.go), and keeps that a line's side stays its own
+	// wherever no other shares it.
+	shares, keeps bool
+	half          float64
+	clip          float64
+	radius        float64
+	low, high     float64
 	// levels is a terraced climb's, nil for a smooth one, and rise the climb
 	// as asked, before its ends move to whole layers.
 	levels *climbLevels

@@ -423,6 +423,7 @@ A drawn loop takes a few seconds to follow. The status line says which part is u
 - **High rise** is the height at the ending time. **Climb** cuts the arms into landings, each an equal stretch of time, which can take [filaments](#normals-that-rise).
 - The report says how the chase ended: a capture, your chosen end, the study's own end, or a solver that ran out of steps. A summit stands only where the pursuers were all computed to be together. Otherwise the arms end apart.
 - **Each pursuer's arm** lists how far each ran, and how much of it shows.
+- **Remove features below the minimums** fills only closed openings too small to print. Where two arms close in on each other the slit between them stays open to where they meet, and a slicer may close its last part. For wider slits, enlarge the plaque, narrow the lines or end the climb sooner.
 
 The study's construction is not printed, since only the pursuers have a time.
 
