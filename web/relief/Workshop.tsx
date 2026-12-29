@@ -1868,7 +1868,11 @@ export function ReliefWorkshop({
                               on ? { ...s, simplify: true } : s,
                             )
                           }
-                          help={reliefHelp.simplify}
+                          help={
+                            chase || turning
+                              ? reliefHelp.simplifyOpenings
+                              : reliefHelp.simplify
+                          }
                         />
                       )}
                     {!crowding && !loop && !implicit && !chase && !flow && (

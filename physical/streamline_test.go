@@ -844,6 +844,63 @@ func TestFlowRefusals(t *testing.T) {
 	refused(t, q, "climb.fullSpeed", "")
 }
 
+// roughWalls finds what stands out of the solid's walls, or is sunk in them, from top
+// to bottom: stripes, faces under 0.4 mm wide that turn this many degrees from both
+// neighbors while those agree, and teeth, two faces under 0.8 mm wide together that
+// go out by 0.05 mm or more and come back. Only walls this tall count. It says how many faces it read.
+func roughWalls(s *PlanarSolid, tall, sharp float64) (stripes, teeth []string, faces int) {
+	// Each wall face by the ends of its level edge.
+	type face struct {
+		to  complex128
+		way complex128
+	}
+	key := func(x complex128) [2]int {
+		return [2]int{int(math.Round(real(x) * 1e4)), int(math.Round(imag(x) * 1e4))}
+	}
+	from, into := map[[2]int][]face{}, map[[2]int][]face{}
+	m := s.Solid
+	for i := 0; i < len(m.T); i += 3 {
+		for k := range 3 {
+			a, b, o := m.vertex(m.T[i+k]), m.vertex(m.T[i+(k+1)%3]), m.vertex(m.T[i+(k+2)%3])
+			x, y := complex(a[0], a[1]), complex(b[0], b[1])
+			// The edge below the face, which its outside keeps to one side.
+			if o[2]-math.Max(a[2], b[2]) < tall || cmplx.Abs(y-x) < 1e-3 || cmplx.Abs(x) > s.Clip-1 ||
+				math.Abs(cross(y-x, complex(o[0], o[1])-x)) > 1e-6 {
+				continue
+			}
+			way := (y - x) / complex(cmplx.Abs(y-x), 0)
+			from[key(x)] = append(from[key(x)], face{y, way})
+			into[key(y)] = append(into[key(y)], face{x, way})
+		}
+	}
+	turn := func(a, b complex128) float64 { return math.Abs(cmplx.Phase(a/b)) * 180 / math.Pi }
+	for at, outs := range from {
+		x := complex(float64(at[0])/1e4, float64(at[1])/1e4)
+		for _, f := range outs {
+			faces++
+			wide := cmplx.Abs(f.to - x)
+			for _, before := range into[at] {
+				if turn(f.way, before.way) <= sharp {
+					continue
+				}
+				for _, after := range from[key(f.to)] {
+					if wide < .4 && turn(f.way, after.way) > sharp && turn(before.way, after.way) < sharp {
+						stripes = append(stripes, fmt.Sprintf("at %.3f, %.3f mm wide, turned %.0f° and %.0f°", x, wide, turn(f.way, before.way), turn(f.way, after.way)))
+					}
+					if back := cmplx.Abs(after.to - f.to); wide+back < .8 && segmentDistance(f.to, x, after.to) > .05 && turn(f.way, after.way) > sharp {
+						for _, on := range from[key(after.to)] {
+							if turn(after.way, on.way) > sharp && turn(before.way, on.way) < sharp {
+								teeth = append(teeth, fmt.Sprintf("at %.3f, %.3f mm wide", x, wide+back))
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	return stripes, teeth, faces
+}
+
 // A line cut short beside another runs over onto it, so no narrow stripe stands or is
 // sunk down a wall where one ends: no face more than 6 mm high and under 0.4 mm wide is
 // turned from both of its neighbors while those two agree. Lower down a gap too narrow to
@@ -875,45 +932,9 @@ func TestFlowWallsHaveNoStripes(t *testing.T) {
 			if c.reading == FlowSpeed {
 				tall = 2
 			}
-			// Each wall face by the ends of its level edge.
-			type face struct {
-				to  complex128
-				way complex128
-			}
-			key := func(x complex128) [2]int {
-				return [2]int{int(math.Round(real(x) * 1e4)), int(math.Round(imag(x) * 1e4))}
-			}
-			from, into := map[[2]int][]face{}, map[[2]int][]face{}
-			m := s.Solid
-			for i := 0; i < len(m.T); i += 3 {
-				for k := range 3 {
-					a, b, o := m.vertex(m.T[i+k]), m.vertex(m.T[i+(k+1)%3]), m.vertex(m.T[i+(k+2)%3])
-					x, y := complex(a[0], a[1]), complex(b[0], b[1])
-					// The edge below the face, which its outside keeps to one side.
-					if o[2]-math.Max(a[2], b[2]) < tall || cmplx.Abs(y-x) < 1e-3 || cmplx.Abs(x) > s.Clip-1 ||
-						math.Abs(cross(y-x, complex(o[0], o[1])-x)) > 1e-6 {
-						continue
-					}
-					way := (y - x) / complex(cmplx.Abs(y-x), 0)
-					from[key(x)] = append(from[key(x)], face{y, way})
-					into[key(y)] = append(into[key(y)], face{x, way})
-				}
-			}
-			turn := func(a, b complex128) float64 { return math.Abs(cmplx.Phase(a/b)) * 180 / math.Pi }
-			faces := 0
-			for at, outs := range from {
-				for _, f := range outs {
-					faces++
-					if x := complex(float64(at[0])/1e4, float64(at[1])/1e4); cmplx.Abs(f.to-x) < .4 {
-						for _, before := range into[at] {
-							for _, after := range from[key(f.to)] {
-								if turn(f.way, before.way) > 15 && turn(f.way, after.way) > 15 && turn(before.way, after.way) < 15 {
-									t.Errorf("a stripe at %.3f, %.3f mm wide, turned %.0f° and %.0f°", x, cmplx.Abs(f.to-x), turn(f.way, before.way), turn(f.way, after.way))
-								}
-							}
-						}
-					}
-				}
+			stripes, _, faces := roughWalls(s, tall, 15)
+			for _, f := range stripes {
+				t.Error("a stripe", f)
 			}
 			if faces < 300 {
 				t.Errorf("only %d wall faces", faces)

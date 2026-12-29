@@ -2325,7 +2325,9 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		s.Cells = AnalyzeCells(g, plan, comp, need)
 		if q.Design.Simplify {
 			settle()
-			s.Simplified = g.Simplify(q.Design.Treatment != Recessed, wallNeed, gapNeed, plan.Outer, R)
+			// Arms and turning curves close in on each other, or cross, each at a
+			// height of its own: a filling between them would be a web no path has.
+			s.Simplified = g.simplify(q.Design.Treatment != Recessed, chase != nil || turns != nil, wallNeed, gapNeed, plan.Outer, R)
 			s.Stats.Specks += g.Clean()
 			s.Simplified.count(g, s.Cells)
 			settle()
@@ -2414,7 +2416,12 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 				field.shape(climb.Riser, climb.Chamfer, q.Profile)
 			}
 			field.keep = q.Colors != nil
-			field.tapers = stream != nil
+			// Curves, chases and streamlines can run close beside themselves. Only a
+			// curve's outline is promised to its own edge (#949).
+			walls := func(f *climbField) {
+				f.tapers, f.shares, f.keeps = stream != nil, stream != nil || chase != nil || turns != nil, turns != nil
+			}
+			walls(field)
 			m, s.ClimbReport, err = field.climbSolid(g, base, s.Levels.Rest, lim)
 			if err == nil && field.keep {
 				cut := field.slabs
@@ -2434,7 +2441,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			}
 			if err == nil && lv != nil && places == nil && q.Births == nil {
 				smooth = newClimbField(climbs, half, clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, climb.High, frameAt, nil)
-				smooth.tapers = stream != nil
+				walls(smooth)
 				if slope, _, err := smooth.climbSolid(g, base, s.Levels.Rest, lim); err == nil {
 					s.ClimbReport.Between = field.between(slope, smooth.low, smooth.high)
 				}
@@ -2731,21 +2738,31 @@ func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []Chec
 			simplified = &s.Simplified
 		}
 		out = append(out, cellCheck(c, q.Design.Treatment != Recessed, simplified, fixRemove+", or enlarge the plaque, narrow the lines, or choose a smaller disk."))
+		slits := s.ClimbReport != nil && (s.ClimbReport.Chase != nil || s.ClimbReport.Turns != nil)
 		separate := CheckItem{ID: "separate", Label: "Separate pieces stay apart", Required: true, Evidence: Sampled,
 			Status: pass(len(c.Fused) == 0), Value: float64(len(c.Fused)), Limit: c.Need,
 			Detail: separation(s.Source.Pieces, len(c.Fused), c.Need),
 			Hint:   fixRemove + " to join them deliberately, or enlarge the plaque or narrow the lines."}
 		if q.Design.Simplify && len(c.Fused) > 0 {
 			separate.Required, separate.Status, separate.Hint = false, StatusWarn, ""
-			separate.Detail += "; joined by removing features below the minimums"
+			if slits {
+				separate.Detail += ", and the slits between them stay open"
+			} else {
+				separate.Detail += "; joined by removing features below the minimums"
+			}
 		}
 		out = append(out, separate)
 		if q.Design.Simplify {
+			gaps := "gaps"
+			if slits {
+				gaps = "closed openings"
+			}
 			out = append(out, CheckItem{ID: "simplified", Label: "Features below the minimums removed", Evidence: Sampled,
 				Status: StatusWarn, Value: s.Simplified.RemovedArea + s.Simplified.FilledArea,
-				Detail: fmt.Sprintf("%.3g mm² of material thinner than %.3g mm removed, %.3g mm² of gaps narrower than %.3g mm filled",
-					s.Simplified.RemovedArea, WallNeed(q.Profile), s.Simplified.FilledArea, GapNeed(q.Profile))})
-		} else {
+				Detail: fmt.Sprintf("%.3g mm² of material thinner than %.3g mm removed, %.3g mm² of %s narrower than %.3g mm filled",
+					s.Simplified.RemovedArea, WallNeed(q.Profile), s.Simplified.FilledArea, gaps, GapNeed(q.Profile))})
+		}
+		if !q.Design.Simplify || slits {
 			narrow := CheckItem{ID: "narrow", Label: "Narrow gap area", Evidence: Sampled, Value: c.NarrowArea, Status: StatusPass,
 				Detail: fmt.Sprintf("%s mm² of wedge corners, cusps and channels that no disk of the minimum reaches", strconv.FormatFloat(c.NarrowArea, 'g', 3, 64))}
 			if c.NarrowArea > 0 {

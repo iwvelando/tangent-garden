@@ -52,6 +52,13 @@ func (r *SimplifyReport) count(g *Grid, before CellReport) {
 // kept, and so may one up to about a grid step narrower; kept regions'
 // boundaries are not moved.
 func (g *Grid) Simplify(raised bool, wall, gap, outer, plaque float64) SimplifyReport {
+	return g.simplify(raised, false, wall, gap, outer, plaque)
+}
+
+// simplify is Simplify, but with slits step 2 fills only the gaps that hold no
+// such disk anywhere: one that narrows to where two lines meet stays as they
+// leave it.
+func (g *Grid) simplify(raised, slits bool, wall, gap, outer, plaque float64) SimplifyReport {
 	var rep SimplifyReport
 	n := g.NX * g.NY
 	allowance := g.H / math.Sqrt2
@@ -157,7 +164,28 @@ func (g *Grid) Simplify(raised bool, wall, gap, outer, plaque float64) SimplifyR
 			t[k] = math.Inf(1)
 		}
 	}
-	for _, k := range open(t, gap/2, raised) {
+	fill := func() []int { return open(t, gap/2, raised) }
+	if slits {
+		fill = func() (filled []int) {
+			// Each connected gap by its widest place.
+			in := func(k int) bool { return t[k] > 0 && radius[k] < plaque }
+			lab, count := label(g, in, func(k int) float64 { return t[k] }, false)
+			widest := make([]float64, count+1)
+			for k, l := range lab {
+				if l != 0 {
+					widest[l] = math.Max(widest[l], t[k])
+				}
+			}
+			for k, l := range lab {
+				if l != 0 && widest[l] < gap/2 {
+					t[k] = -g.H
+					filled = append(filled, k)
+				}
+			}
+			return filled
+		}
+	}
+	for _, k := range fill() {
 		mark(k)
 		if g.Sphere != nil {
 			rep.FilledArea += cell * scale[k] * scale[k]

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"math/cmplx"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -633,6 +634,232 @@ func TestChaseCloseArms(t *testing.T) {
 				t.Errorf("n = %d: the summit is at %g", n, z)
 			}
 		}
+	}
+}
+
+// shippedChases are the gallery's two chases as they open, and the first in landings.
+func shippedChases(t *testing.T) map[string]PlanarSolidRequest {
+	raw, err := os.ReadFile("../engine/testdata/presets.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var presets []struct {
+		Title  string
+		Config engine.Request
+	}
+	if err := json.Unmarshal(raw, &presets); err != nil {
+		t.Fatal(err)
+	}
+	at := slices.IndexFunc(presets, func(p struct {
+		Title  string
+		Config engine.Request
+	}) bool {
+		return p.Title == "Seven pursuers & an evolute"
+	})
+	if at < 0 {
+		t.Fatal("the preset is gone")
+	}
+	c := presets[at].Config.Curve
+	seven := chasing(t, c.Pursuit.Pursuers, c.Pursuit.Capture, c.Min, c.Max)
+	slow := slices.Clone(c.Pursuit.Pursuers)
+	slow[2] = engine.Pursuer{X: -.3, Y: 1.32, Speed: .8}
+	caught := chasing(t, slow, c.Pursuit.Capture, c.Min, c.Max)
+	to := 2.3021
+	caught.Climb.To = &to
+	landings := seven
+	landings.Climb = &Climb{Levels: 6}
+	out := map[string]PlanarSolidRequest{"seven climb as one": seven, "the slow one is caught": caught, "in landings": landings}
+	for name, q := range out {
+		q.Profile = DefaultProfiles()[0]
+		q.Design.Relief, q.Design.Simplify, q.Climb.High = 1.2, true, 25.2
+		out[name] = q
+	}
+	return out
+}
+
+// Nothing stands between two arms that close in on each other: the slit narrows to
+// where they meet, as their paths do, and the plaque is still valid.
+func TestChaseSlitsStayOpen(t *testing.T) {
+	for name, q := range shippedChases(t) {
+		t.Run(name, func(t *testing.T) {
+			s := buildPlanar(t, q)
+			validated(t, s)
+			if c := planarCheck(t, s, "separate"); c.Required || !strings.Contains(c.Detail, "open") {
+				t.Errorf("%+v", c)
+			}
+			st, err := chaseStudy(q.Source.Studies)
+			if err != nil {
+				t.Fatal(err)
+			}
+			run, err := engine.RunChase(st.Curve)
+			if err != nil {
+				t.Fatal(err)
+			}
+			truth := &armTruth{half: 1}
+			for k := range 6001 {
+				var row []complex128
+				for _, p := range run.At(s.ClimbReport.Chase.End * (1 - math.Pow(1-float64(k)/6000, 2))) {
+					row = append(row, s.at(complex(p.X, p.Y)))
+				}
+				truth.at, truth.arms = append(truth.at, 1), append(truth.arms, row)
+			}
+			// Between the arms, a tenth of a millimeter or more from any.
+			const h, n = 0.11, 1001
+			top := surface(s.Solid, h, n)
+			slit, raised := 0, 0
+			for k, z := range top {
+				x := complex((float64(k%n)-float64(n-1)/2)*h, (float64(k/n)-float64(n-1)/2)*h)
+				if cmplx.Abs(x) > 20 {
+					continue
+				}
+				if over, sure := truth.height(x); over == 0 && sure {
+					if slit++; z > s.Levels.Rest+.01 {
+						raised++
+					}
+				}
+			}
+			if slit < 1000 || raised > 0 {
+				t.Errorf("%d of %d places between the arms are raised", raised, slit)
+			}
+		})
+	}
+}
+
+// Where arms run into each other they share a wall, and it has no narrow stripe or
+// tooth from top to bottom, in what the gallery opens.
+func TestChaseWallsHaveNoStripes(t *testing.T) {
+	for name, q := range shippedChases(t) {
+		t.Run(name, func(t *testing.T) {
+			s := buildPlanar(t, q)
+			soundMesh(t, s.Solid)
+			stripes, teeth, faces := roughWalls(s, 6, 10)
+			for _, f := range stripes {
+				t.Error("a stripe", f)
+			}
+			for _, f := range teeth {
+				t.Error("a tooth", f)
+			}
+			if faces < 300 {
+				t.Errorf("only %d wall faces", faces)
+			}
+			if q.Climb.Levels == 0 {
+				return
+			}
+			// The way from the smooth climb to its landings starts at that climb's walls.
+			q.Climb = &Climb{High: q.Climb.High}
+			smooth := buildPlanar(t, q)
+			at := map[[3]float32]bool{}
+			for b := s.ClimbReport.Between; len(b) >= 4; b = b[4:] {
+				at[[3]float32{b[0], b[1], b[2]}] = true
+			}
+			missing := 0
+			for v := smooth.Solid.V; len(v) >= 3; v = v[3:] {
+				if !at[[3]float32{float32(v[0]), float32(v[1]), float32(v[2])}] {
+					missing++
+				}
+			}
+			if missing > 0 {
+				t.Errorf("%d of the smooth climb's %d corners are not where its landings start from", missing, len(smooth.Solid.V)/3)
+			}
+		})
+	}
+}
+
+// Smoothing the walls that lines share puts nothing beside them: the outline of the
+// plan lies nowhere farther off every line than a place on a wall may move. An arm
+// that starts beside another keeps its round end, and a curve its bends.
+func TestSharedWallsStayOnTheLines(t *testing.T) {
+	const most = ironWithin + endRim
+	// The outline's farthest place from the lines' own edge, of its corners and its
+	// sides' middles. The lines are places on them close together, and 2 mm wide.
+	farthest := func(s *PlanarSolid, line []complex128) (off float64, at complex128, sides int) {
+		key := func(x complex128) [2]int { return [2]int{int(math.Floor(real(x))), int(math.Floor(imag(x)))} }
+		near := map[[2]int][]complex128{}
+		for _, x := range line {
+			near[key(x)] = append(near[key(x)], x)
+		}
+		m := s.Solid
+		for i := 0; i < len(m.T); i += 3 {
+			for k := range 3 {
+				a, b, o := m.vertex(m.T[i+k]), m.vertex(m.T[i+(k+1)%3]), m.vertex(m.T[i+(k+2)%3])
+				x, y := complex(a[0], a[1]), complex(b[0], b[1])
+				if a[2] != s.Levels.Rest || b[2] != s.Levels.Rest || o[2] <= a[2] || cmplx.Abs(x) > s.Clip-1.5 || cmplx.Abs(y) > s.Clip-1.5 {
+					continue
+				}
+				sides++
+				for _, x := range [2]complex128{x, (x + y) / 2} {
+					d, c := 3.0, key(x)
+					for n := range 49 {
+						for _, y := range near[[2]int{c[0] + n%7 - 3, c[1] + n/7 - 3}] {
+							d = math.Min(d, cmplx.Abs(x-y))
+						}
+					}
+					if d-1 > off {
+						off, at = d-1, x
+					}
+				}
+			}
+		}
+		return off, at, sides
+	}
+	for _, levels := range []int{0, 12} {
+		// Every other pursuer starts nearer the middle, where its neighbor runs past.
+		p := regularStart(14, 0, 2, .1, 1)
+		for j := range p {
+			if j%2 == 1 {
+				p[j].X, p[j].Y = p[j].X*.8, p[j].Y*.8
+			}
+		}
+		q := chasing(t, p, .001, 0, 3)
+		q.Climb = &Climb{High: 12, Levels: levels}
+		t.Run(fmt.Sprintf("arms, %d landings", levels), func(t *testing.T) {
+			s := buildPlanar(t, q)
+			soundMesh(t, s.Solid)
+			st, err := chaseStudy(q.Source.Studies)
+			if err != nil {
+				t.Fatal(err)
+			}
+			run, err := engine.RunChase(st.Curve)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var line []complex128
+			for k := range 6001 {
+				for _, x := range run.At(s.ClimbReport.Chase.End * float64(k) / 6000) {
+					line = append(line, s.at(complex(x.X, x.Y)))
+				}
+			}
+			if off, at, sides := farthest(s, line); off > most || sides < 1000 {
+				t.Errorf("of %d sides the farthest is %.3f mm off the arms, at %.2f", sides, off, at)
+			}
+		})
+	}
+	for name, c := range map[string]struct {
+		a, b, c, d, f, g, h float64
+		p, q, u, v          int
+		reading             string
+		diameter            float64
+		levels              int
+	}{
+		"a bend in landings": {1.091, .929, 1.637, 1, 1.845, 5.985, 4.370, 3, 5, 2, 3, TurnsMagnitude, 120, 12},
+		"a close crossing":   {1.804, 1.047, 1.171, .877, 1.129, 1.744, 1.560, 2, 4, 1, 3, TurnsSigned, 90, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			q := turning(t, c.reading, 0, bent{lo: 0, hi: 2 * math.Pi,
+				x: fmt.Sprintf("%g*cos(%d*t)+%g*cos(%d*t+%g)", c.a, c.p, c.b, c.q, c.f),
+				y: fmt.Sprintf("%g*sin(%d*t+%g)+%g*sin(%d*t+%g)", c.c, c.u, c.g, c.d, c.v, c.h)})
+			q.Diameter, q.Climb.Levels = c.diameter, c.levels
+			s := buildPlanar(t, q)
+			soundMesh(t, s.Solid)
+			var line []complex128
+			for k := range 40000 {
+				a := 2 * math.Pi * float64(k) / 40000
+				line = append(line, s.at(complex(c.a*math.Cos(float64(c.p)*a)+c.b*math.Cos(float64(c.q)*a+c.f), c.c*math.Sin(float64(c.u)*a+c.g)+c.d*math.Sin(float64(c.v)*a+c.h))))
+			}
+			if off, at, sides := farthest(s, line); off > most || sides < 500 {
+				t.Errorf("of %d sides the farthest is %.3f mm off the curve, at %.2f", sides, off, at)
+			}
+		})
 	}
 }
 

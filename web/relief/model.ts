@@ -1009,6 +1009,10 @@ export const reliefHelp = {
     "Removes material thinner than the minimum wall and fills narrower gaps.",
     "Off, those features fail the checks instead. On, what changed is marked on the drawing, and cells it filled or pieces it joined become notes.",
   ),
+  simplifyOpenings: tiered(
+    "Removes material thinner than the minimum wall and fills closed openings too small to print.",
+    "A gap that narrows to where two lines meet stays open, and a slicer may close its last part. Off, openings too small fail the checks instead. What changed is marked on the drawing.",
+  ),
   faceDown:
     "Turns the plaque over so its face prints on the bed: suits recessed plaques and openwork.",
   printer: tiered(
