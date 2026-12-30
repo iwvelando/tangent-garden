@@ -13,10 +13,11 @@ export const words = (text: string) =>
 
 // Reads every help in the sidebar, open or not, folded sections included,
 // and returns each one's topic, essentials and more. A toggle whose help is
-// not in the page returns `missing`, so the caller can name it and read on.
-export async function helps(page: Page, options?: { timeout: number }) {
-  return page.locator(".app:visible aside").evaluate(
-    (aside) =>
+// not in the page returns `missing`, so the caller can name it and read on. A
+// page without a sidebar reads as no helps; a busy one is read late (#958).
+export async function helps(page: Page) {
+  return page.locator(".app:visible aside").evaluateAll((asides) =>
+    asides.flatMap((aside) =>
       Array.from(aside.querySelectorAll(".help-toggle"), (toggle) => {
         const topic = toggle.getAttribute("aria-label")!;
         const paired = toggle.closest(".pair") !== null;
@@ -45,8 +46,7 @@ export async function helps(page: Page, options?: { timeout: number }) {
           more: help.querySelector(".hint-more")?.textContent?.trim() ?? null,
         };
       }),
-    undefined,
-    options,
+    ),
   );
 }
 
@@ -57,7 +57,7 @@ export async function helps(page: Page, options?: { timeout: number }) {
 export async function expectHelpTiers(page: Page, where: string) {
   let checked = 0;
   // A sidebar that isn't there reads as no helps, which the caller names.
-  const entries = await helps(page, { timeout: 1_000 }).catch(() => []);
+  const entries = await helps(page);
   for (const { topic, paired, missing, essentials, more } of entries) {
     checked++;
     if (missing !== null) {

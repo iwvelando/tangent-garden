@@ -63,23 +63,31 @@ async function observeHelp(page: Page, where: string) {
 }
 // The heading: the eyebrow as displayed, since innerText applies the
 // stylesheet's text-transform, so a lost uppercase fails as well as a wrong
-// line, and the title's text. A missing item reads as null.
-async function heading(page: Page) {
-  const none = { eyebrow: null, title: null };
+// line, and the title's text. A missing item reads as null. evaluateAll reads
+// what is there without waiting for more, so a page still drawing answers late
+// rather than losing an item to a limit of its own (#958).
+export async function heading(page: Page) {
   return app(page)
     .locator(".plot-heading")
-    .evaluate(
-      (h) => ({
+    .evaluateAll((found) => {
+      const h = found.length === 1 ? found[0] : null;
+      return {
         eyebrow:
-          h.querySelector<HTMLElement>(".eyebrow")?.innerText.trim() ?? null,
+          h?.querySelector<HTMLElement>(".eyebrow")?.innerText.trim() ?? null,
         title:
-          h.querySelector("h1")?.textContent?.replace(/\s+/g, " ").trim() ??
+          h?.querySelector("h1")?.textContent?.replace(/\s+/g, " ").trim() ??
           null,
-      }),
-      undefined,
-      { timeout: 1_000 },
-    )
-    .catch(() => none);
+      };
+    });
+}
+// The weight the Lines control shows, read the same way.
+export async function shownWeight(page: Page) {
+  return app(page)
+    .getByRole("group", { name: "Lines" })
+    .getByLabel("Weight", { exact: true })
+    .evaluateAll((found) =>
+      found.length === 1 ? (found[0] as HTMLSelectElement).value : null,
+    );
 }
 
 export const planar: Notebook<PlanarStudy> = {
@@ -246,11 +254,7 @@ export const spatial: Notebook<SpatialStudy> = {
     soft(eyebrow, `${where} eyebrow`).toBe(p.detail.toUpperCase());
     await observeHelp(page, where);
     // The control's own value, read once; a missing control reads as null.
-    const weight = await app(page)
-      .getByRole("group", { name: "Lines" })
-      .getByLabel("Weight", { exact: true })
-      .inputValue({ timeout: 1_000 })
-      .catch(() => null);
+    const weight = await shownWeight(page);
     soft(weight, `${where} weight`).toBe(p.sight?.weight ?? "regular");
   },
 };
