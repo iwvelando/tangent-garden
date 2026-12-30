@@ -891,6 +891,114 @@ func TestSharedWallsStayOnTheLines(t *testing.T) {
 	}
 }
 
+// What smooths the wall two arms share takes nothing from either's top, nor from a
+// curve's where it runs beside itself: wherever a line stands alone or over the rest, the
+// solid is as high. One drawn out along a taller one's wall went on past where the line
+// below climbs over it, whose top was then cut down to it. Nor does it raise one: a strip
+// drawn straight past a hollow in the wall buried the lower top there. A place no farther
+// from a line's edge than a wall may move does not count.
+func TestSharedWallsLeaveTheTopsWhole(t *testing.T) {
+	const edge = ironWithin + endRim
+	whole := func(t *testing.T, s *PlanarSolid, line, within float64, places int, height func(complex128) (z float64, sure bool)) {
+		t.Helper()
+		soundMesh(t, s.Solid)
+		const h = .1
+		n := 2*int(s.Clip/h) + 5
+		seen, off, worst, where := 0, 0, 0.0, complex128(0)
+		for k, z := range surface(s.Solid, h, n) {
+			x := complex(float64(k%n-(n-1)/2)*h, float64(k/n-(n-1)/2)*h)
+			if cmplx.Abs(x) > s.Clip-line || z == 0 {
+				continue
+			}
+			want, sure := height(x)
+			if !sure || want <= s.Levels.Rest {
+				continue
+			}
+			seen++
+			if d := z - want; math.Abs(d) > within {
+				if off++; math.Abs(d) > math.Abs(worst) {
+					worst, where = d, x
+				}
+			}
+		}
+		if off > 0 || seen < places {
+			t.Errorf("at %d of %d places the solid is not as high as the line, by %+.2f mm at %.2f", off, seen, worst, where)
+		}
+	}
+	for name, c := range map[string]struct {
+		p                             []engine.Pursuer
+		hi, diameter, line, low, high float64
+		within                        float64
+		places                        int
+	}{
+		"eight pursuers": {[]engine.Pursuer{
+			{X: 1.84, Y: -1.79, Speed: .59}, {X: -.37, Y: 1.38, Speed: 1}, {X: .18, Y: .19, Speed: .72}, {X: -.84, Y: -1.02, Speed: 1.11},
+			{X: .99, Y: -.16, Speed: .89}, {X: 1.99, Y: -.67, Speed: .64}, {X: .38, Y: -.87, Speed: .54}, {X: -1.3, Y: 1.95, Speed: .79},
+		}, 4.35, 66, 2.8, 1.8, 25, .6, 15000},
+		// Over almost at once: each arm climbs 12.6 mm within a millimeter or so.
+		"six steep arms": {[]engine.Pursuer{
+			{X: -.0341580654086866, Y: -1.999482938262808, Speed: 1.0884793616644426}, {X: .02626773458352094, Y: -1.9863159991938377, Speed: .5534853822167035},
+			{X: -1.8622824267489508, Y: -.02771476987761967, Speed: .7173693062096498}, {X: 1.1091574578392338, Y: -1.2824046254581216, Speed: .7776956985009863},
+			{X: -1.2354922658059717, Y: .8179434322566674, Speed: .9015482127792419}, {X: -1.9771931783009302, Y: -1.9262776402656063, Speed: 1.0886397469773403},
+		}, 3.922037235718088, 100.59895947733364, 2.522274193034206, 1, 13.581103328973825, 1.2, 2500},
+		"nine about a hollow": {[]engine.Pursuer{
+			{X: .8448, Y: -.69246, Speed: .68795}, {X: .12684, Y: .4489, Speed: .78423}, {X: -1.81082, Y: -.19937, Speed: 1.0053},
+			{X: .94391, Y: -.90501, Speed: 1.02237}, {X: -1.67643, Y: .29833, Speed: .86009}, {X: -1.85972, Y: 1.8422, Speed: .95314},
+			{X: -.39036, Y: 1.41345, Speed: 1.17262}, {X: -1.96215, Y: -.1437, Speed: 1.17072}, {X: .01617, Y: .34507, Speed: .63348},
+		}, 5.49117, 88.779, 2.5011, 1.31045, 27.1706, .6, 10000},
+	} {
+		t.Run(name, func(t *testing.T) {
+			q := chasing(t, c.p, .001, 0, c.hi)
+			q.Profile = DefaultProfiles()[0]
+			q.Diameter, q.Design.Line, q.Design.Relief, q.Climb.High, q.Design.Simplify = c.diameter, c.line, c.low, c.high, true
+			s := buildPlanar(t, q)
+			st, err := chaseStudy(q.Source.Studies)
+			if err != nil {
+				t.Fatal(err)
+			}
+			run, err := engine.RunChase(st.Curve)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, truth := s.ClimbReport.Chase, &armTruth{half: c.line / 2, edge: edge}
+			for k := range 6001 {
+				at := math.Min(r.End, r.From+(r.End-r.From)*float64(k)/6000)
+				var row []complex128
+				for _, p := range run.At(at) {
+					row = append(row, s.at(complex(p.X, p.Y)))
+				}
+				truth.at, truth.arms = append(truth.at, s.Levels.Rest+c.low+(c.high-c.low)*(at-r.From)/(r.To-r.From)), append(truth.arms, row)
+			}
+			whole(t, s, c.line, c.within, c.places, truth.height)
+		})
+	}
+	t.Run("a curve beside itself", func(t *testing.T) {
+		const high = 19
+		of := bent{hi: 2 * math.Pi,
+			x: "0.59*cos(3*t)+0.27*cos(3*t+4.81)",
+			y: "2.34*sin(2*t+2.87)+0.19*sin(4*t+2.83)",
+			at: func(t float64) complex128 {
+				return complex(.59*math.Cos(3*t)+.27*math.Cos(3*t+4.81), 2.34*math.Sin(2*t+2.87)+.19*math.Sin(4*t+2.83))
+			},
+			k: func(t float64) float64 {
+				x1, y1 := -1.77*math.Sin(3*t)-.81*math.Sin(3*t+4.81), 4.68*math.Cos(2*t+2.87)+.76*math.Cos(4*t+2.83)
+				x2, y2 := -5.31*math.Cos(3*t)-2.43*math.Cos(3*t+4.81), -9.36*math.Sin(2*t+2.87)-3.04*math.Sin(4*t+2.83)
+				return (x1*y2 - y1*x2) / math.Pow(math.Hypot(x1, y1), 3)
+			}}
+		q := turning(t, TurnsMagnitude, 0, of)
+		q.Profile = DefaultProfiles()[0]
+		q.Diameter, q.Climb.High, q.Design.Simplify = 120, high, true
+		s := buildPlanar(t, q)
+		truth := newTurnTruth(s, 0, func(k float64) float64 {
+			return s.Levels.Rest + 1 + (high-1)*turnShare(TurnsMagnitude, k, s.ClimbReport.Turns.Full)
+		}, of)
+		whole(t, s, 2, .6, 20000, func(x complex128) (float64, bool) {
+			z, clear := truth.at(x)
+			return z, clear > edge
+		})
+	})
+}
+
 // Landings, a step's profile, filaments and a seat apply to the arms as to any
 // climb, and the package's own settings build it again.
 func TestChaseLandingsFilamentsAndSeat(t *testing.T) {

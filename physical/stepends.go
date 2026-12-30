@@ -704,18 +704,14 @@ func (e *stepEnds) drawOut(p, low, over, own int32) bool {
 		if len(e.at[to]) != 2 || to == q || !e.free(q, e.pts[to], to, 1e-3*e.h, but...) {
 			continue
 		}
-		// A streamline can end beside a whirl's eye, whose wall comes round to where the
-		// strip began: there all of the strip counts, not its far side alone.
-		sides := stops[k : k+1]
-		if e.c.tapers {
-			sides = stops[:k+1]
-		}
-		if slices.ContainsFunc(sides, func(r int32) bool { return e.strays(own, e.pts[q], e.pts[r]) > ironWithin }) {
+		// All of the strip counts, not its far side alone: the wall can come round to where
+		// the strip began, about a whirl's eye or a hollow where a lower line shows.
+		if slices.ContainsFunc(stops[:k+1], func(r int32) bool { return e.strays(own, e.pts[q], e.pts[r]) > ironWithin }) {
 			continue
 		}
-		// What lies lower at p can climb past a streamline's ledge farther on, whose top
-		// would then be cut into it.
-		if e.c.tapers && slices.ContainsFunc(append([]int32{q}, stops[:k+1]...), func(r int32) bool { return e.c.height(low, e.pts[r]) > e.c.height(own, e.pts[r])+chainWeld }) {
+		// What lies lower at p can climb past the ledge farther on, whose top would then be
+		// cut into it.
+		if slices.ContainsFunc(append([]int32{q}, stops[:k+1]...), func(r int32) bool { return e.c.height(low, e.pts[r]) > e.c.height(own, e.pts[r])+chainWeld }) {
 			continue
 		}
 		// The strip that becomes the ledge's, all round.
