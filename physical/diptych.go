@@ -28,6 +28,7 @@ import (
 	"math"
 	"math/cmplx"
 	"slices"
+	"sort"
 	"strings"
 
 	"tangentgarden/engine"
@@ -122,6 +123,8 @@ type LoomLine struct {
 	Shown   float64     `json:"shown"`
 	Same    []int       `json:"same,omitempty"`
 	Passes  int         `json:"passes"`
+	// Opened counts the breaks widened on this panel, which its line would close.
+	Opened int `json:"opened,omitempty"`
 }
 
 // LoomBreak is an engine.LoomInterval.
@@ -267,6 +270,11 @@ func newHanging(q *PlanarSolidRequest, rho, margin float64) (*hanging, error) {
 		if !h.read(&a, m, on, rho+2*q.Design.Line, &left) {
 			return nil, bad("climb", "The lines run too far to follow, over themselves or past one another. Choose a smaller part of the plane, or fewer lines.")
 		}
+		off := m.Image
+		if pane == 1 {
+			off = m.Source
+		}
+		line.Opened = h.open(&a, on, off, r.Scales[1-pane], openingWidth(q))
 		if line.None = len(a.runs) == 0; !line.None {
 			drew = true
 		} else {
@@ -284,7 +292,98 @@ func newHanging(q *PlanarSolidRequest, rho, margin float64) (*hanging, error) {
 	return h, nil
 }
 
-// frame settles both panels' disks and scales, whichever is built.
+// openingWidth is how far apart a break's ends stand at least, so that two lines which break
+// where they cross leave their four ends a gap that prints.
+func openingWidth(q *PlanarSolidRequest) float64 {
+	return math.Sqrt2 * (q.Design.Line + GapNeed(q.Profile) + 2*q.Grid)
+}
+
+// open widens the breaks of a line whose ends stand closer than wide on this panel though
+// they part on the other, as about a pole. The line's own width would close them. One
+// whose ends meet on both, as at a cusp of a derived path, stays as it is. It counts the
+// breaks it widens.
+func (h *hanging) open(a *flowedLine, on, off []*engine.Vec, other, wide float64) (opened int) {
+	// Where each run starts and ends among the samples.
+	var spans [][2]int
+	for k, from := 0, -1; k <= len(on); k++ {
+		if k < len(on) && on[k] != nil && off[k] != nil {
+			if from < 0 {
+				from = k
+			}
+		} else if from >= 0 {
+			if k-from > 1 {
+				spans = append(spans, [2]int{from, k - 1})
+			}
+			from = -1
+		}
+	}
+	if len(spans) != len(a.runs) || len(spans) == 0 {
+		return 0
+	}
+	cuts := make([][2]float64, len(spans))
+	// A closed line can break where it starts and ends.
+	last := len(spans) - 1
+	if spans[0][0] == 0 && spans[last][1] == len(on)-1 {
+		last--
+	}
+	for i := 0; i <= last; i++ {
+		j := (i + 1) % len(spans)
+		p, n := spans[i][1], spans[j][0]
+		if math.Hypot(off[p].X-off[n].X, off[p].Y-off[n].Y)*other < wide {
+			continue
+		}
+		back, ahead := a.runs[i].all, a.runs[j].all
+		if cmplx.Abs(back[len(back)-1].x-ahead[0].x) >= wide {
+			continue
+		}
+		cut := 0.0
+		for reach := max(runLength(back), runLength(ahead)); cut < reach; cut += turnStep / 4 {
+			if cmplx.Abs(readingAt(back, runLength(back)-cut).x-readingAt(ahead, cut).x) >= wide {
+				break
+			}
+		}
+		cuts[i][1], cuts[j][0] = cut, cut
+		opened++
+	}
+	if opened == 0 {
+		return 0
+	}
+	runs := a.runs[:0]
+	for i, r := range a.runs {
+		from, to := cuts[i][0], runLength(r.all)-cuts[i][1]
+		if to-from < turnStep {
+			continue
+		}
+		kept := []flowReading{readingAt(r.all, from)}
+		for _, p := range r.all {
+			if u := p.run - r.all[0].run; u > from && u < to {
+				kept = append(kept, p)
+			}
+		}
+		r.all = append(kept, readingAt(r.all, to))
+		runs = append(runs, r)
+	}
+	a.runs = runs
+	return opened
+}
+
+func runLength(all []flowReading) float64 { return all[len(all)-1].run - all[0].run }
+
+// readingAt is the reading a length u from a run's start.
+func readingAt(all []flowReading, u float64) flowReading {
+	u += all[0].run
+	k := min(max(sort.Search(len(all), func(k int) bool { return all[k].run >= u }), 1), len(all)-1)
+	a, b := all[k-1], all[k]
+	if b.run == a.run {
+		return b
+	}
+	w := min(max((u-a.run)/(b.run-a.run), 0), 1)
+	return flowReading{t: a.t + w*(b.t-a.t), s: a.s + w*(b.s-a.s), run: a.run + w*(b.run-a.run), x: a.x + complex(w, 0)*(b.x-a.x), v: b.v}
+}
+
+// frame settles both panels' disks and scales, whichever is built. Lines whose image runs
+// off through a pole or past the map's window have no size of their own there, and leave
+// the image's frame to the others.
 func (h *hanging) frame(drawn engine.LoomResult, rho, margin float64) error {
 	r := h.report
 	for i, asked := range []*PlanarDisk{h.panel.Source, h.panel.Image} {
@@ -293,8 +392,15 @@ func (h *hanging) frame(drawn engine.LoomResult, rho, margin float64) error {
 			continue
 		}
 		var of [][]complex128
+		runsOff := func(id int) bool {
+			return i == 1 && slices.ContainsFunc(drawn.Members[id].Intervals, func(b engine.LoomInterval) bool { return b.Reason == "excluded" || b.Reason == "clipped" })
+		}
+		whole := slices.ContainsFunc(h.ids, func(id int) bool { return !runsOff(id) })
 		for _, id := range h.ids {
 			m := drawn.Members[id]
+			if whole && runsOff(id) {
+				continue
+			}
 			on := m.Source
 			if i == 1 {
 				on = m.Image
@@ -525,8 +631,12 @@ func (h *hanging) tell(r *ClimbReport, f *climbField, m *Mesh) {
 			}
 			x, over, surface := h.mm(*p), no, no
 			if cmplx.Abs(x) <= f.clip {
-				_, over = f.winner(x)
-				surface = f.surface(x)
+				if l.Opened > 0 && f.bare(x) {
+					over, surface = f.floor, f.floor
+				} else {
+					_, over = f.winner(x)
+					surface = f.surface(x)
+				}
 			}
 			o.Track = append(o.Track, real(x), imag(x), f.top(h.up(id, t)), over, surface)
 		}
@@ -561,8 +671,9 @@ func (r *LoomReport) names(ids []int) string {
 // checks say where the loom breaks, what the panel cuts, and which lines it holds as one.
 func (r *LoomReport) checks() []CheckItem {
 	var out []CheckItem
-	by, gone := map[string]int{}, []int{}
+	by, gone, opened := map[string]int{}, []int{}, 0
 	for _, l := range r.Members {
+		opened += l.Opened
 		seen := map[string]bool{}
 		for _, b := range l.Breaks {
 			if !seen[b.Reason] {
@@ -594,6 +705,9 @@ func (r *LoomReport) checks() []CheckItem {
 	if len(says) > 0 {
 		breaks.Status = StatusWarn
 		breaks.Detail = strings.Join(says, "; ") + "; both panels are left open there"
+		if opened > 0 {
+			breaks.Detail += fmt.Sprintf(", and %s widened on this one, which the line's width would close", map[bool]string{true: "1 break is", false: fmt.Sprintf("%d breaks are", opened)}[opened == 1])
+		}
 	}
 	out = append(out, breaks)
 	if len(gone) > 0 {

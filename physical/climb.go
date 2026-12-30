@@ -636,6 +636,15 @@ func (c *climbField) wide(v float64) float64 {
 	return 2 * v
 }
 
+// bare is whether no line covers x.
+func (c *climbField) bare(x complex128) bool {
+	i, j := c.place(x)
+	return !slices.ContainsFunc(c.buckets[j*c.n+i], func(s int32) bool {
+		_, d := c.on(s, x)
+		return d <= c.half
+	})
+}
+
 func (c *climbField) place(x complex128) (int, int) {
 	at := func(v float64) int { return min(max(int(math.Floor((v-c.x0)/c.cell)), 0), c.n-1) }
 	return at(real(x)), at(imag(x))

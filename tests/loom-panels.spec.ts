@@ -134,6 +134,15 @@ test("a loom hangs as two panels asked for alike, followed together, and returns
   );
   expect(await spots(d, "source")).toBe(1);
   expect(await spots(d, "image")).toBe(1);
+  // One unbroken stroke on each, under higher lines too.
+  for (const pane of ["source", "image"]) {
+    const drawn = d.locator(
+      `.relief-panel[data-pane=${pane}] .relief-followed path`,
+    );
+    await expect(drawn).toHaveCount(1);
+    expect((await drawn.getAttribute("d"))!.match(/M/g)).toHaveLength(1);
+    expect(await drawn.getAttribute("stroke-dasharray")).toBeNull();
+  }
   await field(d, "Follow a line").fill("5");
   await field(d, "Source parameter").fill("0");
   await expect(followed(d)).toHaveText(
@@ -277,6 +286,37 @@ test("a pair climbs along one line, takes frames of its own, and refuses under e
   await field(d, "Grid step (mm)").fill("");
   await prepare(d);
   await expect(status(d)).toContainText("on both panels");
+});
+
+test("a pole narrower than a line opens on the source panel, and leaves the image its size", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.goto("/");
+  await choosePreset(page, { label: "A grid turned about two fixed points" });
+  const d = await enter(page);
+  await prepared(d);
+  await expect(report(d, "Source")).toContainText(
+    "both panels are left open there, and 2 breaks are widened on this one, which the line's width would close",
+  );
+  await expect(report(d, "Image")).not.toContainText("widened");
+  // y = 0 runs through the pole at −1, step 60 of its 240. A step before it, the line
+  // is drawn in the loom and open in the solid.
+  await field(d, "Follow a line").fill("26");
+  await field(d, "Source parameter").fill("60");
+  await expect(followed(d)).toContainText(
+    "it lies in the disk excluded about the pole",
+  );
+  await field(d, "Source parameter").fill("57");
+  await expect(followed(d)).toContainText(
+    "source (−1.05, 0), in the opening beside it; image (41, 0), outside the frame",
+  );
+  // Parted by the pole alone.
+  expect(
+    (await d
+      .locator(".relief-panel[data-pane=source] .relief-followed path")
+      .getAttribute("d"))!.match(/M/g),
+  ).toHaveLength(2);
 });
 
 test("the example saves its two panels as files of their own", async ({

@@ -63,7 +63,7 @@ import {
   type ChaseReport,
 } from "./pursuit";
 import { ChaseSection } from "./ChaseSection";
-import { followedLoom, followedStep, loomPaths, loomPlace } from "./diptych";
+import { followedLoom, followedStep, loomPath, loomPlace } from "./diptych";
 import {
   flowMoment,
   lastStep,
@@ -523,7 +523,8 @@ export function TiltedRelief({
         followedStep(loom, line, tilt.moment),
       );
       return [
-        ...loomPaths(loom, line, at),
+        loomPath(loom, line, at),
+        "",
         p && !Number.isNaN(p.over) ? [at(p.x, p.y, p.top)] : [],
         [],
       ];

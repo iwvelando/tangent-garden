@@ -345,6 +345,80 @@ func TestPanelWallsAndWedges(t *testing.T) {
 
 // Turned around, the first line stands high; nothing else changes. One scale for both
 // panels gives them the wider plane's.
+// A pole's break narrower than a line would close under its two round ends, and leave a
+// nick. It opens wide enough to print, clear of the line that crosses there, and the
+// lines that run off through it leave the image's frame to the others.
+func TestPanelOpensAtANarrowPole(t *testing.T) {
+	q := loomFamily("grid", "fractional", 17, 2)
+	q.Coefficients = &engine.LoomCoefficients{A: engine.Vec{X: 1}, B: engine.Vec{X: 1}, C: engine.Vec{X: -1}, D: engine.Vec{X: 1}}
+	q.MapParameter, q.ExclusionRadius = -1, .04
+	s, r := diptych(t, LoomByLine, q, func(q *PlanarSolidRequest) { q.Climb.High, q.Design.Simplify = 14.4, true })
+	pole := s[0].at(-1)
+	for k := range 24 {
+		for _, off := range []float64{0, .4, .8} {
+			x := pole + cmplx.Rect(off, 2*math.Pi*float64(k)/24)
+			if z := heightOver(s[0].Solid, x); z > s[0].Levels.Rest+1e-9 {
+				t.Fatalf("%.2f mm from the pole it stands %.2f mm high", off, z)
+			}
+		}
+	}
+	for i, m := range r[0].Members {
+		if want := map[bool]int{true: 1}[i == 4 || i == 25]; m.Opened != want || r[1].Members[i].Opened != 0 {
+			t.Errorf("%s is opened %d and %d times", m.Name, m.Opened, r[1].Members[i].Opened)
+		}
+		// Past the opening each line runs on as it did.
+		if i == 25 {
+			for _, d := range []float64{-3, 3} {
+				if z := heightOver(s[0].Solid, pole+complex(d, 0)); math.Abs(z-m.Top) > .01 {
+					t.Errorf("%g mm from the pole %s stands %.2f mm high, not %.2f", d, m.Name, z, m.Top)
+				}
+			}
+		}
+	}
+	// Every wall of the grid runs along it, up to the lines it meets.
+	m := s[0].Solid
+	for i := 0; i < len(m.T); i += 3 {
+		a, b, o := m.vertex(m.T[i]), m.vertex(m.T[i+1]), m.vertex(m.T[i+2])
+		x, y, z := complex(a[0], a[1]), complex(b[0], b[1]), complex(o[0], o[1])
+		mid := (x + y + z) / 3
+		if math.Abs(cross(y-x, z-x)) > 1e-7 || cmplx.Abs(mid-pole) < 4 || max(math.Abs(real(mid)), math.Abs(imag(mid))) > 38 {
+			continue
+		}
+		if d := y - x + (z - x); min(math.Abs(real(d)), math.Abs(imag(d))) > .01 {
+			t.Fatalf("a wall at %.2f runs askew, by %.3f", mid, d)
+		}
+	}
+	// What is followed knows the opening: a millimeter off the pole nothing stands.
+	r0, k := r[0], 57
+	if at := r0.Track[LoomValues*(25*(r0.Steps+1)+k):]; at[4] != s[0].Levels.Rest || at[3] > at[2] {
+		t.Errorf("in the opening the solid stands %.2f mm high, under %.2f", at[4], at[3])
+	}
+	if c := planarCheck(t, s[0], "loom-breaks"); !strings.Contains(c.Detail, "widened") {
+		t.Errorf("%+v", c)
+	}
+	// The nearest whole lines, x = −1 ± 1/4, have circles 8 across.
+	if f := r[1].Frames[1]; f.Radius < 8 || f.Radius > 10 {
+		t.Errorf("the image's frame is %.1f in radius", f.Radius)
+	}
+	for _, v := range s {
+		if !v.Validated {
+			t.Error("a panel is not validated")
+		}
+	}
+}
+
+// A cusp of a derived path breaks the loom at a point both planes close on: nothing is
+// opened there.
+func TestPanelKeepsACuspClosed(t *testing.T) {
+	q := engine.LoomRequest{Map: "square", Source: engine.LoomSource{Kind: "curve", Input: "evolute", Curve: engine.Curve{Format: "parametric", X: "4*cos(t)+cos(4*t)", Y: "4*sin(t)-sin(4*t)", Min: math.Pi / 5, Max: 2.2 * math.Pi}}, Samples: 64, Tolerance: 5e-4, Parameter: 1}
+	_, r := diptych(t, LoomByParameter, q, nil)
+	for _, r := range r {
+		if m := r.Members[0]; m.Opened != 0 || len(m.Breaks) < 3 {
+			t.Errorf("%d openings of %v", m.Opened, m.Breaks)
+		}
+	}
+}
+
 func TestPanelOrderAndScale(t *testing.T) {
 	q := loomFamily("concentric", "square", 4, 2)
 	_, up := diptych(t, LoomByLine, q, nil)

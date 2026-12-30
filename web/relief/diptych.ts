@@ -232,6 +232,8 @@ export type LoomLine = {
   // The lines drawn alike here, and how many times it runs over itself.
   same?: number[];
   passes: number;
+  // Breaks widened on this panel, which the line's width would close.
+  opened?: number;
 };
 type BreakReason =
   "excluded" | "clipped" | "invalid" | "singular" | "unresolved" | "exhausted";
@@ -278,28 +280,26 @@ export function loomPlace(r: LoomReport, line: number, k: number): LoomPlace {
   return Number.isNaN(x) ? { t } : { t, at: { x, y, top, over, surface } };
 }
 
-// A line as two paths, what shows of it and what lies under others, each at its own
-// height and cut at the panel's frame.
-export function loomPaths(
+// A line as one path at its own height, whole under the lines above it, so that only the
+// loom's own breaks and the panel's frame part it.
+export function loomPath(
   r: LoomReport,
   line: number,
   at: (x: number, y: number, z: number) => string,
-): [shown: string, under: string] {
-  const out: [string, string] = ["", ""];
-  let was: { at: string; under: boolean } | undefined;
-  let on: 0 | 1 | undefined;
+): string {
+  let out = "";
+  let was: string | undefined;
+  let on = false;
   for (let k = 0; k <= r.steps; k++) {
     const p = loomPlace(r, line, k).at;
     if (!p || Number.isNaN(p.over)) {
-      was = on = undefined;
+      was = undefined;
+      on = false;
       continue;
     }
-    const here = { at: at(p.x, p.y, p.top), under: p.over > p.top + 0.03 };
-    if (was) {
-      const to = was.under || here.under ? 1 : 0;
-      out[to] += `${to === on ? "" : `M${was.at}`}L${here.at}`;
-      on = to;
-    }
+    const here = at(p.x, p.y, p.top);
+    if (was) out += `${on ? "" : `M${was}`}L${here}`;
+    on = !!was;
     was = here;
   }
   return out;
@@ -331,9 +331,11 @@ export function pairText(
     const where = point(own.frames[i], own.scales[i], p);
     const state = Number.isNaN(p.over)
       ? ", outside the frame"
-      : p.over > p.top + 0.03
-        ? ", under a higher line"
-        : "";
+      : own.members[line].opened && p.surface < p.top - 0.03
+        ? ", in the opening beside it"
+        : p.over > p.top + 0.03
+          ? ", under a higher line"
+          : "";
     return `${pane} ${where}${state}`;
   });
   return `${name} stands ${mm(at.top)} high${reports.length > 1 ? " on both panels" : ""}: ${places.filter(Boolean).join("; ")}.`;
@@ -343,7 +345,7 @@ export const longestPair = (reports: readonly LoomReport[]) => {
     (a, m) => (m.name.length > a.length ? m.name : a),
     "",
   );
-  const far = "(−0.000123, −0.000123), under a higher line";
+  const far = "(−0.000123, −0.000123), in the opening beside it";
   return `${long} of 64 at t = −0.00012 stands 99.9 mm high on both panels: ${reports.map((r) => `${r.pane} ${far}`).join("; ")}.`;
 };
 const reasons: Record<BreakReason, string> = {

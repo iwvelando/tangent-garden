@@ -658,10 +658,10 @@ The gallery's **Circles through infinity** and **Circles folded into ellipses** 
 **Make physical…** in the loom raises its source and image planes as a pair of round panels, with matching lines at matching heights ([definitions](mathematics.md#a-looms-two-planes-in-relief)). Start with **Thirteen Circles and Their Squares**.
 
 - **Both** shows the panels side by side, turned together. **Source plane** and **Image plane** show one alone. **From above** shows the lines as the loom draws them.
-- **Follow a line** and **Source parameter**, under the drawing, mark one line and one place on it on both panels. The readout gives their height and where they are in each plane, or why the loom has nothing there.
+- **Follow a line** and **Source parameter**, under the drawing, mark one line and one place on it on both panels. The line is drawn whole at its own height, also where higher lines pass over it. The readout gives their height and where they are in each plane, or why the loom has nothing there.
 - **Heights tell** chooses **Which line it is**, each line at a height of its own, or **Where along one line**, the selected line alone, climbing with its source parameter. A curve from your base study always climbs. To raise another line of a family, select it in the loom first.
 - **Reverse the climb** swaps low and high on both panels.
-- **Scale** lets each plane fill its panel, or gives both one scale. **Part of each plane** sets what each panel holds: all the lines, what the loom's panes show, or a disk you enter.
+- **Scale** lets each plane fill its panel, or gives both one scale. **Part of each plane** sets what each panel holds: all the lines, what the loom's panes show, or a disk you enter. Lines that run off through a pole are cut by the frame that holds the others. The pole itself is an opening at least wide enough to print.
 - **Hangs first** numbers the panels and sets which stands on the left.
 - **Each line** in a panel's report says how high it stands, where it is open, how much lies outside the frame, which lines are drawn the same, and how much of it shows. A line hidden by another, or without an image, leaves its height empty.
 - Each panel saves as a file of its own, numbered in order, and so does its version with [filaments](#normals-that-rise) for Bambu Studio. A hidden seat, chosen once, goes into both.

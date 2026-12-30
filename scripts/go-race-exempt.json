@@ -491,6 +491,8 @@
       "TestOrderSharedLinesStayLow",
       "TestOrderTwoAlikeAreNotShared",
       "TestPackageFingerprints",
+      "TestPanelKeepsACuspClosed",
+      "TestPanelOpensAtANarrowPole",
       "TestPanelOrderAndScale",
       "TestPanelRefusals",
       "TestPanelTrack",

@@ -7,7 +7,7 @@ import {
   followedLoom,
   followedStep,
   longestPair,
-  loomPaths,
+  loomPath,
   loomPlace,
   paneNames,
   pairText,
@@ -31,16 +31,12 @@ export function useLoomMarks(r: LoomReport | undefined, tilt: Tilt) {
     ) => {
       if (!r?.track) return;
       const line = followedLoom(r, tilt.followed);
-      const [shown, under] = loomPaths(r, line, (x, y) => `${X(x)} ${Y(y)}`);
+      const path = loomPath(r, line, (x, y) => `${X(x)} ${Y(y)}`);
       g.save();
       g.strokeStyle = pal.probe;
       g.lineWidth = 2.5 * devicePixelRatio;
       g.lineJoin = "round";
-      g.stroke(new Path2D(shown));
-      g.setLineDash([4 * devicePixelRatio, 3 * devicePixelRatio]);
-      g.lineWidth = 1.5 * devicePixelRatio;
-      g.stroke(new Path2D(under));
-      g.setLineDash([]);
+      g.stroke(new Path2D(path));
       const { at } = loomPlace(r, line, followedStep(r, line, tilt.moment));
       if (at && !Number.isNaN(at.over)) {
         g.beginPath();
