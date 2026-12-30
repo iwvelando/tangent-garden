@@ -778,9 +778,6 @@ const (
 	ironWithin = 0.12
 	jogTurn    = 0.1
 	jogRun     = 0.4
-	// A jog this shallow, in millimeters, shows no stripe. Rounding leaves some where
-	// a wall meets another, and to straighten one would drag that wall's corner along.
-	jogDepth = 0.005
 )
 
 // iron spreads the jogs left in walls. Two lines that run into each other share a wall
@@ -821,14 +818,17 @@ func (e *stepEnds) iron() {
 			}
 			from, jog := e.pts[way[0]], way[1:]
 			along := e.pts[b] - from
-			if !slices.ContainsFunc(jog, func(k int32) bool {
-				return math.Abs(cross(along, e.pts[k]-from)) > jogDepth*cmplx.Abs(along)
-			}) {
-				continue
-			}
 			flat, fits, before := make([]complex128, len(jog)), true, 0.0
 			for n, k := range jog {
 				w := dot(e.pts[k]-from, along) / dot(along, along)
+				// Where another wall ends on this one, to go along it would drag
+				// that wall's corner.
+				if len(e.at[k]) > 2 {
+					fits = fits && w > before && w < 1
+					before, flat[n] = w, from+complex(w, 0)*along
+					fits = fits && cmplx.Abs(flat[n]-first[k]) <= ironWithin && e.may(first[k], flat[n])
+					continue
+				}
 				// In their order, whatever way they went.
 				w = math.Max(float64(n+1)/float64(len(jog)+1)/3, math.Min(1-float64(len(jog)-n)/float64(len(jog)+1)/3, w))
 				w = math.Max(w, before+1/float64(len(jog)+1)/3)
