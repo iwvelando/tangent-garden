@@ -146,3 +146,31 @@
 .relief-values thead th {
   color: var(--muted);
 }
+
+/* A loom's two panels (#784, PairedPanels.tsx), side by side in the order they hang.
+   Each keeps a square of the width it gets, so the pair stays one on a phone. */
+.garden-view.lace-workshop-view.paired {
+  --view-aspect: 2 / 1;
+}
+.relief-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+}
+.relief-panel {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+/* As tall tilted as from above, so that changing the view moves nothing. */
+.relief-panel .paths-canvas {
+  aspect-ratio: 1;
+}
+.relief-panels {
+  margin-right: 14px;
+}
+.relief-save + .relief-save {
+  margin-top: 8px;
+}

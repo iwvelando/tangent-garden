@@ -2577,7 +2577,8 @@ function App({
                 }}
                 // A relief's example brings its own study, as a preset
                 // does, and opens Make physical over it. A loop's history opens
-                // over its flow, which opens over the study as it is.
+                // over its flow, and a loom's panels over the loom, which open over
+                // the study as it is.
                 reliefs={{
                   examples: reliefExamples,
                   open: (index, restoreFocus, via) => {
@@ -2588,6 +2589,15 @@ function App({
                         study: {
                           ...structuredClone(snapshot()),
                           shorten: incoming.shorten,
+                        },
+                        via,
+                        restoreFocus,
+                      });
+                    if (incoming.loom)
+                      return loomOwner.begin({
+                        study: {
+                          ...structuredClone(snapshot()),
+                          loom: incoming.loom,
                         },
                         via,
                         restoreFocus,

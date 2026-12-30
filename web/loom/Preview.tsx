@@ -12,6 +12,8 @@ import {
 import { withOverlay } from "../overlay-journeys";
 import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
 import { AnimationButton } from "../AnimationButton";
+import { ReliefWorkshopContext } from "../relief/Context";
+import { openingLoom } from "../relief/model";
 import { ExportImageMenu } from "../ExportImageMenu";
 import { MotionExportSettings, useMotionExport } from "../MotionExportSettings";
 import { useDisclosure } from "../useDisclosure";
@@ -19,6 +21,7 @@ import { revealDrawing } from "../revealDrawing";
 import type { Still } from "../export-image";
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -63,6 +66,7 @@ import {
   poleExclusion,
   replaceSource,
   loomRequest,
+  loomRelief,
   traversal,
   memberInterval,
   sourceChoices,
@@ -161,6 +165,13 @@ const geometryKey = (s: LoomRequest) =>
     s.tolerance,
     usedCoefficients(s),
   ]);
+// Whether Make physical is open belongs to a link, not to the study.
+function openingStudy(loom: LoomStudy): LoomStudy {
+  const { physical, ...study } = structuredClone(loom);
+  if (!physical) return study;
+  const { open: _, ...settings } = physical;
+  return { ...study, physical: settings };
+}
 export function LoomPreview({
   entry,
   onReturn,
@@ -175,8 +186,13 @@ export function LoomPreview({
     back = useRef<HTMLButtonElement>(null),
     quiet = useQuietFocus(dialog);
   const [study, setStudy] = useState<LoomStudy>(() =>
-    structuredClone(entry.study.loom ?? defaultLoom(entry.study.config)),
+    openingStudy(entry.study.loom ?? defaultLoom(entry.study.config)),
   );
+  // Make physical opens over the loom, which stays as it is beneath.
+  const reliefOwner = useContext(ReliefWorkshopContext);
+  const physicalWrap = useRef<HTMLSpanElement>(null),
+    physicalEntry = useRef<HTMLButtonElement>(null),
+    physicalQuiet = useQuietFocus(physicalWrap);
   const [sourceSettings, setSourceSettings] = useState(
     () => !matchMedia(phoneLayout).matches,
   );
@@ -364,6 +380,36 @@ export function LoomPreview({
     study.parameter >= interval[0] &&
     study.parameter <= interval[1];
   const canAct = actionable && (resultKey === key || scrubbedMap);
+  const openPhysical = (via: "keyboard" | "pointer") => {
+    const source = loomRelief(study);
+    if (!source) return;
+    const { physical: settings, ...beneath } = structuredClone(study);
+    reliefOwner.begin({
+      source,
+      settings: settings ?? openingLoom(source),
+      keep: (physical) => setStudy((s) => ({ ...s, physical })),
+      link: (physical) => ({
+        ...entry.study,
+        weight,
+        loom: { ...beneath, physical },
+      }),
+      via,
+      restoreFocus: (returnVia) => {
+        if (returnVia === "pointer") physicalQuiet.onPointerDown();
+        else physicalQuiet.onKeyDownCapture();
+        physicalQuiet.quiet();
+        physicalEntry.current?.focus({ preventScroll: true });
+      },
+    });
+  };
+  // A link saved with the workshop open, or its example, opens it over the loom once
+  // both planes are drawn and framed.
+  const opening = useRef(!!entry.study.loom?.physical?.open);
+  useEffect(() => {
+    if (!opening.current || !canAct || !study.framing) return;
+    opening.current = false;
+    openPhysical(entry.via);
+  }, [canAct, !!study.framing]);
   const scalarStatus = useMemo(
     () => ({
       client: scalarClient,
@@ -1309,6 +1355,24 @@ export function LoomPreview({
           study={() => ({ ...entry.study, weight, loom: study })}
           disabled={!canAct || exporting}
         />
+        <span
+          ref={physicalWrap}
+          className="paths-entry"
+          onPointerDown={physicalQuiet.onPointerDown}
+          onKeyDownCapture={physicalQuiet.onKeyDownCapture}
+        >
+          <button
+            ref={physicalEntry}
+            type="button"
+            className="export"
+            disabled={!canAct || playing || exporting}
+            onClick={(e) =>
+              openPhysical(e.detail === 0 ? "keyboard" : "pointer")
+            }
+          >
+            Make physical…
+          </button>
+        </span>
         <AnimationButton section="loom-animation-section" />
         <ExportImageMenu
           kind={`complex-${text.kind}`}

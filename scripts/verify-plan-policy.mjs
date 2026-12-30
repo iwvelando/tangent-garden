@@ -220,7 +220,7 @@ export const workshopSettings = {
         'if ( incoming.physical?.open && !incoming.loom && !incoming.garden && !incoming.lace && !incoming.shorten && !incoming.threeBody && !incoming.escape && !incoming.newton && !incoming.recursive ) openPhysical(incoming, "keyboard");',
         "onClick={(e) => openPhysical(",
         // A relief's example, opened from the gallery.
-        "const { title, study } = reliefPresets[index]; const incoming = study(); if (incoming.shorten) return shortenOwner.begin({ study: { ...structuredClone(snapshot()), shorten: incoming.shorten, }, via, restoreFocus, }); openStudy(-++presetAnimations.current, incoming); openPhysical(incoming, via, title);",
+        "const { title, study } = reliefPresets[index]; const incoming = study(); if (incoming.shorten) return shortenOwner.begin({ study: { ...structuredClone(snapshot()), shorten: incoming.shorten, }, via, restoreFocus, }); if (incoming.loom) return loomOwner.begin({ study: { ...structuredClone(snapshot()), loom: incoming.loom, }, via, restoreFocus, }); openStudy(-++presetAnimations.current, incoming); openPhysical(incoming, via, title);",
       ],
     },
     "web/planar-link.ts": {
@@ -228,12 +228,13 @@ export const workshopSettings = {
         'raw.physical === undefined ? undefined : reliefLink(raw.physical, "physical")',
         'if (physical !== undefined) return { ...gardenStudyFields(rest), physical: reliefLink(physical, "garden.physical")',
         'if (physical !== undefined) return { ...shortenStudyFields(rest), physical: reliefLink(physical, "shorten.physical")',
+        'physical === undefined ? out : { ...out, physical: reliefLink(physical, "loom.physical") }',
         'physical === undefined ? undefined : lacePhysicalLink(physical, "lace.physical")',
         'physical === undefined ? out : { ...out, physical: escapeReliefLink(physical, "escape.physical") }',
         'physical === undefined ? out : { ...out, physical: reliefLink(physical, "recursive.physical") }',
         // Called for settings a link carries and cannot keep (study-link.ts,
         // settleStudy).
-        'linkedGroups("2d", planarStudy, { physical: (p: ReliefPhysical, study) => openingStudyRelief(p, study), "garden.physical": (p: ReliefPhysical) => openingRelief("garden", p), "shorten.physical": (p: ReliefPhysical) => openingRelief("loop", p), "escape.physical": (p: EscapePhysical) => openingEscapeRelief(p), "recursive.physical": (p: ReliefPhysical) => openingRelief("fractal", p),',
+        'linkedGroups("2d", planarStudy, { physical: (p: ReliefPhysical, study) => openingStudyRelief(p, study), "garden.physical": (p: ReliefPhysical) => openingRelief("garden", p), "shorten.physical": (p: ReliefPhysical) => openingRelief("loop", p), "loom.physical": (p: ReliefPhysical) => openingRelief("loom", p), "escape.physical": (p: EscapePhysical) => openingEscapeRelief(p), "recursive.physical": (p: ReliefPhysical) => openingRelief("fractal", p),',
       ],
     },
     "web/garden/Preview.tsx": {
@@ -245,6 +246,19 @@ export const workshopSettings = {
           opening: 'defaultRelief("garden")',
         }),
         'if (entry.study.garden?.physical?.open) openPhysical("keyboard");',
+        'onClick={(e) => openPhysical(e.detail === 0 ? "keyboard" : "pointer")',
+      ],
+    },
+    "web/loom/Preview.tsx": {
+      names: ["openPhysical"],
+      at: [
+        reliefEntry({
+          args: 'via: "keyboard" | "pointer"',
+          source: "loomRelief(study)",
+          opening: "openingLoom(source)",
+        }),
+        // A link saved with the workshop open, or its example.
+        "if (!opening.current || !canAct || !study.framing) return; opening.current = false; openPhysical(entry.via);",
         'onClick={(e) => openPhysical(e.detail === 0 ? "keyboard" : "pointer")',
       ],
     },

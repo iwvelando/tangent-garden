@@ -5,6 +5,7 @@
 // settings are the example's own, not the workshop's defaults: it keeps them,
 // and the gallery shows it without the workshop.
 import { presetStudy, type PlanarStudy } from "../planar-link";
+import { defaultLoom, type LoomStudy } from "../loom/model";
 import { presets } from "../presets";
 import { presetShorten } from "../shorten/model";
 import {
@@ -82,6 +83,38 @@ const streamStudy = (): PlanarStudy => {
       simplify: true,
       disk: { x: 0, y: 0, radius: 3 },
       climb: { high: 13.2, flow: "speed" as const },
+    },
+  };
+};
+
+// Thirteen equal circles through zero, turned evenly about it, and their squares. Each
+// squares into a cardioid with its cusp at zero, and thirteen being odd, no two of them
+// share one. The loom opens on the fourth, a quarter of the way round.
+const cardioids = (config: PlanarStudy["config"]): LoomStudy => {
+  const loom = defaultLoom(config);
+  return {
+    ...loom,
+    source: { ...loom.source, kind: "rosette", count: 13, radius: 1 },
+    selected: 3,
+    parameter: Math.PI / 2,
+    physical: {
+      version: physicalVersion,
+      open: true,
+      treatment: "raised",
+      diameter: 120,
+      line: 2,
+      floor: 1.6,
+      relief: 1.2,
+      rim: "frame",
+      profile: profileValues(defaultProfiles[0]),
+      simplify: true,
+      diptych: {
+        reading: "line",
+        order: "up",
+        first: "source",
+        scale: "own",
+        high: 13.2,
+      },
     },
   };
 };
@@ -268,5 +301,17 @@ export const reliefPresets: readonly {
     keywords:
       "vector field streamlines potential flow cylinder stone river speed stagnation",
     study: () => streamStudy(),
+  },
+  {
+    title: "Thirteen Circles and Their Squares",
+    note: "Two panels: circles through zero, and the cardioids they square into, each pair at one height",
+    family: "Complex loom",
+    keywords:
+      "complex loom squaring z² cardioid circles diptych pair two panels source image conformal map",
+    // Opens over the loom, which opens over the study as it is.
+    study: () => {
+      const study = presetStudy(0);
+      return { ...study, loom: cardioids(study.config) };
+    },
   },
 ];
