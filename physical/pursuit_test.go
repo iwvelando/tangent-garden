@@ -895,9 +895,10 @@ func TestSharedWallsStayOnTheLines(t *testing.T) {
 // curve's where it runs beside itself: wherever a line stands alone or over the rest, the
 // solid is as high. One drawn out along a taller one's wall went on past where the line
 // below climbs over it, whose top was then cut down to it. Nor does it raise one: a strip
-// drawn straight past a hollow in the wall buried the lower top there. A place within a
-// tenth of a millimeter or so of a line's edge does not count.
+// drawn straight past a hollow in the wall buried the lower top there. A place no farther
+// from a line's edge than a wall may move does not count.
 func TestSharedWallsLeaveTheTopsWhole(t *testing.T) {
+	const edge = ironWithin + endRim
 	whole := func(t *testing.T, s *PlanarSolid, line, within float64, places int, height func(complex128) (z float64, sure bool)) {
 		t.Helper()
 		soundMesh(t, s.Solid)
@@ -959,7 +960,7 @@ func TestSharedWallsLeaveTheTopsWhole(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			r, truth := s.ClimbReport.Chase, &armTruth{half: c.line / 2}
+			r, truth := s.ClimbReport.Chase, &armTruth{half: c.line / 2, edge: edge}
 			for k := range 6001 {
 				at := math.Min(r.End, r.From+(r.End-r.From)*float64(k)/6000)
 				var row []complex128
@@ -993,7 +994,7 @@ func TestSharedWallsLeaveTheTopsWhole(t *testing.T) {
 		}, of)
 		whole(t, s, 2, .6, 20000, func(x complex128) (float64, bool) {
 			z, clear := truth.at(x)
-			return z, clear > .12
+			return z, clear > edge
 		})
 	})
 }
