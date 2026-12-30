@@ -4665,11 +4665,11 @@ function Notebook() {
                       entry={reliefWorkshop}
                       onReturn={(settings, source, via) => {
                         reliefWorkshop.keep(settings, source);
-                        // Over the garden, curves that smooth themselves,
-                        // recursive geometry or the Mandelbrot and Julia sets,
-                        // focus returns to it as soon as the workshop closes;
-                        // over the notebook, once every overlay has.
-                        if (garden || shorten || recursive || escape)
+                        // Over the loom, the garden, curves that smooth
+                        // themselves, recursive geometry or the Mandelbrot and
+                        // Julia sets, focus returns to it as soon as the workshop
+                        // closes; over the notebook, once every overlay has.
+                        if (loom || garden || shorten || recursive || escape)
                           restoreBeneath.current = () =>
                             reliefWorkshop.restoreFocus(via);
                         else

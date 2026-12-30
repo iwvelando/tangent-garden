@@ -124,6 +124,8 @@ export const reliefPresets: readonly {
   note: string;
   family: string;
   keywords: string;
+  // A picture of two panels, twice as wide as others.
+  wide?: true;
   study: () => PlanarStudy;
 }[] = [
   {
@@ -305,7 +307,8 @@ export const reliefPresets: readonly {
   {
     title: "Thirteen Circles and Their Squares",
     note: "Two panels: circles through zero, and the cardioids they square into, each pair at one height",
-    family: "Complex loom",
+    family: "Complex maps",
+    wide: true,
     keywords:
       "complex loom squaring z² cardioid circles diptych pair two panels source image conformal map",
     // Opens over the loom, which opens over the study as it is.

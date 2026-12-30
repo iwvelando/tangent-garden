@@ -14,6 +14,8 @@ import { openingBands } from "../web/relief/colors";
 import { openingField } from "../web/relief/field";
 import { openingHistory } from "../web/relief/history";
 import { defaultShorten } from "../web/shorten/model";
+import { defaultLoom } from "../web/loom/model";
+import { openingDiptych } from "../web/relief/diptych";
 import { contourSettings, escapeRelief } from "../web/relief/fractal";
 import { defaultMount } from "../web/relief/keyhole";
 import { defaultRelief } from "../web/relief/model";
@@ -130,6 +132,24 @@ const groups: [
         from: 0.1,
         riser: "foot",
         chamfer: 3,
+      },
+    },
+  ],
+  [
+    "loom.physical",
+    "2d",
+    (physical) => ({
+      ...presetStudy(0),
+      loom: { ...defaultLoom(presetStudy(0).config), physical },
+    }),
+    {
+      ...defaultRelief("loom"),
+      diptych: {
+        ...openingDiptych(),
+        levels: 4,
+        riser: "foot",
+        chamfer: 3,
+        image: { x: 1, y: -2, radius: 3 },
       },
     },
   ],

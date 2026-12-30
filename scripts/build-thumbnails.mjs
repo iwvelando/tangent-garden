@@ -1,8 +1,8 @@
 // Draws the example gallery's thumbnails from the built site: each 2D example
 // as its plot's own SVG (a complex loom example as its source and image
 // planes side by side, an Apollonian garden or hyperbolic lace as its
-// drawing, the Mandelbrot and Julia sets as a WebP per theme of both
-// planes, a zoetrope as a WebP per theme of the view through its slits), and
+// drawing, the Mandelbrot and Julia sets and a loom's two panels as a WebP per
+// theme of both planes, a zoetrope as a WebP per theme of the view through its slits), and
 // each 3D example as a small WebP per theme (three bodies in
 // space, an SVG drawing, as its SVG like a 2D one), just as the
 // example first appears (or, for a loom example that names one, at another
@@ -455,9 +455,11 @@ async function drawNotebook(browser, port, notebook, out, recorded) {
                 requestAnimationFrame(() => requestAnimationFrame(done)),
               ),
           );
-          const data = await page.evaluate(spatialThumbnail, {
-            id: "relief-artwork",
-          });
+          // A loom hangs as two panels, side by side.
+          const pair = await dialog.locator("#relief-artwork-2").count();
+          const data = pair
+            ? await page.evaluate(pairThumbnail)
+            : await page.evaluate(spatialThumbnail, { id: "relief-artwork" });
           writeFileSync(
             `${out}/2d/${name}-${theme}.webp`,
             Buffer.from(data.split(",")[1], "base64"),
@@ -468,9 +470,10 @@ async function drawNotebook(browser, port, notebook, out, recorded) {
           .getByRole("button", { name: "Return to study", exact: true })
           .click();
         await dialog.waitFor({ state: "hidden" });
-        // One whose loop evolves opens over its study, which closes in turn.
+        // One whose loop evolves, or whose loom hangs, opens over its study, which
+        // closes in turn.
         const flow = page.getByRole("dialog", {
-          name: "Curves that smooth themselves",
+          name: /^(Curves that smooth themselves|The complex loom)$/,
         });
         if (await flow.isVisible()) {
           await flow
@@ -832,6 +835,24 @@ function escapeThumbnail() {
     context.drawImage(source, k * (w + gap), 0, w, h);
   });
   return canvas.toDataURL("image/webp", 0.8);
+}
+
+// Runs in the page: a loom's two panels, whole, side by side in the order they hang.
+function pairThumbnail() {
+  const [w, h, gap] = [480, 365, 8];
+  const canvas = Object.assign(document.createElement("canvas"), {
+    width: 2 * w + gap,
+    height: h,
+  });
+  const context = canvas.getContext("2d");
+  context.imageSmoothingQuality = "high";
+  ["relief-artwork", "relief-artwork-2"].forEach((id, k) => {
+    const source = document.getElementById(id);
+    // The drawing's own ground, from its corner, beside the square it fills.
+    context.drawImage(source, 0, 0, 1, 1, k * (w + gap), 0, w, h);
+    context.drawImage(source, k * (w + gap) + (w - h) / 2, 0, h, h);
+  });
+  return canvas.toDataURL("image/webp", 0.82);
 }
 
 // Runs in the page: the Newton basins' plane in a 480 × 365 frame.

@@ -7,7 +7,6 @@ import { memberCount, type LoomRequest } from "../loom/model";
 import { count, plural, readout } from "../number-format";
 import type { SchemaOf } from "../study-link";
 import {
-  maxClimbLevels,
   openingLevels,
   wholeLevels,
   type Climb,
@@ -58,6 +57,8 @@ export const paneNames = {
   image: "Image plane",
 } as const;
 
+// As many as any climb takes (climb.ts).
+const maxLandings = 1000;
 const frame: SchemaOf<Frame> = {
   fields: {
     x: { range: [-1e8, 1e8] },
@@ -72,7 +73,7 @@ export const diptychSchema: SchemaOf<Diptych> = {
     first: { options: { source: true, image: true } },
     scale: { options: { own: true, shared: true } },
     high: { range: [0, 2000] },
-    levels: { optional: { range: [2, maxClimbLevels] } },
+    levels: { optional: { range: [2, maxLandings] } },
     colors: { optional: colorsSchema },
     ...riserFields,
     source: { optional: frame },
