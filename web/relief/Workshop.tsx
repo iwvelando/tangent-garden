@@ -177,6 +177,14 @@ import {
   type Crowding,
 } from "./density";
 import { CrowdedControls, crowdedViews, useDraft } from "./Crowded";
+import { SurfaceChoice, VisitControls, VisitFields } from "./VisitView";
+import {
+  settledVisits,
+  terraced,
+  visitHelp,
+  visitTops,
+  type VisitSetting,
+} from "./visits";
 import { ColorControls } from "./ColorControls";
 import { ColorPlan, LayerNote, LayerSlider, topFilaments } from "./ColorPlan";
 import { RiserControls } from "./RiserControls";
@@ -314,8 +322,12 @@ export function ReliefWorkshop({
   const chase = source.kind === "pursuit";
   // A vector field, whose lines stand by time or speed (#787).
   const flow = source.kind === "flow";
+  // An iterated map, whose visits stand by how many there are (#789).
+  const orbit = source.kind === "attractor";
   // A complex loom, whose two planes are a pair of panels (#784).
   const loom = source.kind === "loom" ? source : undefined;
+  // The rest draw lines that may rise or crowd, or stand raised or cut.
+  const drawsLines = !loop && !implicit && !loom && !orbit;
   // One whose solver takes long keeps its worker, which keeps the loop it
   // followed: another form, size or color of it is then quick.
   const keeps = loop && !!source.loop.loop;
@@ -339,7 +351,13 @@ export function ReliefWorkshop({
           source,
           settledHistory(
             source,
-            settledField(source, settledDiptych(source, s)),
+            settledField(
+              source,
+              settledDiptych(
+                source,
+                settledVisits(source, s, defaultRelief(source.kind)),
+              ),
+            ),
           ),
         ),
       ),
@@ -375,6 +393,9 @@ export function ReliefWorkshop({
   });
   // A rise where lines crowd, set aside in the same way (#774).
   const lastCrowding = useRef<Crowding | undefined>(undefined);
+  // And the terraces a map's visits last had, with their filaments (#789).
+  const lastTerraces =
+    useRef<Pick<VisitSetting, "terraces" | "colors">>(undefined);
   // The count of landings a smooth climb set aside, if any was chosen.
   const lastLevels = useRef<number | undefined>(undefined);
   // And its landings' filaments.
@@ -493,6 +514,9 @@ export function ReliefWorkshop({
   const current = prepared?.key === key;
   // Height where the lines crowd (#774): the settings in force, if they are.
   const crowding = crowdingOf(source, p);
+  // Either is one surface, without lines, whose drawing follows the settings: this,
+  // and a map's visits (#789).
+  const lineless = !!crowding || orbit;
   const problem =
     (draft && fractalProblem(draft, p.treatment, p.floor)) ??
     reliefProblem(p, !!crowding, source) ??
@@ -507,8 +531,8 @@ export function ReliefWorkshop({
   // Its drawing follows the settings; only a prepared solid is checked and
   // saved.
   const drafted = useDraft(
-    !!crowding,
-    crowding && !blocked && !current
+    lineless,
+    lineless && !blocked && !current
       ? (request as PlanarSolidMessage)
       : undefined,
     current,
@@ -656,7 +680,7 @@ export function ReliefWorkshop({
       lost = !tooLarge && !(e instanceof EngineError && e.field);
       setError({
         message: tooLarge
-          ? `Too large to prepare: ${message}. Choose a coarser grid step, a smaller plaque or ${draft?.kind === "recursive" ? "an earlier generation" : draft ? "fewer levels" : climbOf(source, p)?.levels ? "fewer landings" : births ? "one height" : loop ? "fewer outlines" : implicit ? "fewer levels" : loom ? "one line, or a smaller part of each plane" : "fewer lines"}.`
+          ? `Too large to prepare: ${message}. Choose a coarser grid step, a smaller plaque or ${draft?.kind === "recursive" ? "an earlier generation" : draft ? "fewer levels" : climbOf(source, p)?.levels ? "fewer landings" : births ? "one height" : loop ? "fewer outlines" : implicit ? "fewer levels" : loom ? "one line, or a smaller part of each plane" : orbit ? "a wider blur" : "fewer lines"}.`
           : message,
         field: e instanceof EngineError ? e.field : undefined,
         key: k,
@@ -774,16 +798,18 @@ export function ReliefWorkshop({
   // The surface drawn where lines crowd: the latest draft, until the solid is
   // prepared.
   const drawn =
-    crowding && !current && drafted ? drafted.solid : (s as PlanarSolid);
+    lineless && !current && drafted ? drafted.solid : (s as PlanarSolid);
   const crowded = drawn && "density" in drawn ? drawn.density : undefined;
-  const fresh = current || (!!crowded && drafted?.key === key);
+  const visits = drawn && "visits" in drawn ? drawn.visits : undefined;
+  const surface = crowded ?? visits;
+  const fresh = current || (!!surface && drafted?.key === key);
   // A draft on its way only lags; nothing is on its way while a field waits for
   // a value, Go has refused one, or another height is chosen.
-  const following = !!crowding && !!crowded;
+  const following = lineless && !!surface;
   const outdated = following ? blocked || !!engineError : !current;
   const tilted =
-    (!!climb || !!crowded) &&
-    (!above || !!crowded) &&
+    (!!climb || !!surface) &&
+    (!above || !!surface) &&
     !viewFailed &&
     !behind &&
     !sideways &&
@@ -792,17 +818,26 @@ export function ReliefWorkshop({
   const hanging =
     pair && !panel && !behind && !sideways && !detail ? pair : undefined;
   const marks = useLoomMarks(climb?.loom, tilt);
+  // What the top view draws, inks and all: a detail is of the prepared solid.
+  const flat = detail ? s : drawn;
+  const flatClimb = flat && "climb" in flat ? flat.climb : undefined;
+  const flatField =
+    !flatClimb &&
+    !!flat &&
+    (("density" in flat && !!flat.density) ||
+      ("visits" in flat && !!flat.visits));
   // A stepped relief's tops, or a pre-colored climb's landings, lowest first,
   // for the top view's inks.
-  const steps = s && "fractal" in s ? s.fractal.steps : undefined;
+  const steps = flat && "fractal" in flat ? flat.fractal.steps : undefined;
   const assigned =
-    s && ("fractal" in s ? s.fractal.colors : (s as PlanarSolid).colors);
+    flat &&
+    ("fractal" in flat ? flat.fractal.colors : (flat as PlanarSolid).colors);
   const levels = useMemo(
     () =>
-      (steps?.levels ?? (assigned && climb?.landings))
+      (steps?.levels ?? (assigned && flatClimb?.landings))
         ?.map((l) => ({ top: l.top, last: l.layer }))
         .sort((a, b) => a.top - b.top),
-    [s],
+    [flat],
   );
   const tops = useMemo(() => levels?.map((l) => l.top), [levels]);
   // Their filaments as printed so far (#750, #770), and the frame's modifier,
@@ -815,7 +850,7 @@ export function ReliefWorkshop({
         assigned,
         levels!.map((l) => l.last),
         tilt.layer,
-        s!.clip - s!.grid,
+        flat!.clip - flat!.grid,
       ),
     [levels, tilt.layer],
   );
@@ -898,7 +933,9 @@ export function ReliefWorkshop({
             ? chaseHelp.disk
             : flow
               ? flowHelp.disk
-              : reliefHelp.disk
+              : orbit
+                ? visitHelp.disk
+                : reliefHelp.disk
         : undefined,
     );
   const profileField = (k: ProfileLength) =>
@@ -991,6 +1028,20 @@ export function ReliefWorkshop({
     update((s) => (s.field ? { ...s, field: change(s.field) } : s));
   const hang = (change: (d: Diptych) => Diptych) =>
     update((s) => (s.diptych ? { ...s, diptych: change(s.diptych) } : s));
+  const tally = (change: (v: VisitSetting) => VisitSetting) =>
+    update((s) => (s.visits ? { ...s, visits: change(s.visits) } : s));
+  // A smooth surface keeps its terraces for the next time, but a count left
+  // unfinished.
+  function cut(terraces: boolean) {
+    if (terraces === (p.visits?.terraces !== undefined)) return;
+    if (p.visits?.terraces !== undefined)
+      lastTerraces.current = Number.isInteger(p.visits.terraces)
+        ? { terraces: p.visits.terraces, colors: p.visits.colors }
+        : undefined;
+    tally(({ terraces: _, colors: __, ...v }) =>
+      terraces ? terraced(v, lastTerraces.current) : v,
+    );
+  }
   const crowd = (change: (d: Crowding) => Crowding) =>
     update((s) => (s.density ? { ...s, density: change(s.density) } : s));
 
@@ -1158,13 +1209,15 @@ export function ReliefWorkshop({
                 ? "The pursuers' paths as the study stood when this opened. Every arm climbs with the one clock, so all the pursuers of a moment stand level."
                 : flow
                   ? "The field's trajectories as the study stood when this opened. The same lines can stand by the time or by the speed along them."
-                  : loom
-                    ? "The loom's lines and their images as they stood when this opened, one panel for each plane. Matching lines stand at matching heights."
-                    : implicit
-                      ? "The study's field as it stood when this opened. Each level stands at a height that comes from its value."
-                      : source.kind === "engraving"
-                        ? `Each of the engraving's ${source.studies.length} members becomes lines of the plaque, drawn as the 3MF file holds it; no member is left out.`
-                        : "The study's curves become lines of the plaque, drawn as the 3MF file holds it.";
+                  : orbit
+                    ? "The study's orbit as it stood when this opened, high where it comes often. The drawing follows the settings; prepare the solid to check and save it."
+                    : loom
+                      ? "The loom's lines and their images as they stood when this opened, one panel for each plane. Matching lines stand at matching heights."
+                      : implicit
+                        ? "The study's field as it stood when this opened. Each level stands at a height that comes from its value."
+                        : source.kind === "engraving"
+                          ? `Each of the engraving's ${source.studies.length} members becomes lines of the plaque, drawn as the 3MF file holds it; no member is left out.`
+                          : "The study's curves become lines of the plaque, drawn as the 3MF file holds it.";
 
   return (
     <dialog
@@ -1307,7 +1360,7 @@ export function ReliefWorkshop({
                         }}
                       />
                     )}
-                    {!loop && !implicit && !chase && !flow && !loom && (
+                    {drawsLines && !chase && !flow && (
                       <Field label="Treatment" help={reliefHelp.treatment}>
                         <select
                           value={p.treatment}
@@ -1332,7 +1385,7 @@ export function ReliefWorkshop({
                         reliefHelp.diameter,
                       ),
                       // Where lines crowd there is no line to be wide, or low.
-                      ...(crowding
+                      ...(lineless
                         ? []
                         : [
                             length(
@@ -1346,9 +1399,13 @@ export function ReliefWorkshop({
                         "design.floor",
                         p.floor,
                         (s, v) => ({ ...s, floor: v }),
-                        crowding ? crowdingHelp.floor : reliefHelp.floor,
+                        orbit
+                          ? visitHelp.floor
+                          : crowding
+                            ? crowdingHelp.floor
+                            : reliefHelp.floor,
                       ),
-                      ...(crowding || loom
+                      ...(lineless || loom
                         ? []
                         : [
                             length(
@@ -1375,6 +1432,32 @@ export function ReliefWorkshop({
                             ),
                           ]),
                     ])}
+                    {p.visits && orbit && (
+                      <VisitFields
+                        setting={p.visits}
+                        floor={p.floor}
+                        value={(k) =>
+                          length(
+                            `visits.${k}`,
+                            p.visits![k],
+                            (s, v) => {
+                              if (!s.visits) return s;
+                              const { full: _, ...visits } = s.visits;
+                              return {
+                                ...s,
+                                visits:
+                                  k === "full" && Number.isNaN(v)
+                                    ? visits
+                                    : { ...s.visits, [k]: v },
+                              };
+                            },
+                            visitHelp[k],
+                          )
+                        }
+                        name={(k) => label(`visits.${k}`)!}
+                        onChange={tally}
+                      />
+                    )}
                     {loom && hung && (
                       <>
                         <DiptychControls
@@ -1545,7 +1628,7 @@ export function ReliefWorkshop({
                         )}
                       </>
                     )}
-                    {!garden && !fractal && !loop && !implicit && !loom && (
+                    {!garden && !fractal && drawsLines && (
                       <>
                         {!chase && !flow && (
                           <Field
@@ -1876,7 +1959,7 @@ export function ReliefWorkshop({
                         framed={p.rim !== "open"}
                       />
                     )}
-                    {!crowding && (
+                    {!lineless && (
                       <Field label="Wall preset" help={reliefHelp.preset}>
                         <select
                           value={preset ?? ""}
@@ -1904,7 +1987,7 @@ export function ReliefWorkshop({
                           !chase &&
                           !flow &&
                           !loom &&
-                          !crowding &&
+                          !lineless &&
                           !turning && (
                             <>
                               <Field label="Lines" help={reliefHelp.roles}>
@@ -1950,7 +2033,7 @@ export function ReliefWorkshop({
                               />
                             </>
                           )}
-                        {!crowding && (
+                        {!lineless && (
                           <Field label="Rim" help={reliefHelp.rim}>
                             <select
                               value={p.rim ?? "frame"}
@@ -2014,7 +2097,7 @@ export function ReliefWorkshop({
                         )}
                       </>
                     )}
-                    {!crowding &&
+                    {!lineless &&
                       history?.form !== "filled" &&
                       levelled?.form !== "filled" && (
                         <CheckSetting
@@ -2033,7 +2116,7 @@ export function ReliefWorkshop({
                           }
                         />
                       )}
-                    {!crowding &&
+                    {!lineless &&
                       !loop &&
                       !implicit &&
                       !chase &&
@@ -2132,7 +2215,7 @@ export function ReliefWorkshop({
                       </p>
                     </details>
                     {paired([
-                      ...(garden || crowding
+                      ...(garden || lineless
                         ? []
                         : [
                             length(
@@ -2146,7 +2229,11 @@ export function ReliefWorkshop({
                         "grid",
                         p.grid,
                         optional("grid"),
-                        crowding ? crowdingHelp.grid : reliefHelp.grid,
+                        orbit
+                          ? visitHelp.grid
+                          : crowding
+                            ? crowdingHelp.grid
+                            : reliefHelp.grid,
                       ),
                     ])}
                     <div className="animation-buttons">
@@ -2261,8 +2348,9 @@ export function ReliefWorkshop({
                     )}
                   </section>
                   {s &&
-                    ("density" in s && s.density ? (
-                      <CrowdedReport
+                    (("density" in s && s.density) ||
+                    ("visits" in s && s.visits) ? (
+                      <SurfaceReport
                         solid={s as PlanarSolid}
                         prepared={prepared!}
                         stale={!current}
@@ -2367,7 +2455,7 @@ export function ReliefWorkshop({
                     />
                   ) : tilted ? (
                     <TiltedRelief
-                      solid={crowded ? drawn : (s as PlanarSolid)}
+                      solid={surface ? drawn : (s as PlanarSolid)}
                       tilt={tilt}
                       stale={outdated}
                       busy={following ? !fresh : running}
@@ -2378,7 +2466,7 @@ export function ReliefWorkshop({
                   ) : drawn ? (
                     <div className="detail-plaque">
                       <PlaqueTopView
-                        solid={detail ? (s as PlanarSolid) : drawn}
+                        solid={flat as PlanarSolid}
                         decorate={
                           climb?.field
                             ? fieldMarks
@@ -2389,17 +2477,19 @@ export function ReliefWorkshop({
                         dark={theme.dark}
                         scheme={theme.scheme}
                         stale={detail ? !current : outdated}
-                        tops={crowded ? undefined : tops}
-                        filaments={crowded ? undefined : filaments}
-                        climb={crowded ? undefined : climb}
+                        tops={tops}
+                        filaments={filaments}
+                        climb={flatClimb}
                         field={
-                          crowded && {
-                            low: drawn.levels.Rest,
-                            high: drawn.levels.Plan,
-                          }
+                          flatField
+                            ? {
+                                low: flat!.levels.Rest,
+                                high: flat!.levels.Plan,
+                              }
+                            : undefined
                         }
-                        landing={shownLanding(climb, tilt.landing)?.top}
-                        lost={crowded ? undefined : climb?.riser?.lost}
+                        landing={shownLanding(flatClimb, tilt.landing)?.top}
+                        lost={flatClimb?.riser?.lost}
                       />
                       {detail && region && (
                         <PlaqueRegion
@@ -2466,26 +2556,34 @@ export function ReliefWorkshop({
                       )}
                     </div>
                   )}
-                  {crowded && !behind && !sideways && !detail && (
-                    <div
-                      className="keyhole-faces"
-                      role="group"
-                      aria-label="View"
-                    >
-                      {crowdedViews.map((v) => (
-                        <button
-                          key={v.name}
-                          type="button"
-                          aria-pressed={tilt.turn === v.turn}
-                          disabled={!!viewFailed}
-                          onClick={() => tilt.setTurn(v.turn)}
-                        >
-                          {v.name}
-                        </button>
-                      ))}
+                  {surface && !behind && !sideways && !detail && (
+                    <div className={orbit ? "keyhole-toggles" : undefined}>
+                      <div
+                        className="keyhole-faces"
+                        role="group"
+                        aria-label="View"
+                      >
+                        {crowdedViews.map((v) => (
+                          <button
+                            key={v.name}
+                            type="button"
+                            aria-pressed={tilt.turn === v.turn}
+                            disabled={!!viewFailed}
+                            onClick={() => tilt.setTurn(v.turn)}
+                          >
+                            {v.name}
+                          </button>
+                        ))}
+                      </div>
+                      {orbit && p.visits && (
+                        <SurfaceChoice
+                          terraced={p.visits.terraces !== undefined}
+                          onChoose={cut}
+                        />
+                      )}
                     </div>
                   )}
-                  {climb && !crowded && !behind && !sideways && !detail && (
+                  {climb && !surface && !behind && !sideways && !detail && (
                     <div
                       className="keyhole-faces"
                       role="group"
@@ -2687,7 +2785,7 @@ export function ReliefWorkshop({
                       />
                     </div>
                   )}
-                  {(climb || crowded) && viewFailed && (
+                  {(climb || surface) && viewFailed && (
                     <p className="note">The tilted view: {viewFailed}</p>
                   )}
                   {behind && <KeyholeMotionControls motion={motion} />}
@@ -2703,6 +2801,15 @@ export function ReliefWorkshop({
                       onBlur={
                         crowding && ((blur) => crowd((d) => ({ ...d, blur })))
                       }
+                      dark={theme.dark}
+                      scheme={theme.scheme}
+                    />
+                  ) : visits && p.visits && !detail ? (
+                    <VisitControls
+                      solid={drawn}
+                      tilt={tilt}
+                      setting={p.visits}
+                      onChange={(change) => tally((v) => ({ ...v, ...change }))}
                       dark={theme.dark}
                       scheme={theme.scheme}
                     />
@@ -2764,7 +2871,7 @@ export function ReliefWorkshop({
                               : climb?.loom && "Line followed"
                           }
                           lost={!!climb?.riser?.lost?.length}
-                          field={!!crowded}
+                          field={!!surface && !climb}
                         />
                       </>
                     )
@@ -2837,9 +2944,9 @@ function memberTops(s: PlanarSolid) {
   return `Members stand by their values, from ${memberName(s, first)} at ${readout(first.top)} mm to ${readout(last.value)} at ${readout(last.top)} mm${c.landings ? `, on ${plural(c.landings.length, "landing")}` : ""}.${gone ? ` ${count(gone)} of them ${gone === 1 ? "draws" : "draw"} nothing, and ${gone === 1 ? "its step stays" : "their steps stay"} empty.` : ""}${low.length ? ` The ${low.length > 1 ? low.join(" and the ") : low[0]}${which} at ${readout(c.low)} mm.` : ""} The floor's top is at ${readout(s.levels.Rest)} mm.`;
 }
 
-// A line-density relief's report (#774): it has no lines of its own to count,
-// clip or keep apart.
-function CrowdedReport({
+// The report of a line-density relief (#774) or a map's visits (#789): a surface with
+// no lines of its own to count, clip or keep apart.
+function SurfaceReport({
   solid: s,
   prepared,
   stale,
@@ -2848,7 +2955,8 @@ function CrowdedReport({
   prepared: Prepared;
   stale: boolean;
 }) {
-  const r = s.density!;
+  const r = s.density,
+    visits = s.visits;
   const size = [0, 1, 2].map((k) => s.mesh.max[k] - s.mesh.min[k]);
   return (
     <section
@@ -2865,11 +2973,12 @@ function CrowdedReport({
       </p>
       <p className="note">
         {size.map((v) => readout(v, 5)).join(" × ")} mm,{" "}
-        {plural(s.mesh.components, "body", "bodies")}. The surface rises from
-        the floor's top at {readout(s.levels.Rest)} mm to {readout(s.top!, 5)}{" "}
-        mm, highest where {plural(r.drawn, "construction line")}{" "}
-        {r.drawn === 1 ? "runs" : "crowd"}.
+        {plural(s.mesh.components, "body", "bodies")}.{" "}
+        {visits
+          ? visitTops(visits, s.levels.Rest, s.top!, s.climb?.landings?.length)
+          : `The surface rises from the floor's top at ${readout(s.levels.Rest)} mm to ${readout(s.top!, 5)} mm, highest where ${plural(r!.drawn, "construction line")} ${r!.drawn === 1 ? "runs" : "crowd"}.`}
       </p>
+      {s.colors && <ColorPlan colors={s.colors} what="landing" />}
       <PlaqueChecks
         title="The solid"
         checks={s.checks.filter((c) => geometryChecks.has(c.id))}
@@ -2886,13 +2995,18 @@ function CrowdedReport({
         <summary>Construction and work</summary>
         <p className="note">
           Scale {readout(s.scale, 4)} mm per unit of the source; grid step{" "}
-          {readout(s.grid, 3)} mm. Triangles merge where they stay within{" "}
-          {readout(s.stats.deviation, 3)} mm of the grid's heights.
+          {readout(s.grid, 3)} mm.
+          {s.climb
+            ? ""
+            : ` Triangles merge where they stay within ${readout(s.stats.deviation, 3)} mm of the grid's heights.`}
         </p>
         <p className="note">
-          {plural(r.lines, "line")} integrated, {count(s.stats.nodes)} field
-          nodes, {count(s.stats.vertices)} vertices, {count(s.stats.triangles)}{" "}
-          triangles, {count(s.stats.pairTests)} triangle-pair tests. Prepared in{" "}
+          {visits
+            ? `${plural(visits.counted, "visit")} counted in bins ${readout(visits.bin, 3)} mm wide`
+            : `${plural(r!.lines, "line")} integrated`}
+          , {count(s.stats.nodes)} field nodes, {count(s.stats.vertices)}{" "}
+          vertices, {count(s.stats.triangles)} triangles,{" "}
+          {count(s.stats.pairTests)} triangle-pair tests. Prepared in{" "}
           {readout(prepared.wall / 1000, 3)} s
           {prepared.worker !== undefined
             ? ` (${readout(prepared.worker / 1000, 3)} s in the worker)`

@@ -6,8 +6,8 @@ import type { Config } from "../types";
 
 // The curve formats a relief admits: those refined between samples, so
 // the approximation is bounded (physical.planarFormats), and an implicit
-// field's levels, which are traced on the field itself, and a pursuit and a vector
-// field, which are read from their solvers.
+// field's levels, which are traced on the field itself, a pursuit and a vector field,
+// which are read from their solvers, and an iterated map's orbit.
 const formats = new Set([
   "parametric",
   "cartesian",
@@ -21,6 +21,8 @@ const formats = new Set([
   "pursuit",
   // A vector field, whose lines stand by their time or speed (streamline.ts).
   "field",
+  // An iterated map, whose visits stand by how many there are (visits.ts).
+  "attractor",
 ]);
 
 // Whether a 2D study's curve is one a relief admits.

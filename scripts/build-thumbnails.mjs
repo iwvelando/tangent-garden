@@ -445,6 +445,12 @@ async function drawNotebook(browser, port, notebook, out, recorded) {
         recorded[notebook][name] = example.fingerprint;
         for (const theme of ["light", "dark"]) {
           await page.emulateMedia({ colorScheme: theme });
+          // A drawing that follows its settings shows a draft first, on a coarser
+          // grid; the report comes with the prepared solid.
+          await dialog
+            .getByRole("region", { name: /solid report$/i })
+            .first()
+            .waitFor({ timeout: 120_000 });
           await dialog
             .locator("#relief-artwork[aria-busy=false]")
             .waitFor({ timeout: 120_000 });

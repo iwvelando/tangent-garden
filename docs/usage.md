@@ -289,7 +289,7 @@ A damaged or edited link leaves the current study unchanged and names the field 
 
 ## Make a study physical
 
-**Make physical…**, at the end of the 2D notebook's header, opens a workshop for a printable round plaque of the study's curves. It is offered for a curve with a parameter: parametric, Cartesian, polar, roulette, Lissajous or Fourier. An implicit curve prints [its levels](#a-fields-levels), a cyclic pursuit [its arms](#a-chase-that-climbs) and a vector field [its trajectories](#streamlines-by-time-or-speed). With a finite engraving on, the plaque holds every member. The Apollonian garden offers it too, beside **Export image**. An inverted view offers it only where its pole lies inside a circle, which then holds the rest and becomes the rim. In the examples gallery, **3D printable** lists exactly the examples it can print. Stop a motion first. The workshop holds the study as it was when it opened; **Return to study**, or Escape, goes back to it unchanged, with the workshop's settings kept for next time. **A lamp's lace** prints its sixteen caustics on their mirror; **A rose window made only of circles** prints the packing ([definitions](mathematics.md#printable-planar-reliefs)).
+**Make physical…**, at the end of the 2D notebook's header, opens a workshop for a printable round plaque of the study's curves. It is offered for a curve with a parameter: parametric, Cartesian, polar, roulette, Lissajous or Fourier. An implicit curve prints [its levels](#a-fields-levels), a cyclic pursuit [its arms](#a-chase-that-climbs), a vector field [its trajectories](#streamlines-by-time-or-speed) and an iterated map [its visits](#where-an-orbit-lingers). With a finite engraving on, the plaque holds every member. The Apollonian garden offers it too, beside **Export image**. An inverted view offers it only where its pole lies inside a circle, which then holds the rest and becomes the rim. In the examples gallery, **3D printable** lists exactly the examples it can print. Stop a motion first. The workshop holds the study as it was when it opened; **Return to study**, or Escape, goes back to it unchanged, with the workshop's settings kept for next time. **A lamp's lace** prints its sixteen caustics on their mirror; **A rose window made only of circles** prints the packing ([definitions](mathematics.md#printable-planar-reliefs)).
 
 The settings are the lace's ([Make a lace physical](#make-a-lace-physical)): treatment, diameter, line width, floor, relief, wall preset, removing features below the minimums, face down, the printer and its values, and the grid step. A study adds:
 
@@ -456,6 +456,22 @@ The surface follows the settings as you change them, without being checked. **Pr
 **Tilted**, **In profile** and **From above** are three ways to look, and you can turn and zoom from any of them. **Turn the section** cuts across the plaque: the filled shape is the surface, the part above it what full height cuts off, the thin line the height the other way of taking it would give, and the dashed marks where the derived curve crosses. Below are the densities themselves, in lines per millimeter. None of these views changes the solid, the file or the link.
 
 An engraving's members add up, those whose construction lines it draws. A study without straight construction lines is refused under **Heights**.
+
+### Where an orbit lingers
+
+An **Attractor · iterated map** offers **Make physical…** too. Its orbit becomes a landscape, high where it comes often ([definitions](mathematics.md#visits-in-relief)). Open **Where an Orbit Lingers**, or start from **Clifford attractor** or **De Jong attractor**.
+
+The surface follows the settings as you change them, counting fewer visits than the finished one. **Prepare solid** counts them all and checks the solid, and only a prepared solid can be saved.
+
+- **Smooth** or **Terraced**, beside the views, is one flowing surface or level steps on whole layers. **Terraces** says how many, and **Assign filaments** gives each a color.
+- **Contrast**, under the drawing and beside the settings, decides between rare and dense. Raise it to sink rare visits into the ground and leave the crossings standing. Lower it to lift them. It is a density, in visits to one cell of the study's own grid.
+- **Blur radius** is how far each visit spreads. A narrow blur keeps close folds apart, and needs more visits to stay smooth.
+- **Visits counted** follows the study's orbit further than it draws, up to 1,000,000,000. More visits smooth the grain and change nothing else. A long count shows how far it is, and **Cancel** stops it.
+- **Full height (per cell)** says which density stands at the high rise. Empty takes the busiest place. Denser places are cut off level.
+
+**Turn the section** cuts across the plaque, and **Follow the section** walks along it. Under the drawing you read how many visits came near that place, their density and the height they make. The thin line is the height in proportion to visits, which shows how much the contrast lifts. A place on the bare floor says that no visit came near.
+
+**Part of the drawing** frames one fold. Visits that miss the plaque are counted apart.
 
 ### A hidden keyhole
 

@@ -109,6 +109,42 @@ func widen(lo, hi float64) (float64, float64) {
 	return lo, hi
 }
 
+// iterate applies a map n times from p, visiting each iterate by its number within
+// the run, and returns the last one kept and the number of the iterate that
+// escaped, or 0.
+func iterate(step func(Vec) Vec, p Vec, n int, visit func(k int, p Vec)) (Vec, int) {
+	for k := 1; k <= n; k++ {
+		q := step(p)
+		if !(math.Abs(q.X) <= escapeBound && math.Abs(q.Y) <= escapeBound) {
+			return p, k
+		}
+		p = q
+		visit(k, p)
+	}
+	return p, 0
+}
+
+// Walk hands visit the n iterates after those discarded, in order: the ones the
+// density counts, and on past them when n is more. It returns how many there were,
+// and the number of the iterate that escaped, counted from the start, or 0.
+func (v Attractor) Walk(n int, visit func(p Vec)) (counted, escape int, err error) {
+	if err := v.validate(); err != nil {
+		return 0, 0, err
+	}
+	step := v.step()
+	p, escape := iterate(step, v.Start, v.Discard, func(int, Vec) {})
+	if escape > 0 {
+		return 0, escape, nil
+	}
+	if _, escape = iterate(step, p, n, func(k int, p Vec) { counted = k; visit(p) }); escape > 0 {
+		escape += v.Discard
+	}
+	return counted, escape, nil
+}
+
+// Density is the density the study draws, without its construction.
+func (v Attractor) Density() (*AttractorResult, error) { return v.density(0) }
+
 // density iterates the map and counts the accumulated iterates, with lines
 // iterates from the start as construction.
 func (v Attractor) density(lines int) (*AttractorResult, error) {
@@ -116,20 +152,7 @@ func (v Attractor) density(lines int) (*AttractorResult, error) {
 		return nil, err
 	}
 	step := v.step()
-	// iterate applies the map n times from p, visiting each iterate by its
-	// number within the run, and returns the last one kept and the number
-	// of the iterate that escaped, or 0.
-	iterate := func(p Vec, n int, visit func(k int, p Vec)) (Vec, int) {
-		for k := 1; k <= n; k++ {
-			q := step(p)
-			if !(math.Abs(q.X) <= escapeBound && math.Abs(q.Y) <= escapeBound) {
-				return p, k
-			}
-			p = q
-			visit(k, p)
-		}
-		return p, 0
-	}
+	iterate := func(p Vec, n int, visit func(k int, p Vec)) (Vec, int) { return iterate(step, p, n, visit) }
 	out := &AttractorResult{Orbit: []Vec{v.Start}}
 	orbit := func(k int, p Vec) {
 		if k <= lines {

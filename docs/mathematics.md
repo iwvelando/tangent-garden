@@ -1274,7 +1274,7 @@ A disk's own distance grows without end toward the ideal boundary, which on a bo
 
 ## Printable planar reliefs
 
-Make physical also turns a 2D study's curves, an implicit study's levels, a pursuit's paths, a vector field's trajectories, a finite engraving's members, an Apollonian garden's circles and a shrinking loop's outlines into a round plaque, and a complex loom's two planes into a pair (`physical/planar.go`, `BuildPlanarSolid`). It reuses the lace's plan, field, contours, solid, checks, profiles and package ([Printable lace plaques](#printable-lace-plaques)); this section defines only what differs. Every length is in millimeters unless it is in the source's own units.
+Make physical also turns a 2D study's curves, an implicit study's levels, a pursuit's paths, a vector field's trajectories, an iterated map's visits, a finite engraving's members, an Apollonian garden's circles and a shrinking loop's outlines into a round plaque, and a complex loom's two planes into a pair (`physical/planar.go`, `BuildPlanarSolid`). It reuses the lace's plan, field, contours, solid, checks, profiles and package ([Printable lace plaques](#printable-lace-plaques)); this section defines only what differs. Every length is in millimeters unless it is in the source's own units.
 
 ### Sources and roles
 
@@ -1287,6 +1287,7 @@ Make physical also turns a 2D study's curves, an implicit study's levels, a purs
 | Field | one implicit study, and the `field` that chooses its [levels](#a-fields-levels-in-relief) | `levels` |
 | Pursuit | one [cyclic pursuit](#cyclic-pursuit), and the `climb` whose clock its [arms](#a-chase-in-relief) keep | `arms` |
 | Flow | one [vector field](#vector-field-trajectories), and the `climb` whose `flow` says what its [lines' heights](#streamlines-in-relief) tell | `streamlines` |
+| Attractor | one [iterated map](#iterated-maps), and the `visits` that say how its [visits stand](#visits-in-relief) | none: it has no lines |
 | Loom | one [complex loom](#complex-map-loom) with its selected line and source parameter, and the `panel` that chooses which [plane](#a-looms-two-planes-in-relief) this is | `threads` |
 | Polylines | a consumer's finite linework: polylines and whole circles in its own units | `lines` |
 
@@ -1837,7 +1838,7 @@ A relief may stand high where a study's straight construction lines crowd (`phys
 - Along a line at distance `d` the kernel is a polynomial, so each segment is integrated exactly. Cutting a segment changes nothing. A whole line gives `16/(5πh)·(1 − d²/h²)^(5/2)`.
 - A point more than `h` from every line reads exactly 0: the floor.
 
-This is not how often an orbit visits a pixel, which counts points and depends on the pixel.
+This is not how often an orbit visits a place, which counts points ([visits in relief](#visits-in-relief)).
 
 **What a line counts** (`count`).
 
@@ -1887,6 +1888,51 @@ At a cusp, a corner or an inflection a family breaks, and no number of lines clo
 | Full density at most 10,000 × even | Past any drawing's greatest: lines through one point reach about 1,200 on the widest plaque at the finest blur. |
 | 32,768 lines a family | A study's own most samples. A 0.2 mm blur needs about 7,500 for the cardioid at 120 mm. Chords of four at 300 mm need more than there are, and fail their check. |
 | 16,000,000 nodes, 3,000,000 triangles | Memory. An automatic step widens to stay within the nodes; one entered past them is refused. |
+
+### Visits in relief
+
+An [iterated map](#iterated-maps)'s relief stands high where its orbit comes often (`physical/visits.go`, the request's `visits`, source `attractor`). It is a count of points. [Line density](#line-density-reliefs) is a length of line, and says nothing of how often anything happens.
+
+**What is counted.** The study's own orbit: its map, coefficients and start, after its discarded iterates. `iterates` says how many are followed, on past the ones the study draws when it asks for more, since a print shows the grain that a screen hides. Every visit is counted whole, in square bins fixed to the plaque in millimeters. A bin holds its lower and left edges but not the others. No pixel, color or zoom enters.
+
+**Density.** A radial kernel `K(r) ∝ (1 − r²/h²)²` for `r < h` shares each visit out over the grid's nodes within the blur `h`, by shares that add up to 1, so none is lost. The density `v` is told in **visits to a cell of the study's grid**, for as many iterates as the study draws:
+
+`v(x) = (M/N)·A·Σ n(b) K(x − b)`
+
+with `n(b)` the visits in bin `b`, `A` the study's cell in square millimeters on the plaque, `M` the iterates the study counts and `N` those counted here. So a finer grid, a longer count or another diameter changes the error, and never what a height means. For **Clifford attractor** at a 2 mm blur, halving the step, counting three times as many, or doubling the plaque with its blur moves no place by more than 1.5% of the rise.
+
+**Height.** `z = F + H·min(1, log(1 + v/u) / log(1 + v₁/u))`, with `F` the floor and `H` the high rise. The logarithm is taken once.
+
+- **Contrast** `u` is a density. Well below it, twice the visits stand twice as high. Well above it, each doubling adds the same height. At 1 with a bin the size of a cell this is the law the drawing shades by, `log(1 + n)/log(1 + max)`. The workshop opens at 5, which keeps rare visits low.
+- **Full density** `v₁` stands at the high rise: the busiest place's, or one chosen. Denser places are cut off level, and the report gives their share of the plaque.
+- **No visit** within the blur is height 0, a measured zero: the orbit was followed and did not come.
+
+**The disk.** The plaque opens on the least disk that holds every cell the study draws, whichever window it has, inside a 3 mm border. Visits are counted over the whole plaque, up to its rim and a blur past it, so nothing sinks at the edge. `on` counts the visits that land on the plaque, and the rest are off it.
+
+**An orbit that leaves** the map's bounds ends the count there. The visits before it stand, with a note of the iterate it left at. One that leaves among the discarded iterates is refused, since nothing was counted.
+
+**Terraces** (`terraces`) cut the height into so many even levels over the floor. A place takes the **nearest** level, the higher on a tie, and each top moves to a whole layer, as a climb's [landings](#landings) do. A field's levels and a contour's take the last level passed instead: those are level sets someone asked for, where these only cut up a height. A place under half the first level stays on the floor. Terraces stop at the border, so a cropped one ends in a wall 3 mm inside the rim.
+
+An island of a terrace, or a pit in one, takes the level around it where it is smaller than a spot as wide as the printer's finest wall. Only what lies inside the border is measured and counted, so an island the border cuts to a speck goes too. Islands go from the lowest terrace up, then pits from the highest down, so the terraces still lie one inside another. The report counts them and their share of the plaque: 29 islands, 17 pits and 0.06% for **Clifford attractor** as it opens with five terraces.
+
+**The solid.** Smooth, it is [line density's](#line-density-reliefs) merged grid (`fieldSolid`), with a step of a sixth of the blur, at most 0.5 mm. Folds as fine as the blur leave few triangles to merge, so on a wide plaque the step grows until they all fit, up to a quarter of the blur. Terraced, it is a [stepped solid](#stepped-contour-reliefs) whose edges are found on the field between nodes. The smooth grid stands 0.4 of a step across and 0.2 up from the plaque's middle, so that no seam between its triangles lies along an axis or a diagonal through it. Bambu Studio 2.9 looks along those lines for faces turned the wrong way, loses the crossings that lie on a seam, and would report a sound file as reversed. A bin is as many steps wide as fit in a sixth of the blur, an odd number, so a wide blur costs no more than a narrow one.
+
+**The field itself.** `countVisits` returns a `VisitField`: whole counts with their bins' size and order, the disk and scale that place them in the study's plane, `x` to the right and `y` up, and `Holds`, which says which bins the plaque holds. It has no blur, logarithm or height in it.
+
+**Checks.** Beside the mesh's and the printer's own: a lone thread of visits is 0.98 `h` wide at half its density, which must be at least the finest wall; the step is at most `h/4`; and notes tell the orbit's count, the terraces that stand and what was too small to print.
+
+**Two devices** may round an orbit differently, and a chaotic one then visits other places. The counts differ from bin to bin, the density by its noise.
+
+**Limits and their reasons.**
+
+| Limit | Why |
+| --- | --- |
+| 1–1,000,000,000 visits | A bin counts to 4,294,967,295, and a repeated orbit puts every visit in one. A billion takes about a minute in a desktop browser, with its progress shown and **Cancel** at hand. |
+| Blur 0.2–300 mm | Under 0.2 the finest grid step, 0.05 mm, no longer reaches the `h/4` its check needs. 300 is the widest plaque: any wider and the whole relief is one dome. |
+| Contrast and full density above 0, at most 1,000,000,000 visits per cell | No cell can hold more than all of them. |
+| High rise at most 2,000 mm | The tallest build envelope a profile may carry, as for a climb. |
+| 1–1,000 terraces | As a climb's landings. Each needs a layer of its own, which refuses far fewer on a low rise. |
+| 16,000,000 nodes, 3,000,000 triangles | Memory, as line density's. |
 
 ### A hidden keyhole seat
 

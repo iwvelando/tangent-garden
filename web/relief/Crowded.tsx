@@ -46,12 +46,16 @@ export function useDraft(
   const follow = async () => {
     const client = worker.current;
     const { request, key } = asked.current;
-    if (!client || busy.current || !request?.density) return;
+    if (!client || busy.current || !(request?.density || request?.visits))
+      return;
     busy.current = true;
     try {
       const { result } = await client.planarSolid({
         ...request,
-        density: { ...request.density, draft: true },
+        ...(request.density && {
+          density: { ...request.density, draft: true },
+        }),
+        ...(request.visits && { visits: { ...request.visits, draft: true } }),
       });
       if (worker.current !== client) return;
       setDraft({ key, solid: result });

@@ -119,6 +119,8 @@ const cardioids = (config: PlanarStudy["config"]): LoomStudy => {
   };
 };
 
+const clifford = presets.findIndex((p) => p.title === "Clifford attractor");
+
 export const reliefPresets: readonly {
   title: string;
   note: string;
@@ -303,6 +305,29 @@ export const reliefPresets: readonly {
     keywords:
       "vector field streamlines potential flow cylinder stone river speed stagnation",
     study: () => streamStudy(),
+  },
+  {
+    title: "Where an Orbit Lingers",
+    note: "Twenty million steps of one orbit, high where it comes often and bare where it never does",
+    family: "Iterated maps",
+    keywords:
+      "Clifford attractor iterated map visits density logarithm chaos strange orbit landscape folds",
+    // The preset's own orbit, followed 25 times as far as it draws. The contrast
+    // sinks the haze of rare visits between the folds.
+    study: () => ({
+      ...presetStudy(clifford),
+      physical: {
+        version: physicalVersion,
+        treatment: "raised",
+        diameter: 120,
+        line: 2,
+        floor: 1.6,
+        relief: 1.2,
+        rim: "open",
+        profile: profileValues(defaultProfiles[0]),
+        visits: { high: 6, blur: 1, contrast: 5, iterates: 20_000_000 },
+      },
+    }),
   },
   {
     title: "Thirteen Circles and Their Squares",

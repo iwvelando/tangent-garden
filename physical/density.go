@@ -24,7 +24,6 @@ package physical
 // point, which is another density.
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,8 +31,6 @@ import (
 	"math/cmplx"
 	"runtime"
 	"slices"
-	"strconv"
-	"time"
 
 	"tangentgarden/engine"
 )
@@ -207,20 +204,22 @@ func densityAt(lines []densityLine, x complex128, h float64) float64 {
 }
 
 // densityGrid is the field at the nodes of a square grid centered on the
-// plaque, row by row, computed out to a radius.
+// plaque, or off it by off, row by row, computed out to a radius.
 type densityGrid struct {
 	n    int
 	step float64
 	rho  []float64
+	off  complex128
 }
 
 func (g *densityGrid) at(i, j int) complex128 {
 	m := float64(g.n-1) / 2
-	return complex((float64(i)-m)*g.step, (float64(j)-m)*g.step)
+	return complex((float64(i)-m)*g.step, (float64(j)-m)*g.step) + g.off
 }
 
 // between is the field at a point by its cell's corners.
 func (g *densityGrid) between(x complex128) float64 {
+	x -= g.off
 	mid := float64(g.n-1) / 2
 	u, v := real(x)/g.step+mid, imag(x)/g.step+mid
 	i, j := max(0, min(g.n-2, int(u))), max(0, min(g.n-2, int(v)))
@@ -747,13 +746,7 @@ func buildDensity(q PlanarSolidRequest, lim Limits) (*PlanarSolid, error) {
 		return nil, err
 	}
 	d := q.Density
-	clock := time.Now()
-	millis := map[string]float64{}
-	lap := func(name string) {
-		now := time.Now()
-		millis[name] += float64(now.Sub(clock).Microseconds()) / 1000
-		clock = now
-	}
+	lap, millis := laps()
 	q.Version = SettingsVersion
 	q.Rim = RimOpen
 	R := q.Diameter / 2
@@ -859,58 +852,17 @@ func buildDensity(q PlanarSolidRequest, lim Limits) (*PlanarSolid, error) {
 	s.Stats.Deviation = d.High / densityFine
 	s.Stats.Strokes = len(lines)
 	s.Stats.Millis = millis
-	s.Solid = m
 	if d.Draft {
+		s.Solid = m
 		s.Stats.Vertices, s.Stats.Triangles = len(m.V)/3, len(m.T)/3
 		s.Mesh.Min, s.Mesh.Max = [3]float64{-R, -R, 0}, [3]float64{R, R, s.Top}
 		s.Settings = json.RawMessage("{}")
 		return s, nil
 	}
-	if q.Mount != nil {
-		k, err := seatSolid(m, q.Mount, lim, q.Profile, q.Diameter, flat, q.Design.Floor)
-		if err != nil {
-			return nil, err
-		}
-		s.Keyhole = k
-		lap("mount")
-	}
-	s.Stats.Vertices, s.Stats.Triangles = len(m.V)/3, len(m.T)/3
-	s.Mesh = Check(m, lim)
-	lap("check")
-	asked := q
-	asked.Design.Floor = flat
-	if s.Settings, err = json.Marshal(asked); err != nil {
+	if err := s.finish(m, q, flat, "Line density", "density", lim, lap); err != nil {
 		return nil, err
 	}
-	name := q.Source.Name
-	if name == "" {
-		name = "Line density"
-	}
-	s.title = fmt.Sprintf("%s, density, %s mm", name, strconv.FormatFloat(q.Diameter, 'f', -1, 64))
-	var pkg bytes.Buffer
-	if err := Write3MF(&pkg, m, PackageInfo{Title: s.title, Settings: s.Settings,
-		Translate: [2]float64{q.Profile.Envelope[0] / 2, q.Profile.Envelope[1] / 2}}, lim); err != nil {
-		return nil, err
-	}
-	s.Package = pkg.Bytes()
-	if s.Keyhole != nil && s.Keyhole.Bonded != nil {
-		if s.Fitting, err = s.Keyhole.kitPackage(s.title, s.Settings, q.Profile.Envelope, lim); err != nil {
-			return nil, err
-		}
-	}
-	lap("package")
-	s.Stats.MeshBytes, s.Stats.PackageBytes = 8*len(m.V)+4*len(m.T), len(s.Package)
-	s.Stats.PairTests = s.Mesh.PairTests
-	s.Checks = s.densityChecks(q)
-	if s.Keyhole != nil {
-		s.Checks = append(s.Checks, mountChecks(s.Keyhole, q.Mount, q.Profile)...)
-	}
-	s.Validated = true
-	for _, c := range s.Checks {
-		if c.Required && c.Status != StatusPass {
-			s.Validated = false
-		}
-	}
+	s.judge(q, s.densityChecks(q))
 	return s, nil
 }
 

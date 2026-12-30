@@ -2,7 +2,7 @@
 // triangles under a low light, where its slopes show, and one line followed
 // from the curve to its center of curvature or its contact with the caustic
 // (#772). A line-density relief is seen the same way, with a section across it
-// (#774, Crowded.tsx), an engraving that rises in order with one member
+// (#774, Crowded.tsx), as are an iterated map's visits (#789, VisitView.tsx), an engraving that rises in order with one member
 // followed instead (#775), and a packing that rises by generation with one
 // circle (#777). A pursuit that climbs in time is followed by its clock, every
 // pursuer at once (#786), and so are a vector field's lines, seed by seed (#787). The
@@ -80,6 +80,7 @@ import {
   turnTrack,
   type TurnReport,
 } from "./turns";
+import { placeAlong, visitSection } from "./visits";
 import type { PlanarSolid } from "./model";
 import "../paths/paths.css";
 
@@ -97,6 +98,7 @@ export type TiltedSolid = Pick<
   | "members"
   | "climb"
   | "density"
+  | "visits"
   | "colors"
   | "radius"
 >;
@@ -140,7 +142,8 @@ export function useTilted(home = opening) {
   // The layer a pre-colored print is stopped at (#770), counted from 1; 0 is
   // the whole print.
   const [layer, setLayer] = useState(0);
-  // The way a line-density relief's section runs, in degrees (#774).
+  // The way a line-density relief's section runs (#774), or a map's visits' (#789), in
+  // degrees.
   const [section, setSection] = useState(90);
   return {
     home,
@@ -277,8 +280,10 @@ export function TiltedRelief({
   // Its width in pixels, which the dots' size is a share of.
   const [wide, setWide] = useState(0);
   const { turn, setTurn, light } = tilt;
-  // One or the other: lines that climb, or a height field.
-  const { climb, density } = solid;
+  // One or the other: lines that climb, or a height field. A map's visits (#789) are
+  // the field, or the climb once they are cut into terraces.
+  const { climb, density, visits } = solid;
+  const field = density ?? (climb ? undefined : visits);
   const p = plotPalette(dark, scheme);
   const blend = climb ? drawnBlend(climb, tilt) : 1;
   const landing = shownLanding(climb, tilt.landing);
@@ -318,7 +323,7 @@ export function TiltedRelief({
   };
   useEffect(() => {
     const { vertices: v, triangles: t } = solid;
-    const floor = density ? -1 : solid.levels.Rest + 1e-6;
+    const floor = field ? -1 : solid.levels.Rest + 1e-6;
     const parts = new Int32Array(t.length / 3);
     for (let i = 0; i < parts.length; i++)
       parts[i] =
@@ -340,8 +345,7 @@ export function TiltedRelief({
     // A height field's few shades are worked out once: it is drawn again as a
     // control moves.
     const shades =
-      density &&
-      Array.from({ length: 256 }, (_, i) => rgb(fieldInk(p, i / 255)));
+      field && Array.from({ length: 256 }, (_, i) => rgb(fieldInk(p, i / 255)));
     const inkAt = (z: number) => {
       const s = Math.max(
         0,
@@ -395,6 +399,10 @@ export function TiltedRelief({
 
   // The followed line over the drawing, at the surface's own height, as the
   // viewer projects it: about the center of the solid's box.
+  const crossed = useMemo(
+    () => visits && visitSection(visits, tilt.section),
+    [visits, tilt.section],
+  );
   const followed = useMemo(
     () =>
       climb
@@ -418,6 +426,7 @@ export function TiltedRelief({
   ] => {
     if (
       !followed &&
+      !crossed &&
       !member &&
       !bend &&
       !mark &&
@@ -442,6 +451,21 @@ export function TiltedRelief({
     };
     let d = "";
     if (mark) return ["", "", [at(...mark)], []];
+    if (crossed) {
+      // The surface along the section, and the place followed there.
+      const a = (tilt.section * Math.PI) / 180;
+      const spot = ({ along, height }: (typeof crossed)[number]) => {
+        const u = (2 * along - 1) * solid.radius;
+        return at(u * Math.cos(a), u * Math.sin(a), height);
+      };
+      const place = placeAlong(crossed, tilt.place);
+      return [
+        crossed.map((p, i) => `${i ? "L" : "M"}${spot(p)}`).join(""),
+        "",
+        place ? [spot(place)] : [],
+        [],
+      ];
+    }
     if (bend) {
       // A stem from a straight stretch's height to the curve's own.
       const { x, y, curvature } = bend.point,
@@ -555,6 +579,9 @@ export function TiltedRelief({
   }, [
     climb,
     followed,
+    crossed,
+    tilt.section,
+    tilt.place,
     member,
     circle,
     bend,
@@ -592,7 +619,8 @@ export function TiltedRelief({
         className="paths-canvas"
         role="img"
         aria-busy={busy}
-        data-blur={density?.blur}
+        data-blur={density?.blur ?? visits?.blur}
+        data-contrast={visits?.contrast}
         aria-label={`${named ? `${named}: t` : "T"}he ${
           stale
             ? "relief last prepared, tilted, before the settings changed"
