@@ -894,15 +894,16 @@ func TestSharedWallsStayOnTheLines(t *testing.T) {
 // What smooths the wall two arms share takes nothing from either's top, nor from a
 // curve's where it runs beside itself: wherever a line stands alone or over the rest, the
 // solid is as high. One drawn out along a taller one's wall went on past where the line
-// below climbs over it, whose top was then cut down to it. A place within a tenth of a
-// millimeter or so of a line's edge does not count.
+// below climbs over it, whose top was then cut down to it. Nor does it raise one: a strip
+// drawn straight past a hollow in the wall buried the lower top there. A place within a
+// tenth of a millimeter or so of a line's edge does not count.
 func TestSharedWallsLeaveTheTopsWhole(t *testing.T) {
 	whole := func(t *testing.T, s *PlanarSolid, line, within float64, places int, height func(complex128) (z float64, sure bool)) {
 		t.Helper()
 		soundMesh(t, s.Solid)
 		const h = .1
 		n := 2*int(s.Clip/h) + 5
-		seen, low, worst, where := 0, 0, 0.0, complex128(0)
+		seen, off, worst, where := 0, 0, 0.0, complex128(0)
 		for k, z := range surface(s.Solid, h, n) {
 			x := complex(float64(k%n-(n-1)/2)*h, float64(k/n-(n-1)/2)*h)
 			if cmplx.Abs(x) > s.Clip-line || z == 0 {
@@ -913,14 +914,14 @@ func TestSharedWallsLeaveTheTopsWhole(t *testing.T) {
 				continue
 			}
 			seen++
-			if d := want - z; d > within {
-				if low++; d > worst {
+			if d := z - want; math.Abs(d) > within {
+				if off++; math.Abs(d) > math.Abs(worst) {
 					worst, where = d, x
 				}
 			}
 		}
-		if low > 0 || seen < places {
-			t.Errorf("at %d of %d places the solid stands under the line, by %.2f mm at %.2f", low, seen, worst, where)
+		if off > 0 || seen < places {
+			t.Errorf("at %d of %d places the solid is not as high as the line, by %+.2f mm at %.2f", off, seen, worst, where)
 		}
 	}
 	for name, c := range map[string]struct {
@@ -939,6 +940,11 @@ func TestSharedWallsLeaveTheTopsWhole(t *testing.T) {
 			{X: -1.8622824267489508, Y: -.02771476987761967, Speed: .7173693062096498}, {X: 1.1091574578392338, Y: -1.2824046254581216, Speed: .7776956985009863},
 			{X: -1.2354922658059717, Y: .8179434322566674, Speed: .9015482127792419}, {X: -1.9771931783009302, Y: -1.9262776402656063, Speed: 1.0886397469773403},
 		}, 3.922037235718088, 100.59895947733364, 2.522274193034206, 1, 13.581103328973825, 1.2, 2500},
+		"nine about a hollow": {[]engine.Pursuer{
+			{X: .8448, Y: -.69246, Speed: .68795}, {X: .12684, Y: .4489, Speed: .78423}, {X: -1.81082, Y: -.19937, Speed: 1.0053},
+			{X: .94391, Y: -.90501, Speed: 1.02237}, {X: -1.67643, Y: .29833, Speed: .86009}, {X: -1.85972, Y: 1.8422, Speed: .95314},
+			{X: -.39036, Y: 1.41345, Speed: 1.17262}, {X: -1.96215, Y: -.1437, Speed: 1.17072}, {X: .01617, Y: .34507, Speed: .63348},
+		}, 5.49117, 88.779, 2.5011, 1.31045, 27.1706, .6, 10000},
 	} {
 		t.Run(name, func(t *testing.T) {
 			q := chasing(t, c.p, .001, 0, c.hi)
