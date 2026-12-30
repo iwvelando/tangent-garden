@@ -1125,6 +1125,60 @@ func TestFlowLeavesNoBumpWhereAPassStops(t *testing.T) {
 	}
 }
 
+// What smooths the wall two lines share takes nothing from either's top: along every
+// line's middle, and beside it, the solid stands as high as the line does. Where lines close in on a
+// point at rest, one drawn out along another's wall was cut into that one's slope, and
+// a round end sank under a lower pass than the one it runs on beneath.
+func TestFlowTopsAreNotCutInto(t *testing.T) {
+	for _, c := range []struct {
+		name, reading, x, y           string
+		seeds                         []engine.Seed
+		lo, hi, wide, line, low, high float64
+	}{
+		{"seven to nodes", FlowSpeed, "sin(2.567*x)", "cos(2.090*y)-0.2*x", []engine.Seed{{X: .7485209626114275, Y: .4583596174015061}, {X: .2709236274593647, Y: -.18744027618346926}, {X: .9591039707455535, Y: 1.1063900391727728}, {X: 1.0348129673311126, Y: -1.7397235380127145}, {X: 1.07492669623457, Y: 1.5265125868229452}, {X: -.40261464463986907, Y: .2832874662700937}, {X: -1.303304123643533, Y: .005774733862691228}}, 0, 22.180547131681113, 114.21747990809583, 2.9894663968380057, 1.8920028505752389, 21.766839359736007},
+		{"five to a node", FlowSpeed, "-1.115*x+0.248*y", "-1.085*y", []engine.Seed{{X: -.7118743958270353, Y: -1.7555759791916143}, {X: .5328757979000605, Y: 1.4867131920003307}, {X: .8198044414300454, Y: .23093058226663965}, {X: 1.6886723824459815, Y: 1.4972594234063616}, {X: -1.6335829919546156, Y: .6122386210177768}}, -.6664167167891436, 19.010609356912216, 66.6795154228958, 2.807332351357436, 1.3305117542850204, 35.04404982222173},
+		{"into a whirl", FlowTime, "sin(y)-0.214*x", "-sin(2*x)-0.159*y", []engine.Seed{{X: 1.0248059017048643, Y: -1.2614064893895058}, {X: -1.629896066366705, Y: 1.6586550391138521}, {X: 1.6577064357241418, Y: -.8060570941512843}, {X: .7467563670783921, Y: .6075631392853778}}, 0, 23.168752938952213, 76.68001362596742, 3.0371507234000377, 1.500715012670951, 29.089122885235728},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			q := flowing(t, c.reading, c.x, c.y, c.seeds, 10, 0, c.hi)
+			q.Profile = DefaultProfiles()[0]
+			q.Diameter, q.Design.Line, q.Design.Relief, q.Climb.High, q.Design.Simplify = c.wide, c.line, c.low, c.high, true
+			q.Climb.From = &c.lo
+			s, r := buildFlow(t, q)
+			run, err := engine.RunFlow(engine.Curve{Format: "field", Field: engine.VectorField{X: c.x, Y: c.y, Seeds: c.seeds, Escape: 10}, Max: c.hi}, c.lo, c.hi)
+			if err != nil {
+				t.Fatal(err)
+			}
+			worst, where, seen := 0.0, complex128(0), 0
+			for _, l := range run.Lines {
+				last := complex(math.Inf(1), 0)
+				for k := range 20001 {
+					at, v, ok := l.At(r.From + (r.To-r.From)*float64(k)/20000)
+					x := s.at(complex(at.X, at.Y))
+					if !ok || cmplx.Abs(x-last) < .1 || cmplx.Abs(x) > s.Clip-c.line {
+						continue
+					}
+					last = x
+					up := float64(k) / 20000
+					if c.reading == FlowSpeed {
+						up = math.Min(1, v.Norm()/r.Full)
+					}
+					seen++
+					for n := range 3 {
+						x := x + complex(0, .3*float64(n-1))*complex(v.X, v.Y)/complex(v.Norm(), 0)
+						if d := s.Levels.Rest + c.low + (c.high-c.low)*up - heightOver(s.Solid, x); d > worst {
+							worst, where = d, x
+						}
+					}
+				}
+			}
+			if worst > .6 || seen < 300 {
+				t.Errorf("at one of %d places the solid stands %.2f mm under the line, at %.2f", seen, worst, where)
+			}
+		})
+	}
+}
+
 // A line goes over onto another square to its own way, however tightly it turns, and
 // by no more than the report says; elsewhere it is drawn where it runs.
 func TestFlowEasesSquareToTheLine(t *testing.T) {

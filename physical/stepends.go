@@ -713,6 +713,11 @@ func (e *stepEnds) drawOut(p, low, over, own int32) bool {
 		if slices.ContainsFunc(sides, func(r int32) bool { return e.strays(own, e.pts[q], e.pts[r]) > ironWithin }) {
 			continue
 		}
+		// What lies lower at p can climb past a streamline's ledge farther on, whose top
+		// would then be cut into it.
+		if e.c.tapers && slices.ContainsFunc(append([]int32{q}, stops[:k+1]...), func(r int32) bool { return e.c.height(low, e.pts[r]) > e.c.height(own, e.pts[r])+chainWeld }) {
+			continue
+		}
 		// The strip that becomes the ledge's, all round.
 		strip := append(append([]int32{q}, turned...), p)
 		slices.Reverse(strip[1 : 1+len(turned)])

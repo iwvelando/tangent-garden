@@ -347,6 +347,7 @@
       "TestFlowSmallDiskAndManyTurns",
       "TestFlowSolverIsRefined",
       "TestFlowTimedCrossing",
+      "TestFlowTopsAreNotCutInto",
       "TestFlowTowardAPole",
       "TestFlowTowardRest",
       "TestFlowTranslation",
