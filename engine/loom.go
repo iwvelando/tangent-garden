@@ -286,7 +286,7 @@ func (q LoomRequest) prepared() LoomRequest {
 	return q
 }
 func ComputeLoom(q LoomRequest) (LoomResult, error) {
-	return computeLoom(q, loomLimits{LoomMaxPoints, LoomMaxEvaluations, LoomMaxDepth})
+	return computeLoom(q, loomLimits{LoomMaxPoints, LoomMaxEvaluations, LoomMaxDepth}, nil)
 }
 
 // A node is one evaluation of a member at source parameter t: p and w are
@@ -330,7 +330,9 @@ type loomSettled struct {
 // undefined at both ends is a gap without evaluation, and one undefined at
 // one end is bisected toward that end only, its midpoint alone evaluated.
 // Reaching the depth limit there is a settled break, not exhaustion.
-func computeLoom(q LoomRequest, limits loomLimits) (LoomResult, error) {
+//
+// how, when set, holds the chords to its own distances (TraceLoom).
+func computeLoom(q LoomRequest, limits loomLimits, how *LoomTracing) (LoomResult, error) {
 	cs, err := q.sources()
 	if err != nil {
 		return LoomResult{}, err
@@ -548,7 +550,15 @@ func computeLoom(q LoomRequest, limits loomLimits) (LoomResult, error) {
 				}
 				if valid {
 					accept = c.reference || q.domainSafe(*s.a.p, *s.b.p, probes)
+					if accept && how != nil && !c.reference {
+						share := (s.b.t - s.a.t) / (c.max - c.min)
+						accept = how.Source.holds(*s.a.p, *s.b.p, [3]Vec{*probes[0].p, *probes[1].p, *probes[2].p}, share, how.Steady) &&
+							how.Image.holds(*s.a.w, *s.b.w, [3]Vec{*probes[0].w, *probes[1].w, *probes[2].w}, share, how.Steady)
+					}
 					for _, n := range probes {
+						if how != nil && !c.reference {
+							break
+						}
 						accept = accept && plane.Distance(*n.w, *s.a.w, *s.b.w) <= imageTolerance[s.member] && plane.Distance(*n.p, *s.a.p, *s.b.p) <= sourceTolerance[s.member]
 					}
 				}

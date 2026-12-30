@@ -644,7 +644,7 @@ func TestLoomCompositeRefinementConvergesWithinBudgets(t *testing.T) {
 		if r.Points > LoomMaxPoints || r.Evaluations > LoomMaxEvaluations || r.NumericEntries > LoomMaxNumericEntries {
 			t.Fatalf("n=%d: dense composite escaped its budgets: %d %d %d", n, r.Points, r.Evaluations, r.NumericEntries)
 		}
-		r, err = computeLoom(dense, loomLimits{points: 300, evaluations: 200, depth: 3})
+		r, err = computeLoom(dense, loomLimits{points: 300, evaluations: 200, depth: 3}, nil)
 		if err != nil || !r.Exhausted || r.Points > 300 || r.Evaluations > 200 {
 			t.Fatalf("n=%d: small budget not honored: %v %+v", n, err, r.Exhausted)
 		}

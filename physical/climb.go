@@ -191,6 +191,8 @@ type ClimbReport struct {
 	Chase *ChaseReport `json:"chase,omitempty"`
 	// Flow is a vector field's (#787), whose lines stand by their time or speed.
 	Flow *FlowReport `json:"flow,omitempty"`
+	// Loom is a loom's panel (#784), whose lines stand by which they are or along one.
+	Loom *LoomReport `json:"loom,omitempty"`
 	// The least distance between a filled field's level and the next, and which.
 	tread  float64
 	treads [2]int
@@ -2301,6 +2303,9 @@ func (r *ClimbReport) checks(q PlanarSolidRequest) []CheckItem {
 	}
 	if r.Flow != nil {
 		out = append(out, r.Flow.checks()...)
+	}
+	if r.Loom != nil {
+		out = append(out, r.Loom.checks()...)
 	}
 	if low, why := whyLow(r.contacts); low > 0 {
 		out = append(out, CheckItem{ID: "climb-low", Label: "Rays that stay low", Evidence: Exact, Status: StatusWarn, Value: float64(low),

@@ -369,7 +369,7 @@ func TestLoomDerivedChargeBoundsBaseWork(t *testing.T) {
 	}
 	q := derivedLoom("offset", Curve{Format: "parametric", X: "t", Y: "sin(300*t)", Min: -2, Max: 2}, Vec{}, .1)
 	q.Tolerance = 1e-6
-	r, err := computeLoom(q, loomLimits{points: 4000, evaluations: 20000, depth: LoomMaxDepth})
+	r, err := computeLoom(q, loomLimits{points: 4000, evaluations: 20000, depth: LoomMaxDepth}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +387,7 @@ func TestLoomDerivedChargeBoundsBaseWork(t *testing.T) {
 	// alone, and two the marker and the first derived sample, with nothing
 	// left for the base.
 	for _, limit := range []int{LoomDerivedCharge, 2*LoomDerivedCharge - 1, 2 * LoomDerivedCharge} {
-		r, err = computeLoom(q, loomLimits{points: 4000, evaluations: limit, depth: LoomMaxDepth})
+		r, err = computeLoom(q, loomLimits{points: 4000, evaluations: limit, depth: LoomMaxDepth}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -229,6 +229,8 @@ type flowReading struct {
 type flowRunOn struct {
 	all  []flowReading
 	last bool
+	// first is whether it starts where its line does, or at a break in it.
+	first bool
 }
 
 // point is the reading as a stretch's end takes it.
@@ -512,7 +514,7 @@ func (c *flowed) read(q *PlanarSolidRequest, a *flowedLine, line int, rho float6
 		for to+1 < len(all) && shows[to+1] {
 			to++
 		}
-		a.runs = append(a.runs, flowRunOn{slices.Clone(all[from-1 : to+1]), to == len(all)-1})
+		a.runs = append(a.runs, flowRunOn{all: slices.Clone(all[from-1 : to+1]), last: to == len(all)-1})
 		from = to
 	}
 	return nil
@@ -759,7 +761,7 @@ func (c *flowed) settle(q *PlanarSolidRequest) {
 				for to+1 < len(r.all) && shows[i][j][to+1] {
 					to++
 				}
-				parts = append(parts, flowPart{line: i, all: r.all[from-1 : to+1], ends: [2]bool{from == 1 && r.all[0].run == 0, r.last && to == len(r.all)-1}})
+				parts = append(parts, flowPart{line: i, all: r.all[from-1 : to+1], ends: [2]bool{from == 1 && (r.first || r.all[0].run == 0), r.last && to == len(r.all)-1}})
 				from = to
 			}
 		}

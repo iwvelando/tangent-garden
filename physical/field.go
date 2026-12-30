@@ -188,7 +188,7 @@ func PlanarLimits(q PlanarSolidRequest) Limits {
 	if q.Density != nil {
 		return DensityLimits
 	}
-	if q.Climb != nil && (q.Climb.Turns != "" || q.Source.Kind == PlanarPursuit || q.Source.Kind == PlanarFlow) {
+	if q.Climb != nil && (q.Climb.Turns != "" || q.Source.Kind == PlanarPursuit || q.Source.Kind == PlanarFlow || q.Source.Kind == PlanarLoom) {
 		return TurnLimits
 	}
 	if q.History != nil || q.Field != nil {
