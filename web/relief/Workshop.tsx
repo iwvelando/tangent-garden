@@ -1869,7 +1869,7 @@ export function ReliefWorkshop({
                             )
                           }
                           help={
-                            chase || turning
+                            chase || turning || flow
                               ? reliefHelp.simplifyOpenings
                               : reliefHelp.simplify
                           }

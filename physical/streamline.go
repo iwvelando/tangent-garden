@@ -816,22 +816,25 @@ func (c *flowed) ease(q *PlanarSolidRequest, parts []flowPart) {
 	}
 	reach, rise := 2*flowHold*flowBeside*q.Grid, q.Climb.High-q.Design.Relief
 	// over is how far x lies to the side of the nearest line as high as part i's
-	// reading there, and that one's way.
-	over := func(i int, r flowReading, x complex128) (off, way complex128) {
+	// reading there, that one's way, how far up it stands and which part it is: of
+	// one part alone, unless only is less than 0.
+	over := func(i int, r flowReading, x complex128, only int32) (off, way complex128, up float64, part int32) {
 		least := reach
 		about(x, func(k [2]int) {
 			for _, o := range near[k] {
 				a, b := parts[o.part].all[o.at-1], parts[o.part].all[o.at]
-				if int(o.part) == i && math.Abs(r.run-a.run) < 4*q.Design.Line+flowEase || (math.Max(a.s, b.s)-r.s)*rise < -flowSlack {
+				if only >= 0 && o.part != only || int(o.part) == i && math.Abs(r.run-a.run) < 4*q.Design.Line+flowEase || (math.Max(a.s, b.s)-r.s)*rise < -flowSlack {
 					continue
 				}
 				if d := segmentDistance(x, a.x, b.x); d < least && a.x != b.x {
 					way, least = (b.x-a.x)/complex(cmplx.Abs(b.x-a.x), 0), d
 					off = way * complex(0, cross(way, a.x-x))
+					u := math.Max(0, math.Min(1, dot(x-a.x, way)/cmplx.Abs(b.x-a.x)))
+					up, part = a.s+u*(b.s-a.s), o.part
 				}
 			}
 		})
-		return off, way
+		return off, way, up, part
 	}
 	more := make([][2][]flowReading, len(parts))
 	for i, p := range parts {
@@ -845,7 +848,7 @@ func (c *flowed) ease(q *PlanarSolidRequest, parts []flowPart) {
 				continue
 			}
 			end := p.all[e*(len(p.all)-1)]
-			off, way := over(i, end, end.x)
+			off, way, _, beside := over(i, end, end.x, -1)
 			if way == 0 {
 				continue
 			}
@@ -874,18 +877,27 @@ func (c *flowed) ease(q *PlanarSolidRequest, parts []flowPart) {
 				p.all[k].x += side
 			}
 			// The other may itself have stopped as far short, and between two round
-			// ends the wall would dip: this one runs on along it, just under its top.
+			// ends the wall would dip: this one runs on along it, just under its top. On a
+			// slope down it sinks as the other does as far ahead as its round end reaches,
+			// which would stand out as a bump. A lower pass that runs by there is no other.
 			if dot(way, end.x-p.all[1+e*(len(p.all)-3)].x) < 0 {
 				way = -way
 			}
 			at := p.all[e*(len(p.all)-1)]
-			for range 3 {
+			// low is as far down as the other may have come since it was last found.
+			low, half := at, q.Design.Line/2
+			low.s -= half / rise
+			for n := range 3 {
 				at.x += way * complex(reach/6, 0)
-				if side, on := over(i, end, at.x); on != 0 {
+				if side, on, _, part := over(i, end, at.x, -1); on != 0 {
 					at.x += side
+					beside = part
 					if way = on; dot(on, at.x-end.x) < 0 {
 						way = -on
 					}
+				}
+				if _, on, up, _ := over(i, low, at.x+way*complex(half*float64(n+1)/3, 0), beside); on != 0 {
+					at.s, low.s = math.Min(at.s, up), math.Min(at.s, up)-half/rise
 				}
 				at.run += float64(2*e-1) * reach / 6
 				at.s = math.Max(0, at.s-flowSlack/4/rise)

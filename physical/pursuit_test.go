@@ -767,7 +767,8 @@ func TestChaseWallsHaveNoStripes(t *testing.T) {
 
 // Smoothing the walls that lines share puts nothing beside them: the outline of the
 // plan lies nowhere farther off every line than a place on a wall may move. An arm
-// that starts beside another keeps its round end, and a curve its bends.
+// that starts beside another keeps its round end, and a curve its bends. A streamline
+// goes over onto one it runs into, by as much as the report says and no more.
 func TestSharedWallsStayOnTheLines(t *testing.T) {
 	const most = ironWithin + endRim
 	// The outline's farthest place from the lines' own edge, of its corners and its
@@ -858,6 +859,33 @@ func TestSharedWallsStayOnTheLines(t *testing.T) {
 			}
 			if off, at, sides := farthest(s, line); off > most || sides < 500 {
 				t.Errorf("of %d sides the farthest is %.3f mm off the curve, at %.2f", sides, off, at)
+			}
+		})
+	}
+	for name, c := range map[string]struct {
+		reading, x, y string
+		seeds         []engine.Seed
+		hi            float64
+	}{
+		"a whirl":           {FlowSpeed, "y", "x-x^3-0.143*y", []engine.Seed{{X: 1.199, Y: -1.947}, {X: .354, Y: 1.742}}, 34.113},
+		"six to one center": {FlowSpeed, "-0.413*x-2*y", "2*x-0.413*y", []engine.Seed{{X: -1.589, Y: .41}, {X: 1.499, Y: .509}, {X: -1.225, Y: 1.326}, {X: -.997, Y: -1.207}, {X: .255, Y: 1.198}, {X: 1.689, Y: .189}}, 6.3525},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, r := buildFlow(t, flowing(t, c.reading, c.x, c.y, c.seeds, 10, 0, c.hi))
+			run, err := engine.RunFlow(engine.Curve{Format: "field", Field: engine.VectorField{X: c.x, Y: c.y, Seeds: c.seeds, Escape: 10}, Max: c.hi}, 0, c.hi)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var line []complex128
+			for k := range 12001 {
+				for _, l := range run.Lines {
+					if x, _, ok := l.At(c.hi * float64(k) / 12000); ok {
+						line = append(line, s.at(complex(x.X, x.Y)))
+					}
+				}
+			}
+			if off, at, sides := farthest(s, line); off > most+r.Eased || sides < 500 {
+				t.Errorf("of %d sides the farthest is %.3f mm off the lines, %.3f of it theirs, at %.2f", sides, off, r.Eased, at)
 			}
 		})
 	}

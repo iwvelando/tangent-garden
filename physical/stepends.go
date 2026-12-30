@@ -602,9 +602,9 @@ const taperAlong = 0.94
 
 // taper draws out the end of a line that stops beside a higher one's wall, where it
 // has run into it: the blunt end left across the ledge goes on along that wall for as
-// far as the straight way there stays clear of it. The wall itself does not move. Where
-// lines are not cut short their round ends and bends are their own, so there the way
-// goes no farther off them than iron moves a place.
+// far as the straight way there stays clear of it. The wall itself does not move, and the
+// way goes no farther off the lines than iron moves a place: a line that starts beside
+// another keeps its round end, and a bend its own shape.
 func (e *stepEnds) taper(p int32) {
 	if len(e.at[p]) != 3 || cmplx.Abs(e.pts[p]) > e.c.clip-taperRun {
 		return
@@ -704,7 +704,18 @@ func (e *stepEnds) drawOut(p, low, over, own int32) bool {
 		if len(e.at[to]) != 2 || to == q || !e.free(q, e.pts[to], to, 1e-3*e.h, but...) {
 			continue
 		}
-		if !e.c.tapers && e.strays(own, e.pts[q], e.pts[to]) > ironWithin {
+		// A streamline can end beside a whirl's eye, whose wall comes round to where the
+		// strip began: there all of the strip counts, not its far side alone.
+		sides := stops[k : k+1]
+		if e.c.tapers {
+			sides = stops[:k+1]
+		}
+		if slices.ContainsFunc(sides, func(r int32) bool { return e.strays(own, e.pts[q], e.pts[r]) > ironWithin }) {
+			continue
+		}
+		// What lies lower at p can climb past a streamline's ledge farther on, whose top
+		// would then be cut into it.
+		if e.c.tapers && slices.ContainsFunc(append([]int32{q}, stops[:k+1]...), func(r int32) bool { return e.c.height(low, e.pts[r]) > e.c.height(own, e.pts[r])+chainWeld }) {
 			continue
 		}
 		// The strip that becomes the ledge's, all round.
