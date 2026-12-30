@@ -834,7 +834,7 @@ func (e *stepEnds) iron() {
 				w = math.Max(w, before+1/float64(len(jog)+1)/3)
 				before = w
 				flat[n] = from + complex(w, 0)*along
-				fits = fits && cmplx.Abs(flat[n]-first[k]) <= ironWithin && e.may(first[k], flat[n])
+				fits = fits && w < 1 && cmplx.Abs(flat[n]-first[k]) <= ironWithin && e.may(first[k], flat[n])
 			}
 			if !fits {
 				continue

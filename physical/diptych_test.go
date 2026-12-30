@@ -345,8 +345,6 @@ func TestPanelWallsAndWedges(t *testing.T) {
 	}
 }
 
-// Turned around, the first line stands high; nothing else changes. One scale for both
-// panels gives them the wider plane's.
 // A pole's break narrower than a line would close under its two round ends, and leave a
 // nick. It opens wide enough to print, clear of the line that crosses there, and the
 // lines that run off through it leave the image's frame to the others.
@@ -428,6 +426,41 @@ func TestPanelKeepsACuspClosed(t *testing.T) {
 	}
 }
 
+// The two ends of a line that is not closed are no break, though its image brings them
+// together: e^{iy} ends where it starts, and its climb runs on to its last place.
+func TestPanelKeepsTheEndsOfALine(t *testing.T) {
+	q := engine.LoomRequest{Map: "exp", Source: engine.LoomSource{Kind: "grid", XCount: 1, YCount: 1, XMin: -1, XMax: 1, YMin: -30, YMax: 30}, Samples: 64, Tolerance: 5e-4}
+	s, r := diptych(t, LoomByParameter, q, nil)
+	for i, r := range r {
+		if m := r.Members[0]; m.Opened != 0 || len(m.Breaks) != 2 {
+			t.Errorf("panel %d: %d openings of %v", i+1, m.Opened, m.Breaks)
+		}
+	}
+	// A millimeter short of its end at y = 8π, of 60 to climb by.
+	y := 8*math.Pi - 1/s[1].Scale
+	if z, want := heightOver(s[1].Solid, s[1].at(cmplx.Rect(1, y))), s[1].Levels.Rest+1+12*(y+30)/60; math.Abs(z-want) > .16 {
+		t.Errorf("a millimeter from its end the image stands %.2f mm high, not %.2f", z, want)
+	}
+}
+
+// A loop through a pole no wider than its opening would be is left as it is, not lost.
+func TestPanelKeepsALoopSmallerThanItsOpening(t *testing.T) {
+	q := loomFamily("rosette", "fractional", 3, 1)
+	q.Coefficients = &engine.LoomCoefficients{B: engine.Vec{X: 1}, C: engine.Vec{X: 1}}
+	q.MapParameter, q.ExclusionRadius = 1, .02
+	s, r := diptych(t, LoomByParameter, q, func(q *PlanarSolidRequest) { q.Panel.Source = &PlanarDisk{Radius: 40} })
+	for i, r := range r {
+		if m := r.Members[0]; m.None || m.Opened != 0 || len(m.Breaks) != 1 || !(m.Length > 0) {
+			t.Errorf("panel %d: %+v", i+1, m)
+		}
+	}
+	if z := heightOver(s[0].Solid, s[0].at(2)); z < s[0].Levels.Rest+1 {
+		t.Errorf("the loop stands %.2f mm high", z)
+	}
+}
+
+// Turned around, the first line stands high; nothing else changes. One scale for both
+// panels gives them the wider plane's.
 func TestPanelOrderAndScale(t *testing.T) {
 	q := loomFamily("concentric", "square", 4, 2)
 	_, up := diptych(t, LoomByLine, q, nil)

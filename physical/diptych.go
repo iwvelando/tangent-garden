@@ -274,7 +274,7 @@ func newHanging(q *PlanarSolidRequest, rho, margin float64) (*hanging, error) {
 		if pane == 1 {
 			off = m.Source
 		}
-		line.Opened = h.open(&a, on, off, r.Scales[1-pane], openingWidth(q))
+		line.Opened = h.open(&a, on, off, h.closed(id), r.Scales[1-pane], openingWidth(q))
 		if line.None = len(a.runs) == 0; !line.None {
 			drew = true
 		} else {
@@ -298,11 +298,18 @@ func openingWidth(q *PlanarSolidRequest) float64 {
 	return math.Sqrt2 * (q.Design.Line + GapNeed(q.Profile) + 2*q.Grid)
 }
 
+// closed is whether a line's source ends where it starts.
+func (h *hanging) closed(id int) bool {
+	_, lo, hi := h.follow.Member(id)
+	a, b := h.follow.At(id, lo).Source, h.follow.At(id, hi).Source
+	return a != nil && b != nil && b.Sub(*a).Norm() <= 1e-9*(1+a.Norm())
+}
+
 // open widens the breaks of a line whose ends stand closer than wide on this panel though
 // they part on the other, as about a pole. The line's own width would close them. One
-// whose ends meet on both, as at a cusp of a derived path, stays as it is. It counts the
-// breaks it widens.
-func (h *hanging) open(a *flowedLine, on, off []*engine.Vec, other, wide float64) (opened int) {
+// whose ends meet on both, as at a cusp of a derived path, stays as it is, and so does a
+// line of which nothing would be left. It counts the breaks it widens.
+func (h *hanging) open(a *flowedLine, on, off []*engine.Vec, closed bool, other, wide float64) (opened int) {
 	// Where each run starts and ends among the samples.
 	var spans [][2]int
 	for k, from := 0, -1; k <= len(on); k++ {
@@ -321,9 +328,9 @@ func (h *hanging) open(a *flowedLine, on, off []*engine.Vec, other, wide float64
 		return 0
 	}
 	cuts := make([][2]float64, len(spans))
-	// A closed line can break where it starts and ends.
+	// Only a closed line can break where it starts and ends.
 	last := len(spans) - 1
-	if spans[0][0] == 0 && spans[last][1] == len(on)-1 {
+	if !closed || spans[0][0] == 0 && spans[last][1] == len(on)-1 {
 		last--
 	}
 	for i := 0; i <= last; i++ {
@@ -348,7 +355,7 @@ func (h *hanging) open(a *flowedLine, on, off []*engine.Vec, other, wide float64
 	if opened == 0 {
 		return 0
 	}
-	runs := a.runs[:0]
+	var runs []flowRunOn
 	for i, r := range a.runs {
 		from, to := cuts[i][0], runLength(r.all)-cuts[i][1]
 		if to-from < turnStep {
@@ -362,6 +369,9 @@ func (h *hanging) open(a *flowedLine, on, off []*engine.Vec, other, wide float64
 		}
 		r.all = append(kept, readingAt(r.all, to))
 		runs = append(runs, r)
+	}
+	if len(runs) == 0 {
+		return 0
 	}
 	a.runs = runs
 	return opened
