@@ -1274,7 +1274,7 @@ A disk's own distance grows without end toward the ideal boundary, which on a bo
 
 ## Printable planar reliefs
 
-Make physical also turns a 2D study's curves, an implicit study's levels, a pursuit's paths, a vector field's trajectories, a finite engraving's members, an Apollonian garden's circles and a shrinking loop's outlines into a round plaque (`physical/planar.go`, `BuildPlanarSolid`). It reuses the lace's plan, field, contours, solid, checks, profiles and package ([Printable lace plaques](#printable-lace-plaques)); this section defines only what differs. Every length is in millimeters unless it is in the source's own units.
+Make physical also turns a 2D study's curves, an implicit study's levels, a pursuit's paths, a vector field's trajectories, a finite engraving's members, an Apollonian garden's circles and a shrinking loop's outlines into a round plaque, and a complex loom's two planes into a pair (`physical/planar.go`, `BuildPlanarSolid`). It reuses the lace's plan, field, contours, solid, checks, profiles and package ([Printable lace plaques](#printable-lace-plaques)); this section defines only what differs. Every length is in millimeters unless it is in the source's own units.
 
 ### Sources and roles
 
@@ -1287,6 +1287,7 @@ Make physical also turns a 2D study's curves, an implicit study's levels, a purs
 | Field | one implicit study, and the `field` that chooses its [levels](#a-fields-levels-in-relief) | `levels` |
 | Pursuit | one [cyclic pursuit](#cyclic-pursuit), and the `climb` whose clock its [arms](#a-chase-in-relief) keep | `arms` |
 | Flow | one [vector field](#vector-field-trajectories), and the `climb` whose `flow` says what its [lines' heights](#streamlines-in-relief) tell | `streamlines` |
+| Loom | one [complex loom](#complex-map-loom) with its selected line and source parameter, and the `panel` that chooses which [plane](#a-looms-two-planes-in-relief) this is | `threads` |
 | Polylines | a consumer's finite linework: polylines and whole circles in its own units | `lines` |
 
 The construction is the derived curve, with an offset stack's members or a circle envelope's branches. A caustic's virtual points, behind their rays, which the notebook dashes, are never admitted: they become breaks, and the report counts them. Construction lines are admitted only when chosen, as many as the study's lines setting draws, each an exact segment or circle from the engine's own rays:
@@ -1356,7 +1357,7 @@ So a line's top is level across its width and an affine function along it, and i
 | Where lines overlap | The highest, over its whole width. The order and direction of the lines never matter. |
 | Below any line | Solid to the floor: the relief is a height field, and nothing floats. |
 | An opening | The floor. The openings are the flat relief's, their corners drawn to the lines' own edges. |
-| A gap that removal fills | The lowest of the lines and frame within the minimum gap of it. The tallest would push that line's wall out over the filling. |
+| A gap that removal fills | The lowest of the lines and frame within the minimum gap of it. The tallest would push that line's wall out over the filling. Where heights change along a line, in a chase, a field's streamlines, a loom or a curve that rises with its curvature, each pass counts with its height where it comes nearest, so the filling runs on along the lower one. |
 | An inflection | No normal: its center is at infinity. Normals beside one are very long, so the part inside the disk stays low. |
 | A segment of no length | Not drawn. |
 
@@ -1720,6 +1721,35 @@ With `t₀` and `t₁` the times that stand low and high, `V` the field and `v�
 **In the report,** `climb.flow` gives the reading, the interval, the full and mean speeds, the share cut off, whether the field changes with `t`, and for each seed its times, ends, distance, length, top, fastest and slowest, and the share that shows. The package records the same beside its settings. Beside the mesh, 401 even moments hold every seed's place, speed and height, the top over it and the solid's own, which the workshop follows.
 
 **Checked by** `engine/flow_test.go` and `physical/streamline_test.go`, against closed forms: a steady wind; circles of three radii over 0.8, 1 and 1.6 turns; one set of lines at two paces; whirls that die away, to 60 units of time; a saddle passed at a distance of 10⁻⁹; a gust narrower than a line, and one the solver misses; a whirl that quickens as it narrows; two seeds of one circle; a pole ahead and behind; `(cos t, a t)` and other fields that change with time; and both ways from the seeds. Van der Pol's cycle is checked against the solver's own places, with a cut disk and other samples, and for walls as even over many turns as over one, with no stripe down them where lines run together. Its openings, and those between lines that run into a node, are each filled whole or left as they were, its top has no bump where one pass stops beside another, the lines that close in on a point at rest keep their full height along and beside their middles, and the outline of lines that start beside each other lies on them. The solid's surface is read back from its triangles, up to 70,000 points at a time.
+
+#### A loom's two planes in relief
+
+A [complex loom](#complex-map-loom) hangs as two panels (`physical/diptych.go`, the source `loom`): its source lines on one, their images under its map on the other, with matching lines at matching heights. The gallery example is **Thirteen Circles and Their Squares**.
+
+**One record, two panels.** A request holds the whole loom: the map and its parameters, the source family, the selected line, the source parameter and both panels' frames. `panel.pane` says which plane this one is, `source` or `image`, and `panel.first` which hangs first and is numbered 1. Size, floor, frame, rises, landings and profile are the same for both.
+
+**Height is identity.** `panel.reading` chooses what it tells. With `n` lines in the loom's own order, vertical ones before horizontal, and `t₀`, `t₁` the ends of a line's parameter, a top stands at `floor + low + (high − low)·s`:
+
+| `panel.reading` | `s` | Drawn |
+| --- | --- | --- |
+| `line` | `i/(n − 1)` for line `i` from 0 | Every line, each on a [landing](#landings) of its own |
+| `parameter` | `(t − t₀)/(t₁ − t₀)` | The selected line alone, which climbs along itself, smooth or in landings |
+
+`panel.order` `down` takes `1 − s`. Neither reads the image. So a line whose image is hidden, broken or missing keeps its level, empty, and no other line moves to fill it. In `line`, every line needs a layer of its own between the rises, or the request is refused. A loom of one curve has only `parameter`.
+
+**The same points.** Both panels are drawn from one refinement of the loom (`engine.TraceLoom`), which evaluates the map as the notebook does. A chord stands once it lies within a quarter of the plaque's tolerance of its curve in both planes, each in its own scale, or stays outside that plane's frame. Along one line, the source parameter also runs evenly along each chord to the same share of the rise. Each line is sampled at least 128 times first.
+
+**Where the loom breaks.** A part of a line with no pair of points is left open on both panels, the source included, as on the screen. The report gives each break's parameters and its reason: `excluded`, the disk about a pole; `clipped`, past the map's window; `invalid`, without a value; `singular`, on a derived path; or `unresolved` and `exhausted`, which fail the check **Source approximation**. What a panel's frame cuts is no break. It is counted apart, as the share of a line `outside`.
+
+**Lines drawn alike.** Under `z²`, the circles through zero at `α` and `α + π` have one image, and so have the lines `x = c` and `x = −c`. The highest shows, and the report's `same` names the rest. A circle about zero runs over its own image `n` times under `zⁿ`: `passes` counts it. Both are measured on the panel, to 0.1 mm, at 60 places along each line. Coincident passes are drawn once and share even walls, as [streamlines](#streamlines-in-relief) do, and slits between lines stay open.
+
+**Frames and scale.** Left out, a panel's frame is the disk that holds all its drawn lines but their far tails, as [the automatic disk](#sources-and-roles) of any relief. `panel.source` and `panel.image` choose a disk in each plane's units. The workshop's **As the loom shows** takes the largest disk whole in each pane. `panel.scale` `own` lets each plane fill its panel, and `shared` gives both the wider plane's radius, so one unit is one length on both. The report states both scales.
+
+**In the report,** `climb.loom` gives the pair's settings, both frames and scales, and for each line its name, parameter's ends, top, breaks, length, share outside, share that shows, `same` and `passes`. The package records the same beside its settings. Beside the mesh, 241 even steps of every line's parameter (961 of one alone) hold its place, top, the highest line's over it and the solid's own, which the workshop follows on both panels.
+
+**Limits.** 64 lines at most, the loom's own, and its budgets of points and evaluations. Frames stay within ±10⁸, the rational maps' own fence. The lines may be read at 2 million places, as streamlines are. At 300 mm, 64 lines of a grid under `eᶻ` take 3.4 s natively and 185 MB for a panel, and one curve that winds 20 times 7.9 s and 306 MB; both build sound solids that fail only the bed's size.
+
+**Checked by** `engine/loom_trace_test.go` and `physical/diptych_test.go`, against places the tests map themselves: the identity, whose panels are one solid; circles about zero squared, with sections between two lines' heights; circles that share an image; `z + 1/z` through its pole; a line past the window of `eᶻ`; an ellipse and its square by the parameter; a curve that cannot be settled; reversed orders, shared scales and every refusal. In the example sliced for an X1C, the walls printed at three layers lie within a line's half width of exactly the lines that reach there, on both panels.
 
 #### Landings
 
