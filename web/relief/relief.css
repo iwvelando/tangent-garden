@@ -152,6 +152,9 @@
 .garden-view.lace-workshop-view.paired {
   --view-aspect: 2 / 1;
 }
+.relief-disk summary + .riser-fits {
+  margin-top: 8px;
+}
 .relief-pair {
   display: grid;
   grid-template-columns: 1fr 1fr;

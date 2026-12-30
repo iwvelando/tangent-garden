@@ -5185,6 +5185,7 @@ test("a relief's wall guide saves in Safari as a PDF that rereads at true size",
 // its flow first and the relief from there, which must still know of the tap.
 for (const [title, over] of [
   ["The Flower Remembers", "Curves that smooth themselves"],
+  ["Thirteen Circles and Their Squares", "The complex loom"],
   ["The Crown of Curvature", undefined],
 ] as const)
   test(`${title} opens and closes in Safari with a ring only for the keyboard`, async ({
