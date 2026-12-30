@@ -564,6 +564,7 @@
       "TestSeparateRoutesKeepTheirGap",
       "TestSeparateTallerThanThePrinter",
       "TestSettingsReproduceThePackage",
+      "TestSharedWallsLeaveTheTopsWhole",
       "TestSimplifyThroughTheBuilder",
       "TestSkinIsMeasuredOverTheWholeChamber",
       "TestSlopeFootOfARing",
