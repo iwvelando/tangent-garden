@@ -818,17 +818,26 @@ export function ReliefWorkshop({
   const hanging =
     pair && !panel && !behind && !sideways && !detail ? pair : undefined;
   const marks = useLoomMarks(climb?.loom, tilt);
+  // What the top view draws, inks and all: a detail is of the prepared solid.
+  const flat = detail ? s : drawn;
+  const flatClimb = flat && "climb" in flat ? flat.climb : undefined;
+  const flatField =
+    !flatClimb &&
+    !!flat &&
+    (("density" in flat && !!flat.density) ||
+      ("visits" in flat && !!flat.visits));
   // A stepped relief's tops, or a pre-colored climb's landings, lowest first,
   // for the top view's inks.
-  const steps = s && "fractal" in s ? s.fractal.steps : undefined;
+  const steps = flat && "fractal" in flat ? flat.fractal.steps : undefined;
   const assigned =
-    s && ("fractal" in s ? s.fractal.colors : (s as PlanarSolid).colors);
+    flat &&
+    ("fractal" in flat ? flat.fractal.colors : (flat as PlanarSolid).colors);
   const levels = useMemo(
     () =>
-      (steps?.levels ?? (assigned && climb?.landings))
+      (steps?.levels ?? (assigned && flatClimb?.landings))
         ?.map((l) => ({ top: l.top, last: l.layer }))
         .sort((a, b) => a.top - b.top),
-    [s],
+    [flat],
   );
   const tops = useMemo(() => levels?.map((l) => l.top), [levels]);
   // Their filaments as printed so far (#750, #770), and the frame's modifier,
@@ -841,7 +850,7 @@ export function ReliefWorkshop({
         assigned,
         levels!.map((l) => l.last),
         tilt.layer,
-        s!.clip - s!.grid,
+        flat!.clip - flat!.grid,
       ),
     [levels, tilt.layer],
   );
@@ -2457,7 +2466,7 @@ export function ReliefWorkshop({
                   ) : drawn ? (
                     <div className="detail-plaque">
                       <PlaqueTopView
-                        solid={detail ? (s as PlanarSolid) : drawn}
+                        solid={flat as PlanarSolid}
                         decorate={
                           climb?.field
                             ? fieldMarks
@@ -2468,21 +2477,19 @@ export function ReliefWorkshop({
                         dark={theme.dark}
                         scheme={theme.scheme}
                         stale={detail ? !current : outdated}
-                        tops={drawn === s && !crowded ? tops : undefined}
-                        filaments={
-                          drawn === s && !crowded ? filaments : undefined
-                        }
-                        climb={surface ? drawn.climb : climb}
+                        tops={tops}
+                        filaments={filaments}
+                        climb={flatClimb}
                         field={
-                          surface && !drawn.climb
+                          flatField
                             ? {
-                                low: drawn.levels.Rest,
-                                high: drawn.levels.Plan,
+                                low: flat!.levels.Rest,
+                                high: flat!.levels.Plan,
                               }
                             : undefined
                         }
-                        landing={shownLanding(climb, tilt.landing)?.top}
-                        lost={crowded ? undefined : climb?.riser?.lost}
+                        landing={shownLanding(flatClimb, tilt.landing)?.top}
+                        lost={flatClimb?.riser?.lost}
                       />
                       {detail && region && (
                         <PlaqueRegion

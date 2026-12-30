@@ -422,7 +422,17 @@ func (d *Visits) share(v, full float64) float64 {
 	if u == 0 {
 		u = 1
 	}
-	return min(1, math.Log1p(v/u)/math.Log1p(full/u))
+	if v <= 0 {
+		return 0
+	}
+	// Past what a quotient can hold, 1 plus it is the quotient.
+	log := func(x float64) float64 {
+		if q := x / u; !math.IsInf(q, 0) {
+			return math.Log1p(q)
+		}
+		return math.Log(x) - math.Log(u)
+	}
+	return min(1, log(v)/log(full))
 }
 
 // bandOf is the terrace a share of the high rise takes of n, 0 the floor: the nearest,
@@ -432,23 +442,28 @@ func bandOf(share float64, n int) int {
 }
 
 // clearSpecks leaves every island and pit of fewer than least nodes to the level around
-// it, for a grid of shares cut into n terraces. An island is a piece of what stands on
-// a terrace or higher, and a pit a piece of what does not, enclosed by what does. Both
-// are joined through their sides. Taking one away at a terrace takes what stands on it
-// too, so the terraces still lie one within another. It returns how many of each there
-// were and the nodes that moved.
-func clearSpecks(g *densityGrid, n, least int) (removed, filled, changed int) {
+// it, for a grid of shares cut into n terraces, which end clip from the plaque's middle.
+// An island is a piece of what stands on a terrace or higher, and a pit a piece of what
+// does not, enclosed by what does. Both are joined through their sides, inside the clip
+// alone, so an island is as large as the part of it that stands. Taking one away at a
+// terrace takes what stands on it too, so the terraces still lie one within another. It
+// returns how many of each there were and the nodes that moved.
+func clearSpecks(g *densityGrid, n, least int, clip float64) (removed, filled, changed int) {
 	N := g.n
+	off := make([]bool, len(g.rho))
+	for k := range off {
+		off[k] = cmplx.Abs(g.at(k%N, k/N)) >= clip
+	}
 	moved := make([]bool, len(g.rho))
 	seen := make([]int32, len(g.rho))
 	mark := int32(0)
 	var piece []int
-	// each calls do with every piece of the nodes in and whether it meets the grid's
-	// edge.
+	// each calls do with every piece of the nodes in and whether it meets the clip or
+	// the grid's edge.
 	each := func(in func(k int) bool, do func(open bool)) {
 		mark++
 		for from := range g.rho {
-			if seen[from] == mark || !in(from) {
+			if seen[from] == mark || off[from] || !in(from) {
 				continue
 			}
 			piece, seen[from] = append(piece[:0], from), mark
@@ -461,7 +476,9 @@ func clearSpecks(g *densityGrid, n, least int) (removed, filled, changed int) {
 					continue
 				}
 				for _, l := range [4]int{k + 1, k - 1, k + N, k - N} {
-					if seen[l] != mark && in(l) {
+					if off[l] {
+						open = true
+					} else if seen[l] != mark && in(l) {
 						seen[l] = mark
 						piece = append(piece, l)
 					}
@@ -635,7 +652,7 @@ func buildVisits(q PlanarSolidRequest, lim Limits, tell func(Stage)) (*PlanarSol
 		least := q.Profile.XYDetail
 		nodes := int(math.Ceil(math.Pi / 4 * least * least / (q.Grid * q.Grid)))
 		changed := 0
-		r.Removed, r.Filled, changed = clearSpecks(g, d.Terraces, nodes)
+		r.Removed, r.Filled, changed = clearSpecks(g, d.Terraces, nodes, rho)
 		r.Changed = float64(changed) / float64(inside)
 		if m, err = s.terraces(g, levels, rho, q, lim); err != nil {
 			return nil, err

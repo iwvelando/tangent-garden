@@ -1,6 +1,8 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { presetStudy, type PlanarStudy } from "../web/planar-link";
+import { plotPalette } from "../web/palette";
+import { filamentInk } from "../web/plaque-view";
 import { presets } from "../web/presets";
 import {
   defaultRelief,
@@ -273,6 +275,60 @@ test("terraces stand on whole layers with their filaments, and smooth again give
   await surface(d, "Smooth").click();
   await surface(d, "Terraced").click();
   await expect(field(d, "Terraces")).toHaveValue("5");
+});
+
+test("without WebGL the view from above draws the settings' own terraces and filaments, before they are prepared", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      kind: string,
+      ...rest: any[]
+    ) {
+      return this.id === "relief-artwork" && kind === "webgl"
+        ? null
+        : (get as any).call(this, kind, ...rest);
+    } as never;
+  });
+  const { terraces, colors } = terraced(openingVisits);
+  await link(page, quick({ contrast: 0.5, terraces, colors }));
+  const d = await enter(page);
+  await prepared(d);
+  await expect(d.getByText(/^The tilted view:/)).toBeVisible();
+  const p = plotPalette(false);
+  // The parts of the drawing in the lower and the upper band's filaments.
+  const bands = () =>
+    d.locator(".lace-workshop-canvas").evaluate(
+      (c: HTMLCanvasElement, inks) => {
+        const px = c.getContext("2d")!.getImageData(0, 0, c.width, c.height);
+        return inks.map((ink) => {
+          let n = 0;
+          for (let i = 0; i < px.data.length; i += 4)
+            if (ink.every((v, k) => Math.abs(px.data[i + k] - v) < 2)) n++;
+          return n / (c.width * c.height);
+        });
+      },
+      [2, 3].map((f) => {
+        const ink = filamentInk(p, f);
+        return [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16));
+      }),
+    );
+  const [low, high] = await bands();
+  expect(Math.min(low, high)).toBeGreaterThan(0.01);
+  // Eight terraces put more of the plaque in the upper band, and only the drawing
+  // has them yet.
+  await field(d, "Terraces").fill("8");
+  await expect(d.getByTestId("landing-note")).toContainText("8 landings");
+  await expect(d.getByRole("button", { name: /^Save 3MF/ })).toBeDisabled();
+  await expect.poll(async () => (await bands())[1]).toBeGreaterThan(1.2 * high);
+  expect((await bands())[0]).toBeGreaterThan(0.001);
+  // One of the draft's own is picked, and the rest fade.
+  await slide(d, "Show a landing", 7);
+  await expect.poll(async () => (await bands())[0]).toBeLessThan(0.0005);
+  expect((await bands())[1]).toBeGreaterThan(0);
 });
 
 test("the section tells what stands at a place and why", async ({ page }) => {

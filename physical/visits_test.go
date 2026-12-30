@@ -388,6 +388,25 @@ func TestVisitsContrast(t *testing.T) {
 	}
 }
 
+// Densities no one would choose, but a link may hold, still make heights.
+func TestVisitsAtTheEndsOfTheirRange(t *testing.T) {
+	for _, d := range []Visits{{Contrast: 1e-310}, {Contrast: 5e-324, Terraces: 3}, {Contrast: 1e9, Full: 1e-320}, {Contrast: 5e-324, Full: 1e9}} {
+		d.High, d.Blur = 6, 2
+		s := builtVisits(t, visitsRequest(t, cliffordMap(), d))
+		if !s.Validated || !(s.Top > 6) || s.Top > 7.6+1e-9 || !(s.VisitReport.Single > 0) {
+			t.Fatalf("contrast %g, full %g: top %g, one visit %g, valid %v", d.Contrast, d.Full, s.Top, s.VisitReport.Single, s.Validated)
+		}
+		if top, ok := heightsOf(s.Solid)(-58i); !ok || top != 1.6 {
+			t.Fatalf("contrast %g, full %g: the ground stands at %g", d.Contrast, d.Full, top)
+		}
+	}
+	// As the contrast sinks past what a quotient can hold, a share moves smoothly on.
+	a, b := (&Visits{Contrast: 1e-305}).share(.01, 20), (&Visits{Contrast: 1e-309}).share(.01, 20)
+	if math.Abs(a-b) > 1e-3 || !(a < b) || !(b < 1) {
+		t.Fatalf("%g, then %g", a, b)
+	}
+}
+
 // A chosen full density cuts denser places off level, and says how much of the plaque.
 func TestVisitsSaturate(t *testing.T) {
 	q := visitsRequest(t, cliffordMap(), Visits{High: 6, Blur: 2, Full: 1})
@@ -615,7 +634,7 @@ func gridOfVisits(t *testing.T, q PlanarSolidRequest) *densityGrid {
 		g.rho[k] = d.share(v, r.Full)
 	}
 	least := q.Profile.XYDetail
-	clearSpecks(g, d.Terraces, int(math.Ceil(math.Pi/4*least*least/(q.Grid*q.Grid))))
+	clearSpecks(g, d.Terraces, int(math.Ceil(math.Pi/4*least*least/(q.Grid*q.Grid))), 57)
 	return g
 }
 
@@ -702,14 +721,62 @@ func TestVisitsInCroppedTerraces(t *testing.T) {
 	}
 }
 
+// A crop's visits run on past its plaque. Only the specks inside its border are
+// cleared and counted, and a piece the border cuts to a speck is one of them.
+func TestVisitsClearACropsOwnSpecks(t *testing.T) {
+	q := visitsRequest(t, cliffordMap(), Visits{High: 6, Blur: 1, Contrast: 1, Iterates: 1_000_000, Terraces: 1})
+	q.Disk, q.Grid = &PlanarDisk{X: -.3, Y: .9, Radius: .2}, .25
+	r := builtVisits(t, q).VisitReport
+	o, err := q.Visits.visits(&q, 60, 57, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := o.field.spread(1, .25, densityNodes(120, .25), r.Cell*r.Cell*float64(r.Drawn)/float64(r.Counted))
+	// The pieces that stand inside the border, by their nodes, and the same of the
+	// whole grid.
+	small := func(radius float64) int {
+		left := map[int]bool{}
+		for k, v := range g.rho {
+			if cmplx.Abs(g.at(k%g.n, k/g.n)) < radius && q.Visits.share(v, r.Full) >= .5 {
+				left[k] = true
+			}
+		}
+		n := 0
+		var take func(k int) int
+		take = func(k int) int {
+			if !left[k] {
+				return 0
+			}
+			delete(left, k)
+			return 1 + take(k+1) + take(k-1) + take(k+g.n) + take(k-g.n)
+		}
+		for k := range g.rho {
+			// A spot as wide as the finest wall, by its area.
+			if size := take(k); size > 0 && float64(size)*.25*.25 < math.Pi/4*q.Profile.XYDetail*q.Profile.XYDetail {
+				n++
+			}
+		}
+		return n
+	}
+	on, all := small(57), small(math.Inf(1))
+	if on < 5 || all < on+5 {
+		t.Fatalf("a crop with %d specks on it, %d in all, tells nothing", on, all)
+	}
+	if r.Removed != on {
+		t.Fatalf("%d islands told, want the %d on the plaque of %d", r.Removed, on, all)
+	}
+}
+
 // Islands and pits smaller than a printed spot take the level around them.
 func TestVisitsClearSpecks(t *testing.T) {
-	n := 41
+	// Nodes count from 10 inside the grid, whose middle is (20, 20).
+	n := 61
 	g := &densityGrid{n: n, step: 1, rho: make([]float64, n*n)}
+	at := func(i, j int) *float64 { return &g.rho[(j+10)*n+i+10] }
 	set := func(i0, j0, i1, j1 int, v float64) {
 		for j := j0; j < j1; j++ {
 			for i := i0; i < i1; i++ {
-				g.rho[j*n+i] = v
+				*at(i, j) = v
 			}
 		}
 	}
@@ -722,15 +789,21 @@ func TestVisitsClearSpecks(t *testing.T) {
 	set(15, 15, 21, 20, 1)
 	set(32, 32, 34, 34, 1)
 	set(30, 10, 33, 13, .5) // nine, just enough
-	removed, filled, changed := clearSpecks(g, 2, 9)
-	if removed != 2 || filled != 1 {
+	// Where the terraces end, 26 from the middle: an island of 16 with 6 inside, one of
+	// 4 outside, and a hole of 4 with one outside, which leaves it open.
+	set(37, 37, 41, 41, 1)
+	set(0, 39, 2, 41, 1)
+	set(34, 0, 41, 8, .5)
+	set(37, 1, 39, 3, 0)
+	removed, filled, changed := clearSpecks(g, 2, 9, 26)
+	if removed != 3 || filled != 1 {
 		t.Fatalf("%d removed, %d filled", removed, filled)
 	}
-	if changed != 4+6+4 {
+	if changed != 4+6+4+6 {
 		t.Fatalf("%d nodes changed", changed)
 	}
-	band := func(i, j int) int { return bandOf(g.rho[j*n+i], 2) }
-	for _, c := range []struct{ i, j, want int }{{5, 5, 1}, {12, 7, 0}, {6, 15, 1}, {17, 17, 2}, {32, 32, 0}, {20, 5, 1}, {30, 5, 0}, {31, 11, 1}} {
+	band := func(i, j int) int { return bandOf(*at(i, j), 2) }
+	for _, c := range []struct{ i, j, want int }{{5, 5, 1}, {12, 7, 0}, {6, 15, 1}, {17, 17, 2}, {32, 32, 0}, {20, 5, 1}, {30, 5, 0}, {31, 11, 1}, {38, 38, 0}, {40, 40, 2}, {0, 40, 2}, {37, 2, 0}} {
 		if got := band(c.i, c.j); got != c.want {
 			t.Errorf("node %d, %d in band %d, want %d", c.i, c.j, got, c.want)
 		}

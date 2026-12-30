@@ -218,13 +218,6 @@ export function placeAlong(all: VisitPlace[], at: number | undefined) {
   return all[Math.round(Math.max(0, Math.min(1, at)) * (all.length - 1))];
 }
 
-// physical.Visits.share: a density's part of the high rise.
-export const visitShare = (r: VisitReport, density: number) =>
-  Math.min(
-    1,
-    Math.log1p(density / r.contrast) / Math.log1p(r.full / r.contrast),
-  );
-
 const mm = (v: number) => `${readout(v, 3)} mm`;
 export const perCell = (v: number) => `${readout(v, 3)} per cell`;
 
