@@ -84,7 +84,8 @@ func walked(v engine.Attractor, n int) []complex128 {
 func TestVisitsAreCounted(t *testing.T) {
 	for _, v := range []engine.Attractor{cliffordMap(), dejongMap(), henonMap()} {
 		for _, disk := range []PlanarDisk{{Radius: 2.5}, {X: .3, Y: .2, Radius: .4}} {
-			f, err := countVisits(v, 30_000, disk, 60, 57/disk.Radius, .7, 61, nil)
+			off := complex(.13, -.21)
+			f, err := countVisits(v, 30_000, disk, 60, 57/disk.Radius, .7, 61, off, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -93,7 +94,7 @@ func TestVisitsAreCounted(t *testing.T) {
 			}
 			edges := make([]float64, f.Side+1)
 			for i := range edges {
-				edges[i] = (float64(i) - float64(f.Side)/2) * .7
+				edges[i] = (float64(i) - float64(f.Side)/2) * .7 // about off
 			}
 			want := make([]uint32, f.Side*f.Side)
 			on := 0
@@ -103,8 +104,8 @@ func TestVisitsAreCounted(t *testing.T) {
 					on++
 				}
 				// The last edge at or below it.
-				i, _ := slices.BinarySearch(edges, math.Nextafter(real(x), math.Inf(1)))
-				j, _ := slices.BinarySearch(edges, math.Nextafter(imag(x), math.Inf(1)))
+				i, _ := slices.BinarySearch(edges, math.Nextafter(real(x-off), math.Inf(1)))
+				j, _ := slices.BinarySearch(edges, math.Nextafter(imag(x-off), math.Inf(1)))
 				if i >= 1 && i <= f.Side && j >= 1 && j <= f.Side {
 					want[(j-1)*f.Side+i-1]++
 				}
@@ -126,7 +127,7 @@ func TestVisitsAreCounted(t *testing.T) {
 // rim to the plaque. The quarter turn's four places lie at ±½ about its center.
 func TestVisitsOnAnEdge(t *testing.T) {
 	// ½ is the edge between the bins centered on 0 and 1.
-	f, err := countVisits(turningMap(), 4000, PlanarDisk{X: .5, Y: -.5, Radius: math.Sqrt2 / 2}, math.Sqrt2/2, 1, 1, 1, nil)
+	f, err := countVisits(turningMap(), 4000, PlanarDisk{X: .5, Y: -.5, Radius: math.Sqrt2 / 2}, math.Sqrt2/2, 1, 1, 1, 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +155,7 @@ func TestVisitsAreKeptByTheBlur(t *testing.T) {
 		if q%2 != 1 || q > 1 && float64(q)*c.step > c.blur/6 {
 			t.Fatalf("bins of %d steps", q)
 		}
-		f, err := countVisits(v, 20_000, PlanarDisk{Radius: 2.5}, 60, 57/2.5, float64(q)*c.step, 60+c.blur, nil)
+		f, err := countVisits(v, 20_000, PlanarDisk{Radius: 2.5}, 60, 57/2.5, float64(q)*c.step, 60+c.blur, complex(.4*c.step, .2*c.step), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -618,6 +619,51 @@ func gridOfVisits(t *testing.T, q PlanarSolidRequest) *densityGrid {
 	return g
 }
 
+// Bambu Studio looks along the axes and diagonals through a solid's middle for faces
+// turned the wrong way. Its rays lose a crossing that lies on the seam of two triangles,
+// and it then takes a sound file for a broken one. No smooth relief's seams lie there.
+func TestVisitsKeepSeamsOffTheMiddle(t *testing.T) {
+	for _, c := range []struct {
+		v              engine.Attractor
+		blur, diameter float64
+	}{{cliffordMap(), 1, 120}, {dejongMap(), 1, 120}, {henonMap(), 2, 90}, {cliffordMap(), 3, 200}} {
+		q := visitsRequest(t, c.v, Visits{High: 6, Blur: c.blur, Contrast: 5, Iterates: 2_000_000})
+		q.Diameter = c.diameter
+		s := builtVisits(t, q)
+		z, crossed := s.Top/2, 0
+		for k := range 8 {
+			along := cmplx.Rect(1, float64(k)*math.Pi/4)
+			for i := 0; i < len(s.Solid.T); i += 3 {
+				a, b, e := s.Solid.vertex(s.Solid.T[i]), s.Solid.vertex(s.Solid.T[i+1]), s.Solid.vertex(s.Solid.T[i+2])
+				if max(a[2], b[2], e[2]) < z || min(a[2], b[2], e[2]) > z {
+					continue
+				}
+				// In the plane across the ray: how far to its left, and how high.
+				at := func(p [3]float64) complex128 {
+					return complex(imag(complex(p[0], p[1])*cmplx.Conj(along)), p[2]-z)
+				}
+				A, B, E := at(a), at(b), at(e)
+				u, v, w := cross(B, E), cross(E, A), cross(A, B)
+				area := u + v + w
+				if math.Abs(area) < 1e-12 {
+					continue
+				}
+				least := min(u/area, v/area, w/area)
+				ahead := (u*real(complex(a[0], a[1])*cmplx.Conj(along)) + v*real(complex(b[0], b[1])*cmplx.Conj(along)) + w*real(complex(e[0], e[1])*cmplx.Conj(along))) / area
+				if least < -1e-9 || ahead < 0 {
+					continue
+				}
+				if crossed++; least < 1e-4 {
+					t.Fatalf("%s, %g mm: looking %d eighths round, a seam is crossed %.4g mm out", c.v.Map, c.diameter, k, ahead)
+				}
+			}
+		}
+		if crossed == 0 {
+			t.Errorf("%s: nothing stands at half height on any of these lines", c.v.Map)
+		}
+	}
+}
+
 // Terraces of a crop stop at the border, whose floor is bare, on the solid and in its
 // section alike.
 func TestVisitsInCroppedTerraces(t *testing.T) {
@@ -748,10 +794,18 @@ func TestVisitsDraft(t *testing.T) {
 	if one := s.VisitReport; math.Abs(one.Single-6*math.Log1p(3/(math.Pi*9)*one.Cell*one.Cell/200)/math.Log1p(one.Full)) > 1e-9 {
 		t.Fatalf("one visit stands %g", one.Single)
 	}
-	d.Contrast, d.Terraces = 4, 5
 	before := walks.Load()
+	d.Contrast, d.High = 4, 9
+	if builtVisits(t, visitsRequest(t, cliffordMap(), d)); walks.Load() != before {
+		t.Fatal("counted again for another contrast")
+	}
+	// Terraces stand on bins of their own.
+	d.Terraces = 5
+	builtVisits(t, visitsRequest(t, cliffordMap(), d))
+	before = walks.Load()
+	d.Terraces = 7
 	if builtVisits(t, visitsRequest(t, cliffordMap(), d)).ClimbReport == nil || walks.Load() != before {
-		t.Fatalf("counted again for another contrast")
+		t.Fatal("counted again for more terraces")
 	}
 	v := cliffordMap()
 	v.A = -1.5

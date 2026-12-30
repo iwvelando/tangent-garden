@@ -204,20 +204,22 @@ func densityAt(lines []densityLine, x complex128, h float64) float64 {
 }
 
 // densityGrid is the field at the nodes of a square grid centered on the
-// plaque, row by row, computed out to a radius.
+// plaque, or off it by off, row by row, computed out to a radius.
 type densityGrid struct {
 	n    int
 	step float64
 	rho  []float64
+	off  complex128
 }
 
 func (g *densityGrid) at(i, j int) complex128 {
 	m := float64(g.n-1) / 2
-	return complex((float64(i)-m)*g.step, (float64(j)-m)*g.step)
+	return complex((float64(i)-m)*g.step, (float64(j)-m)*g.step) + g.off
 }
 
 // between is the field at a point by its cell's corners.
 func (g *densityGrid) between(x complex128) float64 {
+	x -= g.off
 	mid := float64(g.n-1) / 2
 	u, v := real(x)/g.step+mid, imag(x)/g.step+mid
 	i, j := max(0, min(g.n-2, int(u))), max(0, min(g.n-2, int(v)))

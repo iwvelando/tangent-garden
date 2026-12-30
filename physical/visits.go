@@ -50,6 +50,14 @@ const (
 	visitTurns = 180
 )
 
+// seamless is how far a smooth relief's grid stands from the plaque's middle, in steps
+// across and up. A node there would put the seams of its triangles along the lines
+// through the middle, across, up and on both diagonals. Bambu Studio 2.9 looks along
+// just those for faces turned the wrong way (MeshDiagnostics.cpp), loses the crossings
+// that lie on a seam and reports a sound file as reversed. This keeps all four a fifth
+// of a step or more from any seam. A terrace's walls follow no grid.
+var seamless = [2]float64{0.4, 0.2}
+
 // Visits asks for an iterated map's visits in relief.
 //
 //   - High is the rise above the floor at full density, in millimeters.
@@ -127,7 +135,7 @@ func (r *VisitReport) section(turn int) func(u float64) float64 {
 // whatever is made of them.
 //
 // Bin (i, j) is the half-open square of side Bin centered at ((i − m)·Bin,
-// (j − m)·Bin) millimeters from the plaque's center, m = (Side − 1)/2, rightward and
+// (j − m)·Bin) + Off millimeters from the plaque's center, m = (Side − 1)/2, rightward and
 // upward as the study's x and y run; Counts holds them row by row from the lower left.
 // A millimeter is 1/Scale of the study's units, and the plaque's center is its Disk's.
 //
@@ -139,6 +147,7 @@ type VisitField struct {
 	Scale  float64
 	Radius float64
 	Bin    float64
+	Off    complex128
 	Side   int
 	Counts []uint32
 	// Counted visits were followed, On of them on the plaque, and Escape is the iterate
@@ -149,19 +158,21 @@ type VisitField struct {
 // Holds says whether bin (i, j)'s center lies on the plaque.
 func (f *VisitField) Holds(i, j int) bool {
 	m := float64(f.Side-1) / 2
-	return math.Hypot((float64(i)-m)*f.Bin, (float64(j)-m)*f.Bin) <= f.Radius
+	return cmplx.Abs(complex((float64(i)-m)*f.Bin, (float64(j)-m)*f.Bin)+f.Off) <= f.Radius
 }
 
 // walks counts the orbits followed, for tests of what a draft keeps.
 var walks atomic.Int64
 
 // countVisits counts n visits in bins of the given side, out to reach millimeters from
-// the center of a plaque of radius R that shows the disk at scale.
-func countVisits(v engine.Attractor, n int, disk PlanarDisk, R, scale, bin, reach float64, tell func(Stage)) (*VisitField, error) {
+// the center of a plaque of radius R that shows the disk at scale. The middle bin is
+// centered off from the plaque's middle.
+func countVisits(v engine.Attractor, n int, disk PlanarDisk, R, scale, bin, reach float64, off complex128, tell func(Stage)) (*VisitField, error) {
 	walks.Add(1)
 	side := 2*int(math.Ceil(reach/bin)) + 1
-	f := &VisitField{Disk: disk, Scale: scale, Radius: R, Bin: bin, Side: side, Counts: make([]uint32, side*side)}
-	middle, span := float64(side-1)/2+0.5, float64(side)
+	f := &VisitField{Disk: disk, Scale: scale, Radius: R, Bin: bin, Off: off, Side: side, Counts: make([]uint32, side*side)}
+	span := float64(side)
+	left, below := span/2-real(off)/bin, span/2-imag(off)/bin
 	start, told, every := time.Now(), 0, max(1_000_000, n/200)
 	var err error
 	f.Counted, f.Escape, err = v.Walk(n, func(p engine.Vec) {
@@ -169,7 +180,7 @@ func countVisits(v engine.Attractor, n int, disk PlanarDisk, R, scale, bin, reac
 		if float64(x*x)+float64(y*y) <= R*R {
 			f.On++
 		}
-		if i, j := x/bin+middle, y/bin+middle; i >= 0 && j >= 0 && i < span && j < span {
+		if i, j := x/bin+left, y/bin+below; i >= 0 && j >= 0 && i < span && j < span {
 			f.Counts[int(j)*side+int(i)]++
 		}
 		if told++; tell != nil && told%every == 0 && told < n {
@@ -195,7 +206,7 @@ func binSteps(blur, step float64) int {
 // its bin's middle by the kernel (1 − r²/blur²)², and divided by a node's area. The
 // shares add up to 1. The bins are a whole odd number of steps wide.
 func (f *VisitField) spread(blur, step float64, n int, unit float64) *densityGrid {
-	g := &densityGrid{n: n, step: step, rho: make([]float64, n*n)}
+	g := &densityGrid{n: n, step: step, rho: make([]float64, n*n), off: f.Off}
 	type share struct {
 		i, j int
 		w    float64
@@ -234,6 +245,7 @@ func (f *VisitField) spread(blur, step float64, n int, unit float64) *densityGri
 // point.
 func (f *VisitField) near(x complex128, blur float64) int {
 	m := float64(f.Side-1) / 2
+	x -= f.Off
 	u, v, r := real(x)/f.Bin+m, imag(x)/f.Bin+m, blur/f.Bin
 	n := 0
 	for j := max(0, int(math.Ceil(v-r))); j <= min(f.Side-1, int(math.Floor(v+r))); j++ {
@@ -359,6 +371,10 @@ var lastVisits struct {
 // plaque's radius and the drawing's, in millimeters.
 func (d *Visits) visits(q *PlanarSolidRequest, R, rho float64, tell func(Stage)) (*visited, error) {
 	bin := float64(binSteps(d.Blur, q.Grid)) * q.Grid
+	off := complex(0, 0)
+	if d.Terraces == 0 {
+		off = complex(seamless[0]*q.Grid, seamless[1]*q.Grid)
+	}
 	// Room for this blur and those a slider passes next.
 	reach := R + math.Exp2(math.Ceil(math.Log2(d.Blur)))
 	n := d.Iterates
@@ -371,7 +387,7 @@ func (d *Visits) visits(q *PlanarSolidRequest, R, rho float64, tell func(Stage))
 	if err != nil {
 		return nil, err
 	}
-	key := fmt.Sprint(bin, reach, n, R, rho, string(disk), string(q.Source.Studies[0]))
+	key := fmt.Sprint(bin, off, reach, n, R, rho, string(disk), string(q.Source.Studies[0]))
 	if d.Draft && lastVisits.key == key {
 		return lastVisits.visited, nil
 	}
@@ -391,7 +407,7 @@ func (d *Visits) visits(q *PlanarSolidRequest, R, rho float64, tell func(Stage))
 			n = min(n, draftVisits)
 		}
 	}
-	if o.field, err = countVisits(o.study.Curve.Attractor, n, o.disk, R, rho/o.disk.Radius, bin, reach, tell); err != nil {
+	if o.field, err = countVisits(o.study.Curve.Attractor, n, o.disk, R, rho/o.disk.Radius, bin, reach, off, tell); err != nil {
 		return nil, err
 	}
 	if d.Draft {
