@@ -236,6 +236,11 @@ func longest(pts []complex128, t [3]int32) (k int, long float64) {
 // large cap can end it first (#658). Each flip removes a flat triangle and
 // makes none, so this ends; a triangulation with no flat triangle is left
 // as it is.
+//
+// A flat triangle left with no area at all, which no solid may hold, then
+// takes a flip that only gives both new ones an area. That is where a run
+// goes straight on for so long that whatever lies across from it is flat for
+// its length too (#972).
 func unflatten(pts []complex128, tris [][3]int32) {
 	var flats []int
 	for i, t := range tris {
@@ -253,10 +258,12 @@ func unflatten(pts []complex128, tris [][3]int32) {
 			edge[[2]int32{t[k], t[(k+1)%3]}] = slot{i, k}
 		}
 	}
-	// give replaces triangle i, when it is flat and may be.
-	give := func(i int) bool {
+	twice := func(t [3]int32) float64 { return cross(pts[t[1]]-pts[t[0]], pts[t[2]]-pts[t[0]]) }
+	// give replaces triangle i, when it is flat and may be. The last time it is
+	// one with no area.
+	give := func(i int, last bool) bool {
 		t := tris[i]
-		if !flat(pts, t) {
+		if !flat(pts, t) || last && twice(t) >= 2*noArea {
 			return false
 		}
 		// The longest side, from a to b, and the corner c across it.
@@ -268,7 +275,12 @@ func unflatten(pts []complex128, tris [][3]int32) {
 		}
 		d := tris[s.t][(s.k+2)%3]
 		n1, n2 := [3]int32{c, a, d}, [3]int32{d, b, c}
-		if flat(pts, tris[s.t]) {
+		if last {
+			// Well clear of none, since a solid adds the products up its own way.
+			if math.Min(twice(n1), twice(n2)) < 4*noArea {
+				return false
+			}
+		} else if flat(pts, tris[s.t]) {
 			// Two flat triangles back to back on one straight run, as where
 			// a polygon pinches (#768): their other diagonal leaves two flat
 			// ones with shorter long sides, each against a neighbor of its
@@ -295,11 +307,13 @@ func unflatten(pts []complex128, tris [][3]int32) {
 	}
 	// Flat triangles side by side on one straight run give way only from
 	// the outside in, so the list is gone through until nothing gives.
-	for again := true; again; {
-		again = false
-		for _, i := range flats {
-			if give(i) {
-				again = true
+	for _, last := range []bool{false, true} {
+		for again := true; again; {
+			again = false
+			for _, i := range flats {
+				if give(i, last) {
+					again = true
+				}
 			}
 		}
 	}

@@ -153,7 +153,7 @@ func TestDensityReport(t *testing.T) {
 			d := *q.Density
 			d.Blur, q.Density = h, &d
 			ls, r := gather(t, q)
-			g := sampleDensity(ls, h, 0.3, 60, 401)
+			g := sampleDensity(ls, h, 0.3, 60, 401, 0)
 			fmt.Fprintf(&b, "  %.0f: %.2f", h, slices.Max(g.rho)/r.Even)
 		}
 		fmt.Printf("%-9s%s\n", n, b.String())
@@ -161,9 +161,9 @@ func TestDensityReport(t *testing.T) {
 
 	fmt.Println("\nheights against a 0.05 mm-grid truth along random points, by grid step, envelope")
 	ls, _ := gather(t, cases["envelope"])
-	peak := slices.Max(sampleDensity(ls, 2, 0.3, 60, 401).rho)
+	peak := slices.Max(sampleDensity(ls, 2, 0.3, 60, 401, 0).rho)
 	for _, step := range []float64{0.8, 0.6, 0.4, 0.3, 0.2} {
-		g := sampleDensity(ls, 2, step, 60, 2*int(math.Ceil(60/step))+1)
+		g := sampleDensity(ls, 2, step, 60, 2*int(math.Ceil(60/step))+1, 0)
 		worst, sum, count := 0.0, 0.0, 0
 		for k := range 20000 {
 			x := cmplx.Rect(56*math.Sqrt(float64(k)/20000), 2.399963*float64(k))

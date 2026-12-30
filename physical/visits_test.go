@@ -638,9 +638,46 @@ func gridOfVisits(t *testing.T, q PlanarSolidRequest) *densityGrid {
 	return g
 }
 
-// Bambu Studio looks along the axes and diagonals through a solid's middle for faces
-// turned the wrong way. Its rays lose a crossing that lies on the seam of two triangles,
-// and it then takes a sound file for a broken one. No smooth relief's seams lie there.
+// keepsSeamsOffTheMiddle looks out from the middle of a solid at half its height, along
+// the axes and diagonals, as Bambu Studio does for faces turned the wrong way. Its rays
+// lose a crossing that lies on the seam of two triangles, and it then takes a sound file
+// for a broken one. No smooth relief's seams lie there.
+func keepsSeamsOffTheMiddle(t *testing.T, s *PlanarSolid) {
+	t.Helper()
+	z, crossed := s.Top/2, 0
+	for k := range 8 {
+		along := cmplx.Rect(1, float64(k)*math.Pi/4)
+		for i := 0; i < len(s.Solid.T); i += 3 {
+			a, b, e := s.Solid.vertex(s.Solid.T[i]), s.Solid.vertex(s.Solid.T[i+1]), s.Solid.vertex(s.Solid.T[i+2])
+			if max(a[2], b[2], e[2]) < z || min(a[2], b[2], e[2]) > z {
+				continue
+			}
+			// In the plane across the ray: how far to its left, and how high.
+			at := func(p [3]float64) complex128 {
+				return complex(imag(complex(p[0], p[1])*cmplx.Conj(along)), p[2]-z)
+			}
+			A, B, E := at(a), at(b), at(e)
+			u, v, w := cross(B, E), cross(E, A), cross(A, B)
+			area := u + v + w
+			if math.Abs(area) < 1e-12 {
+				continue
+			}
+			least := min(u/area, v/area, w/area)
+			ahead := (u*real(complex(a[0], a[1])*cmplx.Conj(along)) + v*real(complex(b[0], b[1])*cmplx.Conj(along)) + w*real(complex(e[0], e[1])*cmplx.Conj(along))) / area
+			if least < -1e-9 || ahead < 0 {
+				continue
+			}
+			if crossed++; least < 1e-4 {
+				t.Errorf("%g mm: looking %d eighths round, a seam is crossed %.4g mm out", 2*s.Radius, k, ahead)
+				return
+			}
+		}
+	}
+	if crossed == 0 {
+		t.Error("nothing stands at half height on any of these lines")
+	}
+}
+
 func TestVisitsKeepSeamsOffTheMiddle(t *testing.T) {
 	for _, c := range []struct {
 		v              engine.Attractor
@@ -648,38 +685,7 @@ func TestVisitsKeepSeamsOffTheMiddle(t *testing.T) {
 	}{{cliffordMap(), 1, 120}, {dejongMap(), 1, 120}, {henonMap(), 2, 90}, {cliffordMap(), 3, 200}} {
 		q := visitsRequest(t, c.v, Visits{High: 6, Blur: c.blur, Contrast: 5, Iterates: 2_000_000})
 		q.Diameter = c.diameter
-		s := builtVisits(t, q)
-		z, crossed := s.Top/2, 0
-		for k := range 8 {
-			along := cmplx.Rect(1, float64(k)*math.Pi/4)
-			for i := 0; i < len(s.Solid.T); i += 3 {
-				a, b, e := s.Solid.vertex(s.Solid.T[i]), s.Solid.vertex(s.Solid.T[i+1]), s.Solid.vertex(s.Solid.T[i+2])
-				if max(a[2], b[2], e[2]) < z || min(a[2], b[2], e[2]) > z {
-					continue
-				}
-				// In the plane across the ray: how far to its left, and how high.
-				at := func(p [3]float64) complex128 {
-					return complex(imag(complex(p[0], p[1])*cmplx.Conj(along)), p[2]-z)
-				}
-				A, B, E := at(a), at(b), at(e)
-				u, v, w := cross(B, E), cross(E, A), cross(A, B)
-				area := u + v + w
-				if math.Abs(area) < 1e-12 {
-					continue
-				}
-				least := min(u/area, v/area, w/area)
-				ahead := (u*real(complex(a[0], a[1])*cmplx.Conj(along)) + v*real(complex(b[0], b[1])*cmplx.Conj(along)) + w*real(complex(e[0], e[1])*cmplx.Conj(along))) / area
-				if least < -1e-9 || ahead < 0 {
-					continue
-				}
-				if crossed++; least < 1e-4 {
-					t.Fatalf("%s, %g mm: looking %d eighths round, a seam is crossed %.4g mm out", c.v.Map, c.diameter, k, ahead)
-				}
-			}
-		}
-		if crossed == 0 {
-			t.Errorf("%s: nothing stands at half height on any of these lines", c.v.Map)
-		}
+		keepsSeamsOffTheMiddle(t, builtVisits(t, q))
 	}
 }
 

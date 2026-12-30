@@ -229,12 +229,13 @@ func (g *densityGrid) between(x complex128) float64 {
 }
 
 // sampleDensity evaluates the field, exactly, at every node within radius of
-// a grid of n nodes a side. Each line visits only the nodes its kernel
-// reaches, row by row.
-func sampleDensity(lines []densityLine, h, step, radius float64, n int) *densityGrid {
-	g := &densityGrid{n: n, step: step, rho: make([]float64, n*n)}
+// the plaque's middle, on a grid of n nodes a side that stands off it by off.
+// Each line visits only the nodes its kernel reaches, row by row.
+func sampleDensity(lines []densityLine, h, step, radius float64, n int, off complex128) *densityGrid {
+	g := &densityGrid{n: n, step: step, rho: make([]float64, n*n), off: off}
 	mid := float64(n-1) / 2
-	index := func(v float64) float64 { return v/step + mid }
+	column := func(x float64) float64 { return (x-real(off))/step + mid }
+	row := func(y float64) float64 { return (y-imag(off))/step + mid }
 	for _, l := range lines {
 		k := l.kernel()
 		if k.l == 0 {
@@ -243,8 +244,8 @@ func sampleDensity(lines []densityLine, h, step, radius float64, n int) *density
 		y0, y1 := math.Min(imag(l.a), imag(l.b))-h, math.Max(imag(l.a), imag(l.b))+h
 		x0, x1 := math.Min(real(l.a), real(l.b))-h, math.Max(real(l.a), real(l.b))+h
 		slant := math.Abs(imag(k.e))
-		for j := max(0, int(math.Ceil(index(y0)))); j <= min(n-1, int(math.Floor(index(y1)))); j++ {
-			y := (float64(j) - mid) * step
+		for j := max(0, int(math.Ceil(row(y0)))); j <= min(n-1, int(math.Floor(row(y1)))); j++ {
+			y := (float64(j)-mid)*step + imag(off)
 			if math.Abs(y) > radius {
 				continue
 			}
@@ -255,8 +256,8 @@ func sampleDensity(lines []densityLine, h, step, radius float64, n int) *density
 				at := real(l.a) + (y-imag(l.a))*real(k.e)/imag(k.e)
 				lo, hi = math.Max(lo, at-h/slant), math.Min(hi, at+h/slant)
 			}
-			for i := max(0, int(math.Ceil(index(lo)))); i <= min(n-1, int(math.Floor(index(hi)))); i++ {
-				g.rho[j*n+i] += l.w * k.at(complex((float64(i)-mid)*step, y), h)
+			for i := max(0, int(math.Ceil(column(lo)))); i <= min(n-1, int(math.Floor(column(hi)))); i++ {
+				g.rho[j*n+i] += l.w * k.at(complex((float64(i)-mid)*step+real(off), y), h)
 			}
 		}
 	}
@@ -372,7 +373,7 @@ func (d *Density) strayShare(loose []densityLine, r, even float64) float64 {
 	}
 	step := math.Max(d.Blur/3, r/100)
 	most := 0.0
-	for _, v := range sampleDensity(loose, d.Blur, step, r, 2*int(math.Ceil(r/step))+1).rho {
+	for _, v := range sampleDensity(loose, d.Blur, step, r, 2*int(math.Ceil(r/step))+1, 0).rho {
 		most = math.Max(most, math.Abs(v))
 	}
 	return most / full * slope
@@ -704,7 +705,7 @@ func densitySource(q PlanarSolidRequest, rho float64) (*densityPlan, error) {
 // over the disk that holds the drawing whatever part of it the plaque shows.
 func crowded(lines []densityLine, r, h float64) float64 {
 	step := math.Max(h/5, r/200)
-	rho := sampleDensity(lines, h, step, r+h, 2*int(math.Ceil((r+h)/step))+1).rho
+	rho := sampleDensity(lines, h, step, r+h, 2*int(math.Ceil((r+h)/step))+1, 0).rho
 	slices.Sort(rho)
 	sum := 0.0
 	for _, v := range rho {
@@ -781,7 +782,7 @@ func buildDensity(q PlanarSolidRequest, lim Limits) (*PlanarSolid, error) {
 	}
 	lines, r := src.lines, src.report
 	lap("source")
-	g := sampleDensity(lines, d.Blur, q.Grid, R+2*q.Grid, n)
+	g := sampleDensity(lines, d.Blur, q.Grid, R+2*q.Grid, n, offMiddle(q.Grid))
 	lap("field")
 	s := &PlanarSolid{Radius: R, Grid: q.Grid, Tolerance: q.Tolerance, Disk: src.disk, Automatic: src.automatic, Scale: src.scale, Clip: R, DensityReport: r,
 		Levels: Levels{Rest: q.Design.Floor, Plan: q.Design.Floor + d.High},
