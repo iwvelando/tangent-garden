@@ -1333,3 +1333,24 @@ func TestFlowFillingRunsAlongTheLowerLine(t *testing.T) {
 		t.Errorf("%d low walls cross the filling", nicks)
 	}
 }
+
+// Inside a line's own tight turn a filled place stands as high as the side it is nearest,
+// though the far side lies lower and within reach.
+func TestFillingTakesTheNearestOfOnePass(t *testing.T) {
+	const r, n = 1.6, 64
+	var turn turnPiece
+	var leg turnLeg
+	for k := range n + 1 {
+		leg.points = append(leg.points, turnPoint{x: cmplx.Rect(r, 1.9*math.Pi*float64(k)/n), s: float64(k) / n, known: true})
+	}
+	turn.legs = []turnLeg{leg}
+	_, up, _, _ := turn.strokes(20, 1e-3, 10)
+	c := newClimbField(up[0], 1, 20, 24, 1, true, 22, 1.6, 1, 11, 0, nil)
+	for _, u := range []float64{.3, .5, .7} {
+		x := cmplx.Rect(.35, 1.9*math.Pi*u)
+		l, z := c.winner(x)
+		if want := 2.6 + 10*u; l == 0 || math.Abs(z-want) > .1 {
+			t.Errorf("beside %.1f of the turn it stands %.2f mm high, not %.2f", u, z, want)
+		}
+	}
+}

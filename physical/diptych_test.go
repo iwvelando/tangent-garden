@@ -131,6 +131,10 @@ func TestPanelsOfTheIdentityAreOne(t *testing.T) {
 		if want := s[0].Levels.Rest + 1 + 12*float64(i)/9; math.Abs(m.Top-want) > .1+1e-9 {
 			t.Errorf("%s stands %.3f mm high, not %.3f", m.Name, m.Top, want)
 		}
+		// Every line starts on one it crosses, which is not drawn as it is.
+		if len(m.Same) > 0 || m.Passes != 1 {
+			t.Errorf("%s is drawn as %v, %d times", m.Name, m.Same, m.Passes)
+		}
 	}
 }
 
@@ -249,6 +253,10 @@ func TestPanelsOfAClippedBranch(t *testing.T) {
 	if len(m.Breaks) != 2 || m.Breaks[0].Reason != "clipped" || math.Abs(m.Breaks[0].To+8*math.Pi) > 1e-4 || math.Abs(m.Breaks[1].From-8*math.Pi) > 1e-4 {
 		t.Errorf("the vertical line breaks at %v", m.Breaks)
 	}
+	// The source's frame holds what is drawn of it, not the line's whole length.
+	if f := r[0].Frames[0]; math.Abs(f.Radius*(s[0].Clip-2.4)/s[0].Clip/(8*math.Pi)-1) > .02 {
+		t.Errorf("the source's frame is %.2f across its middle", f.Radius)
+	}
 	// e^{iy} runs eight times round the unit circle.
 	if m.Passes != 8 {
 		t.Errorf("the vertical line's image runs %d times over itself", m.Passes)
@@ -295,6 +303,43 @@ func TestPanelsByParameter(t *testing.T) {
 	}
 	if one[0].Source.Members != 1 {
 		t.Errorf("%d lines stand", one[0].Source.Members)
+	}
+}
+
+// A line the loom cannot settle fails the panel, and is told apart from a gap in it.
+func TestPanelsOfAnUnsettledLine(t *testing.T) {
+	wild := engine.LoomRequest{Map: "square", Source: engine.LoomSource{Kind: "curve", Input: "curve", Curve: engine.Curve{Format: "parametric", X: "t", Y: "sin(1/t)", Min: 1e-9, Max: 1}}, Samples: 64, Tolerance: 5e-4, Parameter: .5}
+	s, r := buildPanel(t, hung(t, PaneSource, LoomByParameter, wild))
+	if !slices.ContainsFunc(r.Members[0].Breaks, func(b LoomBreak) bool { return b.Reason == "unresolved" }) {
+		t.Fatalf("breaks %v", r.Members[0].Breaks)
+	}
+	if c := planarCheck(t, s, "approximation"); c.Status != StatusUnresolved || s.Validated {
+		t.Errorf("%+v", c)
+	}
+	if c := planarCheck(t, s, "loom-breaks"); !strings.Contains(c.Detail, "not settled") {
+		t.Errorf("%+v", c)
+	}
+}
+
+// Lines that run together share one even wall, and what removal fills is closed: the
+// wedges where thirteen circles meet at zero stay open.
+func TestPanelWallsAndWedges(t *testing.T) {
+	shell := loomFamily("rosette", "exp-power", 24, .6)
+	shell.Degree = 5
+	for _, c := range []struct {
+		pane   string
+		loom   engine.LoomRequest
+		filled float64
+	}{{PaneSource, loomFamily("rosette", "square", 13, 1), 1}, {PaneImage, shell, 90}} {
+		q := hung(t, c.pane, LoomByLine, c.loom)
+		q.Design.Simplify = true
+		s, _ := buildPanel(t, q)
+		if s.Simplified.FilledArea > c.filled {
+			t.Errorf("%s: %.1f mm² filled", c.pane, s.Simplified.FilledArea)
+		}
+		if stripes, _, faces := roughWalls(s, 2, 20); len(stripes) > 12 || faces < 4000 {
+			t.Errorf("%s: %d stripes on %d faces", c.pane, len(stripes), faces)
+		}
 	}
 }
 
