@@ -430,7 +430,8 @@ func (d *Visits) share(v, full float64) float64 {
 		if q := x / u; !math.IsInf(q, 0) {
 			return math.Log1p(q)
 		}
-		return math.Log(x) - math.Log(u)
+		// u may be subnormal, whose logarithm amd64's math.Log gets wrong.
+		return math.Log(x/(u*0x1p200)) + 200*math.Ln2
 	}
 	return min(1, log(v)/log(full))
 }

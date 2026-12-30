@@ -539,9 +539,9 @@ test("construction lines print when chosen, and the disk's disclosure keeps the 
 });
 
 // The gallery's 3D printable filter lists exactly the 2D studies and
-// gardens Make physical is offered for: curves with a parameter, and
-// packings, inverted ones only where a circle holds the rest. A listed example
-// shows the entry; another shows none, never a disabled one.
+// gardens Make physical is offered for: every study, and packings, inverted
+// ones only where a circle holds the rest. A garden left out shows no entry,
+// never a disabled one.
 test("the 2D gallery's 3D printable filter lists where Make physical is offered", async ({
   page,
 }) => {
@@ -549,9 +549,7 @@ test("the 2D gallery's 3D printable filter lists where Make physical is offered"
   const { presets } = await import("../web/presets");
   const { gardenPresets } = await import("../web/garden/model");
   const { reliefFormats } = await import("../web/relief/formats");
-  const studies = presets.filter((p) => reliefFormats(p.config));
-  const unlisted = presets.find((p) => !reliefFormats(p.config))!;
-  expect(studies.length).toBeLessThan(presets.length);
+  expect(presets.filter((p) => !reliefFormats(p.config))).toEqual([]);
   const gardens = gardenPresets.filter((p) => !p.study.inversion || p.held);
   expect(gardens.length).toBeLessThan(gardenPresets.length);
   await page.goto("/");
@@ -561,19 +559,22 @@ test("the 2D gallery's 3D printable filter lists where Make physical is offered"
   const titles = await gallery
     .locator("[data-example-title]")
     .evaluateAll((e) => e.map((x) => (x as HTMLElement).dataset.exampleTitle!));
-  for (const p of studies) expect(titles).toContain(p.title);
+  for (const p of presets) expect(titles).toContain(p.title);
   for (const p of gardens) expect(titles).toContain(p.title);
   expect(titles).toContain("The Crown of Curvature");
-  expect(titles).not.toContain(unlisted.title);
   const strips = gardenPresets.filter((p) => p.study.inversion && !p.held);
   expect(strips.map((p) => p.title)).toEqual([
     "A rose window unrolled into a strip",
   ]);
   for (const p of strips) expect(titles).not.toContain(p.title);
   await page.keyboard.press("Escape");
-  await example(page, unlisted.title);
+  await example(page, strips[0].title);
+  const garden = page.getByRole("dialog", { name: "Apollonian garden" });
   await expect(
-    page.getByRole("button", { name: "Make physical…" }),
+    garden.getByRole("button", { name: "Export image" }),
+  ).toBeVisible();
+  await expect(
+    garden.getByRole("button", { name: "Make physical…" }),
   ).toHaveCount(0);
 });
 
