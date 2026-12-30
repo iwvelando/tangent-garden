@@ -42,6 +42,9 @@ const (
 	// PlanarLoom is a complex loom, whose source and image planes are two panels
 	// (diptych.go).
 	PlanarLoom = "loom"
+	// PlanarAttractor is one iterated map, as high as its orbit comes often to each
+	// place (visits.go).
+	PlanarAttractor = "attractor"
 	// PlanarPolylineKind is finite planar linework a consumer samples
 	// itself: polylines and whole circles, never filled regions.
 	PlanarPolylineKind = "polyline"
@@ -160,6 +163,9 @@ type PlanarSolidRequest struct {
 	// Density raises the plaque where the source's straight construction
 	// lines crowd (#774), absent for one height.
 	Density *Density `json:"density,omitempty"`
+	// Visits stands an iterated map's orbit by how often it comes to each place
+	// (#789): a map's only form, and no other source's.
+	Visits *Visits `json:"visits,omitempty"`
 	// Colors, with a climb cut into landings, saves the relief a second time
 	// with each landing's filament assigned, for Bambu Studio (#770). The
 	// portable package and its settings leave them out.
@@ -352,6 +358,9 @@ type PlanarSolid struct {
 	ClimbReport *ClimbReport `json:"climb,omitempty"`
 	// DensityReport is a line-density relief's (#774).
 	DensityReport *DensityReport `json:"density,omitempty"`
+	// VisitReport is an iterated map's (#789); cut into terraces it has a
+	// ClimbReport of its landings too.
+	VisitReport *VisitReport `json:"visits,omitempty"`
 	// Colors are a terraced climb's filaments (#770); a stepped contour's are
 	// in its own report.
 	Colors *ColorsReport `json:"colors,omitempty"`
@@ -444,11 +453,12 @@ func (q *PlanarSolidRequest) validate() error {
 		PlanarPursuit:      {RoleArms},
 		PlanarFlow:         {RoleStreamlines},
 		PlanarLoom:         {RoleThreads},
+		PlanarAttractor:    {},
 		PlanarPolylineKind: {RoleLines},
 	}
 	allowed, ok := roles[src.Kind]
 	if !ok {
-		return bad("source.kind", "Choose a curve, an engraving, a garden, a loop, a field, a pursuit, a flow, a loom or polylines.")
+		return bad("source.kind", "Choose a curve, an engraving, a garden, a loop, a field, a pursuit, a flow, a loom, an iterated map or polylines.")
 	}
 	if len(src.Name) > 120 {
 		return bad("source.name", "The source's name must be at most 120 bytes.")
@@ -516,13 +526,20 @@ func (q *PlanarSolidRequest) validate() error {
 		if q.Climb == nil {
 			return bad("climb", "Choose how high the lines stand.")
 		}
+	case PlanarAttractor:
+		if len(src.Studies) != 1 {
+			return bad("source.studies", "An iterated map is exactly one study.")
+		}
+		if q.Visits == nil {
+			return bad("visits", "Choose how high the visits stand.")
+		}
 	case PlanarPolylineKind:
 		if len(src.Polylines)+len(src.Circles) == 0 {
 			return bad("source.polylines", "Enter at least one polyline or circle.")
 		}
 	}
-	if src.Kind != PlanarCurve && src.Kind != PlanarEngraving && src.Kind != PlanarField && src.Kind != PlanarPursuit && src.Kind != PlanarFlow && len(src.Studies) > 0 {
-		return bad("source.studies", "Only a curve, an engraving, a field, a pursuit or a flow has studies.")
+	if src.Kind != PlanarCurve && src.Kind != PlanarEngraving && src.Kind != PlanarField && src.Kind != PlanarPursuit && src.Kind != PlanarFlow && src.Kind != PlanarAttractor && len(src.Studies) > 0 {
+		return bad("source.studies", "Only a curve, an engraving, a field, a pursuit, a flow or an iterated map has studies.")
 	}
 	if src.Kind != PlanarGarden && len(src.Garden) > 0 {
 		return bad("source.garden", "Only a garden has garden settings.")
@@ -562,6 +579,11 @@ func (q *PlanarSolidRequest) validate() error {
 	}
 	if q.Field != nil {
 		if err := q.Field.validate(q); err != nil {
+			return err
+		}
+	}
+	if q.Visits != nil {
+		if err := q.Visits.validate(q); err != nil {
 			return err
 		}
 	}
@@ -752,7 +774,7 @@ func decodeStudies(raws []json.RawMessage) ([]engine.Request, error) {
 		}
 		if !planarFormats[out[i].Curve.Format] {
 			return nil, &FieldError{fmt.Sprintf("source.studies.%d.curve.format", i),
-				"A relief draws curves with a parameter: parametric, Cartesian, polar, roulette, Lissajous or Fourier. Iterated maps are not admitted. An implicit curve is a field, whose levels stand, a pursuit climbs in its own time, and a vector field is a flow, whose lines stand by their time or speed."}
+				"A relief draws curves with a parameter: parametric, Cartesian, polar, roulette, Lissajous or Fourier. An iterated map's visits stand instead, by how many there are. An implicit curve is a field, whose levels stand, a pursuit climbs in its own time, and a vector field is a flow, whose lines stand by their time or speed."}
 		}
 		work += engine.Work(out[i])
 	}
@@ -1515,6 +1537,9 @@ func BuildPlanarSolid(q PlanarSolidRequest, lim Limits) (*PlanarSolid, error) {
 func BuildPlanarSolidTelling(q PlanarSolidRequest, lim Limits, tell func(Stage)) (*PlanarSolid, error) {
 	if q.Density != nil {
 		return buildDensity(q, lim)
+	}
+	if q.Visits != nil || q.Source.Kind == PlanarAttractor {
+		return buildVisits(q, lim, tell)
 	}
 	return buildPlanarSolid(q, lim, planarOptions{tell: tell})
 }

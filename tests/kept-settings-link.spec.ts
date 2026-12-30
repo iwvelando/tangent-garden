@@ -60,6 +60,7 @@ const chase = presets.findIndex(
   (p) => p.title === "Seven pursuers & an evolute",
 );
 const swing = presets.findIndex((p) => p.title === "Pendulum phase portrait");
+const clifford = presets.findIndex((p) => p.title === "Clifford attractor");
 const cassini = presets.findIndex(
   (p) => p.title === "Cassini ovals & the lemniscate",
 );
@@ -103,6 +104,22 @@ const groups: [
     {
       ...defaultRelief("flow"),
       climb: { high: 9, from: -0.5, to: 2, flow: "speed", fullSpeed: 2 },
+    },
+  ],
+  [
+    "physical",
+    "2d",
+    (physical) => ({ ...presetStudy(clifford), physical }),
+    {
+      ...defaultRelief("attractor"),
+      visits: {
+        high: 9,
+        blur: 2,
+        contrast: 3,
+        full: 40,
+        iterates: 500_000,
+        terraces: 4,
+      },
     },
   ],
   [

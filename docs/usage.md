@@ -457,6 +457,22 @@ The surface follows the settings as you change them, without being checked. **Pr
 
 An engraving's members add up, those whose construction lines it draws. A study without straight construction lines is refused under **Heights**.
 
+### Where an orbit lingers
+
+An **Attractor · iterated map** offers **Make physical…** too. Its orbit becomes a landscape, high where it comes often ([definitions](mathematics.md#visits-in-relief)). Open **Where an Orbit Lingers**, or start from **Clifford attractor** or **De Jong attractor**.
+
+The surface follows the settings as you change them, counting fewer visits than the finished one. **Prepare solid** counts them all and checks the solid, and only a prepared solid can be saved.
+
+- **Smooth** or **Terraced**, beside the views, is one flowing surface or level steps on whole layers. **Terraces** says how many, and **Assign filaments** gives each a color.
+- **Contrast**, under the drawing and beside the settings, decides between rare and dense. Raise it to sink rare visits into the ground and leave the crossings standing. Lower it to lift them. It is a density, in visits to one cell of the study's own grid.
+- **Blur radius** is how far each visit spreads. A narrow blur keeps close folds apart, and needs more visits to stay smooth.
+- **Visits counted** follows the study's orbit further than it draws, up to 1,000,000,000. More visits smooth the grain and change nothing else. A long count shows how far it is, and **Cancel** stops it.
+- **Full height (per cell)** says which density stands at the high rise. Empty takes the busiest place. Denser places are cut off level.
+
+**Turn the section** cuts across the plaque, and **Follow the section** walks along it. Under the drawing you read how many visits came near that place, their density and the height they make. The thin line is the height in proportion to visits, which shows how much the contrast lifts. A place on the bare floor says that no visit came near.
+
+**Part of the drawing** frames one fold. Visits that miss the plaque are counted apart.
+
 ### A hidden keyhole
 
 **Back** chooses how the plaque meets the wall: **Flat** (the default) for adhesive, a frame or a table; **Hidden keyhole**, a slot cut into the back to hang it on a nail or screw, or two side by side ([definitions](mathematics.md#a-hidden-keyhole-seat)); or a [bonded hanger](#a-bonded-hanger), the same slot in a part of its own. Every relief with a floor offers it, a study's, a garden's or a fractal's, pre-colored or not, except face down. A lace disk with a floor offers it too ([Make a lace physical](#make-a-lace-physical)). The front keeps every height as composed.

@@ -366,3 +366,56 @@ func TestAttractorResultJSON(t *testing.T) {
 		t.Fatalf("counts are a plain array: %s", b)
 	}
 }
+
+// Walk goes on along the orbit density counts, for as long as it is asked to.
+func TestAttractorWalk(t *testing.T) {
+	for _, v := range []Attractor{
+		clifford(),
+		{Map: "dejong", A: 1.4, B: -2.3, C: 2.4, D: -2.1, Start: Vec{.1, .1}, Discard: 100, Iterates: 500, Fit: true, Window: square(2), Cells: 120},
+		{Map: "henon", A: 1.4, B: .3, Start: Vec{0, 0}, Discard: 7, Iterates: 500, Fit: true, Window: square(2), Cells: 150},
+	} {
+		want := orbit(v, v.Discard+3000)[v.Discard+1:]
+		var got []Vec
+		counted, escape, err := v.Walk(3000, func(p Vec) { got = append(got, p) })
+		if err != nil || escape != 0 || counted != 3000 || len(got) != 3000 {
+			t.Fatalf("%s: %d counted, %d visited, escape %d, %v", v.Map, counted, len(got), escape, err)
+		}
+		for k := range got {
+			if got[k] != want[k] {
+				t.Fatalf("%s: iterate %d is %v, want %v", v.Map, k+1, got[k], want[k])
+			}
+		}
+		// The study's own density is of the same iterates.
+		r, err := v.Density()
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := min(v.Iterates, 3000)
+		if v.Iterates == n {
+			counts, _ := binned(r.Window, r.Columns, r.Rows, got[:n])
+			for k := range counts {
+				if counts[k] != r.Counts[k] {
+					t.Fatalf("%s: cell %d differs", v.Map, k)
+				}
+			}
+		}
+	}
+	// 2x² − 1 … x' = 1 − 2x² + y with b = 0 leaves from outside [−1, 1]: from 1.5 it
+	// passes −3.5, −23.5, −1103.5 and then the bound.
+	far := Attractor{Map: "henon", A: 2, Start: Vec{1.5, 0}, Discard: 1, Iterates: 10, Fit: true, Window: square(2), Cells: 4}
+	var got []Vec
+	counted, escape, err := far.Walk(10, func(p Vec) { got = append(got, p) })
+	if err != nil || counted != 2 || escape != 4 || len(got) != 2 || got[0].X != -23.5 || got[1].X != -1103.5 {
+		t.Fatalf("%d counted, escape %d, %v, %v", counted, escape, got, err)
+	}
+	// Gone before the count begins.
+	far.Discard = 6
+	if counted, escape, err = far.Walk(10, func(Vec) { t.Fatal("visited past the escape") }); err != nil || counted != 0 || escape != 4 {
+		t.Fatalf("%d counted, escape %d, %v", counted, escape, err)
+	}
+	bad := clifford()
+	bad.B = math.NaN()
+	if _, _, err := bad.Walk(1, func(Vec) {}); err == nil {
+		t.Fatal("a coefficient that is no number was walked")
+	}
+}

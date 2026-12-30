@@ -486,3 +486,44 @@ test("a flow's times and full speed take constants and refuse variables", async 
     { timeout: 60_000 },
   );
 });
+
+test("a map's visits take constants and refuse variables, and an empty full height is automatic", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await choosePreset(page, { label: "Where an Orbit Lingers" });
+  const w = page.getByRole("dialog", { name: "A printable relief" });
+  const prepare = w.getByRole("button", { name: /^Prepare (solid|again)$/ });
+  await expect(prepare).toBeEnabled({ timeout: 60_000 });
+  // A count small enough to be quick.
+  await w.getByLabel("Visits counted", { exact: true }).fill("300000");
+  for (const [label, text] of [
+    ["High rise (mm)", "2*pi"],
+    ["Blur radius (mm)", "phi+1"],
+    ["Contrast (per cell)", "e/2"],
+    ["Full height (per cell)", "4*pi"],
+  ] as const) {
+    const input = w.getByLabel(label, { exact: true });
+    for (const bad of ["t", "x", "a", "1/0"]) {
+      await input.fill(bad);
+      await expect(input).toHaveAttribute("aria-invalid", "true");
+      await expect(prepare).toBeDisabled();
+    }
+    await input.fill(text);
+    await input.blur();
+    await expect(input).not.toHaveAttribute("aria-invalid", "true");
+    await expect(prepare).toBeEnabled();
+    await expect(input).toHaveValue(text);
+  }
+  await prepare.click();
+  await expect(w.getByRole("region", { name: "Solid report" })).toContainText(
+    "from the floor's top at 1.6 mm to 7.8832 mm",
+    { timeout: 60_000 },
+  );
+  const read = w.getByTestId("visit-readout");
+  await expect(read).toContainText("12.6 per cell");
+  await expect(read).toContainText("Busiest place");
+  await w.getByLabel("Full height (per cell)", { exact: true }).fill("");
+  await expect(read).toContainText("the busiest place", { timeout: 30_000 });
+});

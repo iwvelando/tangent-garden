@@ -6930,6 +6930,48 @@ test("a field's levels conform in a study's settings, links from before them ope
   }
 });
 
+test("a map's visits conform in its settings, links from before them open the study alone, and a damaged one is refused by its field", async () => {
+  const { defaultRelief } = await import("../web/relief/model");
+  const { presets } = await import("../web/presets");
+  const study = planarPreset(
+    presets.findIndex((p) => p.title === "Clifford attractor"),
+  );
+  expect(planarStudy(study)).not.toHaveProperty("physical");
+  const least = { high: 6, blur: 1, contrast: 5, iterates: 1 };
+  const having = (visits: unknown) => ({
+    ...study,
+    physical: { ...defaultRelief("attractor"), open: true, visits },
+  });
+  for (const visits of [
+    least,
+    { ...least, full: 0.5, iterates: 1_000_000_000 },
+    { ...least, terraces: 1000, colors: { filaments: 4, base: true } },
+  ]) {
+    const saved = planarStudy(having(visits) as never);
+    expect(saved).toEqual(having(visits));
+    const decoded = await readStudyLink(await writeStudyLink("2d", saved));
+    expect(planarStudy(decoded.study)).toEqual(saved);
+  }
+  for (const [change, at] of [
+    [{ blur: 0.1 }, "blur"],
+    [{ contrast: -1 }, "contrast"],
+    [{ contrast: undefined }, "contrast"],
+    [{ iterates: 0 }, "iterates"],
+    [{ iterates: 2.5 }, "iterates"],
+    [{ full: "2" }, "full"],
+    [{ terraces: 1.5 }, "terraces"],
+  ] as const) {
+    let error: unknown;
+    try {
+      planarStudy(having({ ...least, ...change }) as never);
+    } catch (e) {
+      error = e;
+    }
+    expect(error, at).toBeInstanceOf(LinkError);
+    expect((error as LinkError).field).toBe(`physical.visits.${at}`);
+  }
+});
+
 test("a flow's reading and full speed conform in its settings, links from before them open without either, and a damaged one is refused by its field", async () => {
   const { defaultRelief } = await import("../web/relief/model");
   const { presets } = await import("../web/presets");

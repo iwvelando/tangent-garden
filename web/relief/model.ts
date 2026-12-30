@@ -100,6 +100,18 @@ import {
   type LoopRequest,
 } from "./history";
 import {
+  openingVisits,
+  visitColors,
+  visitProblem,
+  visitSchema,
+  visitsOf,
+  wholeTerraces,
+  wholeVisits,
+  type VisitReport,
+  type VisitRequest,
+  type VisitSetting,
+} from "./visits";
+import {
   fieldColors,
   fieldOf,
   fieldProblem,
@@ -126,7 +138,8 @@ export type ReliefKind =
   | "field"
   | "pursuit"
   | "flow"
-  | "loom";
+  | "loom"
+  | "attractor";
 export type ReliefRole = "curve" | "construction" | "construction-lines";
 export type ReliefRim = "frame" | "open";
 
@@ -164,6 +177,8 @@ export type ReliefPhysical = {
   field?: FieldSetting;
   // A loom's two panels (diptych.ts), likewise.
   diptych?: Diptych;
+  // An iterated map's visits (visits.ts), likewise.
+  visits?: VisitSetting;
 };
 
 // The frozen source: a study's or an engraving's members as the notebook
@@ -199,6 +214,12 @@ export type ReliefSource =
   // A vector field, whose lines stand by time or speed (streamline.ts).
   | {
       kind: "flow";
+      name: string;
+      studies: { config: Config; bounds: Bounds }[];
+    }
+  // An iterated map, whose visits stand by how many there are (visits.ts).
+  | {
+      kind: "attractor";
       name: string;
       studies: { config: Config; bounds: Bounds }[];
     }
@@ -405,6 +426,8 @@ export type PlanarSolidMessage = {
   // Height where the lines crowd (physical.Density, #774); a draft is for the
   // drawing alone, unchecked and without a file.
   density?: Crowding & { draft?: boolean };
+  // An iterated map's visits (physical.Visits, #789), a draft likewise.
+  visits?: VisitRequest & { draft?: boolean };
 };
 
 // physical.PlanarSolid: the lace's report's shared parts, with the
@@ -436,6 +459,8 @@ export type PlanarSolid = Pick<
   climb?: ClimbReport;
   // A line-density relief's (#774).
   density?: DensityReport;
+  // An iterated map's (#789), with a climb of its terraces where it has any.
+  visits?: VisitReport;
   // Its landings' filaments (#770); a contour's are in its source's report.
   colors?: ColorsReport;
   // The pre-colored package, when the request asked for filaments (#750).
@@ -513,12 +538,18 @@ export function studyRelief(
   if (
     c.curve.format === "implicit" ||
     c.curve.format === "pursuit" ||
-    c.curve.format === "field"
+    c.curve.format === "field" ||
+    c.curve.format === "attractor"
   )
     return {
-      kind: { implicit: "field", pursuit: "pursuit", field: "flow" }[
-        c.curve.format
-      ] as "field" | "pursuit" | "flow",
+      kind: (
+        {
+          implicit: "field",
+          pursuit: "pursuit",
+          field: "flow",
+          attractor: "attractor",
+        } as const
+      )[c.curve.format],
       name,
       studies: [{ config: structuredClone(c), bounds: { ...study.bounds } }],
     };
@@ -611,6 +642,7 @@ export const defaultRelief = (
   ...(kind === "flow" && { simplify: true, climb: { ...openingFlow } }),
   // Or a loom's where many cross.
   ...(kind === "loom" && { simplify: true, diptych: openingDiptych() }),
+  ...(kind === "attractor" && { visits: { ...openingVisits } }),
   ...(kind !== "garden" && roles && { roles }),
   profile: profileValues(defaultProfiles[0]),
 });
@@ -649,6 +681,7 @@ export function openingRelief(
     density: { ...openingCrowding },
     history: structuredClone(openingHistory),
     diptych: openingDiptych(),
+    visits: { ...openingVisits },
     mount: bonded ? bondedMount() : defaultMount(),
   };
 }
@@ -697,7 +730,8 @@ export function reliefRequest(
       source.kind === "loom";
   const hung = panelOf(source, p, pane);
   const history = historyOf(source, p),
-    levels = fieldOf(source, p);
+    levels = fieldOf(source, p),
+    visits = visitsOf(source, p);
   const climb = hung?.climb ?? climbOf(source, p),
     births = birthsOf(source, p),
     colors =
@@ -705,8 +739,11 @@ export function reliefRequest(
       climbColors(source, p) ??
       birthColors(source, p) ??
       historyColors(source, p) ??
-      fieldColors(source, p),
+      fieldColors(source, p) ??
+      visitColors(source, p),
     density = crowdingOf(source, p);
+  // One surface, without lines of its own.
+  const lineless = !!density || !!visits;
   return {
     version: physicalVersion,
     source: garden
@@ -717,7 +754,8 @@ export function reliefRequest(
           ? { kind: "loom", name: source.name, loom: source.loom }
           : source.kind === "field" ||
               source.kind === "pursuit" ||
-              source.kind === "flow"
+              source.kind === "flow" ||
+              source.kind === "attractor"
             ? { kind: source.kind, name: source.name, studies: source.studies }
             : {
                 kind: source.kind,
@@ -735,14 +773,14 @@ export function reliefRequest(
         !loop &&
         !field &&
         !chase &&
-        !density &&
+        !lineless &&
         p.roles && { roles: [...p.roles] }),
     ...(!garden && !loop && !hung && p.disk && { disk: { ...p.disk } }),
     ...(hung && { panel: hung.panel }),
     diameter: p.diameter,
-    // Where lines crowd there are none to give a width, a rim or a tolerance:
-    // the file records the opening ones.
-    design: density
+    // Where lines crowd, or visits stand, there are none to give a width, a rim or a
+    // tolerance: the file records the opening ones.
+    design: lineless
       ? { treatment: "raised", line: 2, floor: p.floor, relief: 1.2 }
       : {
           treatment: loop || field || chase ? "raised" : p.treatment,
@@ -755,9 +793,9 @@ export function reliefRequest(
             levels?.form !== "filled" && { simplify: true }),
           ...(p.faceDown && !loop && !field && !chase && { faceDown: true }),
         },
-    ...(!garden && { rim: density ? "open" : (p.rim ?? "frame") }),
+    ...(!garden && { rim: lineless ? "open" : (p.rim ?? "frame") }),
     ...(p.grid !== undefined && { grid: p.grid }),
-    ...(!density && p.tolerance !== undefined && { tolerance: p.tolerance }),
+    ...(!lineless && p.tolerance !== undefined && { tolerance: p.tolerance }),
     profile: {
       ...structuredClone(p.profile),
       sources: structuredClone(defaultProfile(p.profile.id)?.sources ?? []),
@@ -769,6 +807,7 @@ export function reliefRequest(
     ...(levels && { field: levels }),
     ...(colors && { colors }),
     ...(density && { density: { ...density } }),
+    ...(visits && { visits }),
   };
 }
 
@@ -853,6 +892,13 @@ export function reliefLabel(
     "density.full": "Full height (× even)",
     "density.count": "Lines are",
     "density.transfer": "Height from density",
+    visits: "High rise (mm)",
+    "visits.high": "High rise (mm)",
+    "visits.blur": "Blur radius (mm)",
+    "visits.contrast": "Contrast (per cell)",
+    "visits.full": "Full height (per cell)",
+    "visits.iterates": "Visits counted",
+    "visits.terraces": "Terraces",
     roles: "Lines",
     rim: "Rim",
     "disk.x": "Disk center x",
@@ -917,7 +963,7 @@ export const linkField = (path: string) =>
   linkFields[path] ??
   path
     .replace(
-      /^(contour\.rise|climb|births|history|field|diptych)\.colors\b/,
+      /^(contour\.rise|climb|births|history|field|diptych|visits)\.colors\b/,
       "colors",
     )
     .replace(/^diptych\.(high|levels|riser|chamfer)\b/, "climb.$1")
@@ -950,16 +996,19 @@ export function reliefProblem(
   const values: [string, number | undefined][] = [
     ["diameter", p.diameter],
     ["design.floor", p.floor],
-    ...((crowded
-      ? [
-          ["density.high", p.density?.high],
-          ["density.blur", p.density?.blur],
-        ]
-      : [
-          ["design.line", p.line],
-          ["design.relief", p.relief],
-          ...(p.climb ? [["climb.high", p.climb.high]] : []),
-        ]) as [string, number | undefined][]),
+    // A map's visits check their own.
+    ...((source?.kind === "attractor"
+      ? []
+      : crowded
+        ? [
+            ["density.high", p.density?.high],
+            ["density.blur", p.density?.blur],
+          ]
+        : [
+            ["design.line", p.line],
+            ["design.relief", p.relief],
+            ...(p.climb ? [["climb.high", p.climb.high]] : []),
+          ]) as [string, number | undefined][]),
     ...(p.disk
       ? ([
           ["disk.x", p.disk.x],
@@ -1027,6 +1076,7 @@ export function reliefProblem(
       field: "climb.to",
       message: "The ending time must come after the starting time.",
     };
+  if (p.visits && source?.kind === "attractor") return visitProblem(p.visits);
   if (p.diptych && source?.kind === "loom")
     return diptychProblem(source, p.diptych);
   if (p.births && source?.kind === "garden" && birthsOf(source, p))
@@ -1141,6 +1191,7 @@ const reliefSchema: SchemaOf<ReliefPhysical> = {
     field: { optional: fieldSchema },
     diptych: { optional: diptychSchema },
     density: { optional: crowdingSchema },
+    visits: { optional: visitSchema },
   },
 };
 export function reliefLink(value: unknown, path: string): ReliefPhysical {
@@ -1206,6 +1257,18 @@ export function reliefLink(value: unknown, path: string): ReliefPhysical {
       `${path}.diptych.chamfer must be a whole number of layers.`,
     );
   colorsText(d?.colors, `${path}.diptych.colors`);
+  const v = out.visits;
+  if (v && !wholeVisits(v.iterates))
+    throw new LinkError(
+      `${path}.visits.iterates`,
+      `${path}.visits.iterates must be a whole number of visits.`,
+    );
+  if (v && !wholeTerraces(v.terraces))
+    throw new LinkError(
+      `${path}.visits.terraces`,
+      `${path}.visits.terraces must be a whole number of terraces.`,
+    );
+  colorsText(v?.colors, `${path}.visits.colors`);
   return out;
 }
 

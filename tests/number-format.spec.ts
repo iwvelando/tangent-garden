@@ -224,6 +224,10 @@ test("display sites delegate formatting; exclusions are exact machine-output or 
     "fourier-fit.ts": [
       "return Math.min(fittedOffset, Number((across / 16).toPrecision(2)));",
     ],
+    // The contrast a slider's place asks for.
+    "relief/VisitView.tsx": [
+      "const contrastAt = (x: number) => Number((10 ** x).toPrecision(2));",
+    ],
     "spatial/shadow.ts": ["return Number(at.toPrecision(2));"],
     // A distance contour's opening level, a generated default.
     "relief/fractal.ts": [

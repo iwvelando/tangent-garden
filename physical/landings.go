@@ -726,15 +726,21 @@ func (c *climbField) slabs(landings []ClimbLanding, runs []stepRun, rest float64
 	return slabParts(b.pts, segs, b.edge, rest, heights, runs, lim)
 }
 
+// colorLevels are the landings as filaments are assigned to them.
+func (r *ClimbReport) colorLevels() []colorLevel {
+	levels := make([]colorLevel, len(r.Landings))
+	for i, l := range r.Landings {
+		levels[i] = colorLevel{l.First, l.Layer, l.Top}
+	}
+	return levels
+}
+
 // coloredClimb assigns the landings their filaments and writes the
 // pre-colored package, a part a band or a landing; q is the request the package
 // records.
 func (s *PlanarSolid) coloredClimb(q PlanarSolidRequest, lim Limits) error {
 	r := s.ClimbReport
-	levels := make([]colorLevel, len(r.Landings))
-	for i, l := range r.Landings {
-		levels[i] = colorLevel{l.First, l.Layer, l.Top}
-	}
+	levels := r.colorLevels()
 	colors, rim := *q.Colors, 0
 	if s.framed && r.Turns != nil {
 		if rim = slices.IndexFunc(r.Landings, func(l ClimbLanding) bool { return l.Top == r.Turns.Neutral }); rim > 0 {
