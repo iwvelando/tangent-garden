@@ -191,6 +191,8 @@ type ClimbReport struct {
 	Chase *ChaseReport `json:"chase,omitempty"`
 	// Flow is a vector field's (#787), whose lines stand by their time or speed.
 	Flow *FlowReport `json:"flow,omitempty"`
+	// Loom is a loom's panel (#784), whose lines stand by which they are or along one.
+	Loom *LoomReport `json:"loom,omitempty"`
 	// The least distance between a filled field's level and the next, and which.
 	tread  float64
 	treads [2]int
@@ -634,6 +636,15 @@ func (c *climbField) wide(v float64) float64 {
 	return 2 * v
 }
 
+// bare is whether no line covers x.
+func (c *climbField) bare(x complex128) bool {
+	i, j := c.place(x)
+	return !slices.ContainsFunc(c.buckets[j*c.n+i], func(s int32) bool {
+		_, d := c.on(s, x)
+		return d <= c.half
+	})
+}
+
 func (c *climbField) place(x complex128) (int, int) {
 	at := func(v float64) int { return min(max(int(math.Floor((v-c.x0)/c.cell)), 0), c.n-1) }
 	return at(real(x)), at(imag(x))
@@ -730,6 +741,11 @@ func (c *climbField) winner(x complex128) (int32, float64) {
 	if nearest < 0 || c.framed && c.clip-r <= c.gap {
 		return c.rim, c.planes[c.rim].z0
 	}
+	if c.chained && c.flat == nil {
+		if l, z := c.filling(x, c.buckets[j*c.n+i]); l != 0 {
+			return l, z
+		}
+	}
 	label, best = c.face(nearest, at)
 	for _, s := range c.buckets[j*c.n+i] {
 		u, d := c.on(s, x)
@@ -737,6 +753,42 @@ func (c *climbField) winner(x complex128) (int32, float64) {
 			continue
 		}
 		if l, z := c.face(s, u); z < best || z == best && c.before(l, label) {
+			label, best = l, z
+		}
+	}
+	return label, best
+}
+
+// filling is the lowest of the lines beside a filled place, each as high as it is
+// where it passes nearest (#968). The lowest stretch within reach would be the one
+// farthest down a slope, and each that came into reach would leave a nick across the
+// filling. The label is 0 where no stretch holds the place.
+func (c *climbField) filling(x complex128, near []int32) (label int32, best float64) {
+	reach := c.half + c.gap
+	from := func(s int32) float64 { return c.strokes[s].from(x) }
+	for _, s := range near {
+		d := from(s)
+		w, holds := c.strokes[s].between(x)
+		if !holds || d > reach {
+			continue
+		}
+		// Whether its own line comes nearer, on this pass.
+		nearer := false
+		for way := range 2 {
+			for o := c.links[s][way]; o >= 0 && o != s && !nearer; o = c.links[o][way] {
+				e := from(o)
+				if e > reach {
+					break
+				}
+				if _, holds := c.strokes[o].between(x); holds {
+					nearer = e < d || e == d && o < s
+				}
+			}
+		}
+		if nearer {
+			continue
+		}
+		if l, z := c.face(s, w); label == 0 || c.higher(best, z) || !c.higher(z, best) && c.before(l, label) {
 			label, best = l, z
 		}
 	}
@@ -1155,6 +1207,12 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 				lab[k], _ = c.winner(x)
 			}
 			drawn[k] = c.covered(x) == (g.F[k] < 0)
+			// A chain's very edge can run along the nodes, where its distance rounds
+			// either way: they are as drawn, though the outline passes beside them.
+			if c.chained && !drawn[k] && math.Abs(g.F[k]) <= 1.01*snap*g.H {
+				_, d := c.middle(x)
+				drawn[k] = math.Abs(d-c.half) < 1e-9
+			}
 		}
 	}
 	var cleared map[int]int32
@@ -2260,6 +2318,9 @@ func (r *ClimbReport) checks(q PlanarSolidRequest) []CheckItem {
 	}
 	if r.Flow != nil {
 		out = append(out, r.Flow.checks()...)
+	}
+	if r.Loom != nil {
+		out = append(out, r.Loom.checks()...)
 	}
 	if low, why := whyLow(r.contacts); low > 0 {
 		out = append(out, CheckItem{ID: "climb-low", Label: "Rays that stay low", Evidence: Exact, Status: StatusWarn, Value: float64(low),

@@ -39,6 +39,9 @@ const (
 	// PlanarFlow is one planar vector field, its trajectories as high as the time or
 	// the speed there (streamline.go).
 	PlanarFlow = "flow"
+	// PlanarLoom is a complex loom, whose source and image planes are two panels
+	// (diptych.go).
+	PlanarLoom = "loom"
 	// PlanarPolylineKind is finite planar linework a consumer samples
 	// itself: polylines and whole circles, never filled regions.
 	PlanarPolylineKind = "polyline"
@@ -65,6 +68,8 @@ const (
 	RoleArms = "arms"
 	// RoleStreamlines is a vector field's trajectories.
 	RoleStreamlines = "streamlines"
+	// RoleThreads is a loom's lines, on either plane.
+	RoleThreads = "threads"
 	// RoleLines is a polyline source's linework.
 	RoleLines = "lines"
 )
@@ -149,6 +154,9 @@ type PlanarSolidRequest struct {
 	// Field stands an implicit study's levels each at a height (#785): a field's
 	// only form, and no other source's.
 	Field *FieldLevels `json:"field,omitempty"`
+	// Panel chooses which plane of a loom this is, and what the two share (#784): a
+	// loom's only form, and no other source's.
+	Panel *Panel `json:"panel,omitempty"`
 	// Density raises the plaque where the source's straight construction
 	// lines crowd (#774), absent for one height.
 	Density *Density `json:"density,omitempty"`
@@ -172,6 +180,8 @@ type PlanarSolidRequest struct {
 //     holds the rest (engine.ComputeEnclosedGarden).
 //   - Loop is a frozen loop and its evolution, as the notebook asks its solver
 //     for it, without times.
+//   - Loom is a frozen loom as the notebook asks for it, with the line and parameter
+//     followed.
 //   - Polylines and Circles are a polyline source, in its own units.
 //   - Name is what the source is called, for the package's title.
 //   - Provenance is the consumer's own record of the source, a JSON object
@@ -185,6 +195,7 @@ type PlanarSource struct {
 	Lines     []int                 `json:"lines,omitempty"`
 	Garden    json.RawMessage       `json:"garden,omitempty"`
 	Loop      *shorten.FrameRequest `json:"loop,omitempty"`
+	Loom      *engine.LoomRequest   `json:"loom,omitempty"`
 	Polylines []PlanarPolyline      `json:"polylines,omitempty"`
 	Circles   []PlanarCircle        `json:"circles,omitempty"`
 	// Disjoint, for polylines, is the consumer's statement that its
@@ -432,11 +443,12 @@ func (q *PlanarSolidRequest) validate() error {
 		PlanarField:        {RoleLevels},
 		PlanarPursuit:      {RoleArms},
 		PlanarFlow:         {RoleStreamlines},
+		PlanarLoom:         {RoleThreads},
 		PlanarPolylineKind: {RoleLines},
 	}
 	allowed, ok := roles[src.Kind]
 	if !ok {
-		return bad("source.kind", "Choose a curve, an engraving, a garden, a loop, a field, a pursuit, a flow or polylines.")
+		return bad("source.kind", "Choose a curve, an engraving, a garden, a loop, a field, a pursuit, a flow, a loom or polylines.")
 	}
 	if len(src.Name) > 120 {
 		return bad("source.name", "The source's name must be at most 120 bytes.")
@@ -494,6 +506,16 @@ func (q *PlanarSolidRequest) validate() error {
 		if q.Climb == nil {
 			return bad("climb", "Choose how high the lines stand by their time or speed.")
 		}
+	case PlanarLoom:
+		if src.Loom == nil {
+			return bad("source.loom", "Enter the loom to hang.")
+		}
+		if q.Panel == nil {
+			return bad("panel", "Choose which plane of the loom to hang.")
+		}
+		if q.Climb == nil {
+			return bad("climb", "Choose how high the lines stand.")
+		}
 	case PlanarPolylineKind:
 		if len(src.Polylines)+len(src.Circles) == 0 {
 			return bad("source.polylines", "Enter at least one polyline or circle.")
@@ -507,6 +529,14 @@ func (q *PlanarSolidRequest) validate() error {
 	}
 	if src.Kind != PlanarLoop && (src.Loop != nil || q.History != nil) {
 		return bad("history", "Only a loop has a history.")
+	}
+	if src.Kind != PlanarLoom && src.Loom != nil {
+		return bad("source.loom", "Only a loom has two planes.")
+	}
+	if q.Panel != nil {
+		if err := q.Panel.validate(q); err != nil {
+			return err
+		}
 	}
 	if src.Kind != PlanarField && q.Field != nil {
 		return bad("field", "Only an implicit field has levels.")
@@ -1587,6 +1617,8 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			q.Roles = []string{RoleArms}
 		case PlanarFlow:
 			q.Roles = []string{RoleStreamlines}
+		case PlanarLoom:
+			q.Roles = []string{RoleThreads}
 		default:
 			q.Roles = []string{RoleLines}
 		}
@@ -1642,6 +1674,8 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 	var chase *pursued
 	// A vector field's lines.
 	var stream *flowed
+	// A loom's panel.
+	var hung *hanging
 	switch kind {
 	case PlanarCurve, PlanarEngraving:
 		var err error
@@ -1838,6 +1872,18 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		if q.Source.Studies, err = recorded([]engine.Request{st}); err != nil {
 			return nil, err
 		}
+	case PlanarLoom:
+		var err error
+		if hung, err = newHanging(&q, rho, margin); err != nil {
+			return nil, err
+		}
+		paths = hung.paths()
+		for _, p := range paths {
+			s.Source.Points += len(p.points)
+		}
+		s.Source.Members = len(paths)
+		s.Scale, s.Automatic = hung.scale, q.Panel.disk() == nil
+		s.Disk = PlanarDisk{X: real(hung.center), Y: imag(hung.center), Radius: rho / hung.scale}
 	case PlanarPolylineKind:
 		for _, p := range q.Source.Polylines {
 			pts := make([]complex128, len(p.Points))
@@ -2328,10 +2374,10 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		s.Cells = AnalyzeCells(g, plan, comp, need)
 		if q.Design.Simplify {
 			settle()
-			// Arms, turning curves and streamlines close in on each other, or cross,
+			// Arms, turning curves, streamlines and a loom's lines close in on each other, or cross,
 			// each at a height of its own: a filling between them would be a web no
 			// path has.
-			s.slits = chase != nil || turns != nil || stream != nil
+			s.slits = chase != nil || turns != nil || stream != nil || hung != nil
 			s.Simplified = g.simplify(q.Design.Treatment != Recessed, s.slits, wallNeed, gapNeed, plan.Outer, R)
 			s.Stats.Specks += g.Clean()
 			s.Simplified.count(g, s.Cells)
@@ -2390,7 +2436,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 			}
 			for k, st := range plan.Strokes {
 				p := paths[lines[owner[k]].path]
-				if p.again || turns != nil || chase != nil || stream != nil || q.Births != nil {
+				if p.again || turns != nil || chase != nil || stream != nil || hung != nil || q.Births != nil {
 					continue
 				}
 				// Progress along the source's whole segment, not the part
@@ -2421,10 +2467,10 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 				field.shape(climb.Riser, climb.Chamfer, q.Profile)
 			}
 			field.keep = q.Colors != nil
-			// Curves, chases and streamlines can run close beside themselves. Only a
+			// Curves, chases, streamlines and a loom's lines can run close beside themselves. Only a
 			// curve's outline is promised to its own edge (#949).
 			walls := func(f *climbField) {
-				f.tapers, f.shares, f.keeps = stream != nil, stream != nil || chase != nil || turns != nil, turns != nil
+				f.tapers, f.shares, f.keeps = stream != nil || hung != nil, stream != nil || hung != nil || chase != nil || turns != nil, turns != nil
 			}
 			walls(field)
 			m, s.ClimbReport, err = field.climbSolid(g, base, s.Levels.Rest, lim)
@@ -2444,7 +2490,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 					s.ClimbReport.Riser = field.shaped(g, q.Profile.XYDetail, s.ClimbReport.Landings)
 				}
 			}
-			if err == nil && lv != nil && places == nil && q.Births == nil {
+			if err == nil && lv != nil && places == nil && q.Births == nil && (hung == nil || q.Panel.Reading == LoomByParameter) {
 				smooth = newClimbField(climbs, half, clip, R, gapNeed, base.Framed, plan.Outer, s.Levels.Rest, q.Design.Relief, climb.High, frameAt, nil)
 				walls(smooth)
 				if slope, _, err := smooth.climbSolid(g, base, s.Levels.Rest, lim); err == nil {
@@ -2486,6 +2532,10 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 					stream.tell(s.ClimbReport, field, m, reports)
 					s.Top = s.ClimbReport.peak()
 				}
+				if hung != nil {
+					hung.tell(s.ClimbReport, field, m)
+					s.Top = s.ClimbReport.peak()
+				}
 				if q.Births != nil {
 					kept := make([]bool, len(paths))
 					for li, l := range lines {
@@ -2494,7 +2544,7 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 					s.ClimbReport.Births = q.Births.report(field, garden, rim, kept, paths, mm, S, latest)
 				}
 				for _, p := range paths {
-					if places != nil && !p.shared || turns != nil || chase != nil || stream != nil || q.Births != nil {
+					if places != nil && !p.shared || turns != nil || chase != nil || stream != nil || hung != nil || q.Births != nil {
 						continue // its height is its member's, or its own along it
 					}
 					climbing := p.climb[0] != p.climb[1]
@@ -2617,16 +2667,23 @@ func buildPlanarSolid(q PlanarSolidRequest, lim Limits, opt planarOptions) (*Pla
 		s.sourceRecord = map[string]any{"flow": stream.report}
 		record, err = json.Marshal(s.sourceRecord)
 	}
+	if hung != nil && err == nil {
+		s.sourceRecord = hung.record()
+		record, err = json.Marshal(s.sourceRecord)
+	}
 	if err != nil {
 		return nil, err
 	}
 	s.Settings = settings
 	name := q.Source.Name
 	if name == "" {
-		name = map[string]string{PlanarCurve: "Planar curve", PlanarEngraving: "Finite engraving", PlanarGarden: "Apollonian garden", PlanarLoop: "A loop's history", PlanarField: "A field's levels", PlanarPursuit: "A chase in time", PlanarFlow: "A field's streamlines", PlanarPolylineKind: "Planar linework"}[kind]
+		name = map[string]string{PlanarCurve: "Planar curve", PlanarEngraving: "Finite engraving", PlanarGarden: "Apollonian garden", PlanarLoop: "A loop's history", PlanarField: "A field's levels", PlanarPursuit: "A chase in time", PlanarFlow: "A field's streamlines", PlanarLoom: "A complex loom", PlanarPolylineKind: "Planar linework"}[kind]
 	}
 	var pkg bytes.Buffer
 	title := fmt.Sprintf("%s, %s, %s mm", name, q.Design.Treatment, strconv.FormatFloat(q.Diameter, 'f', -1, 64))
+	if q.Panel != nil {
+		title = fmt.Sprintf("%s, %s, %s mm", name, q.Panel.title(), strconv.FormatFloat(q.Diameter, 'f', -1, 64))
+	}
 	s.title = title
 	if err := Write3MF(&pkg, m, PackageInfo{Title: title, Settings: settings, Source: record,
 		Translate: [2]float64{q.Profile.Envelope[0] / 2, q.Profile.Envelope[1] / 2}}, lim); err != nil {
@@ -2813,6 +2870,13 @@ func (s *PlanarSolid) checks(q PlanarSolidRequest, _ engine.GardenResult) []Chec
 		if ap.Unresolved > 0 {
 			approx.Detail = fmt.Sprintf("the solver steps over a change in the field too sharp for it on %s, so where %s and how fast is not settled", plural(ap.Unresolved, "line", "lines"), map[bool]string{true: "it runs", false: "they run"}[ap.Unresolved == 1])
 			approx.Hint = "Lower the study's escape radius, which shortens the solver's steps."
+		}
+	}
+	if q.Source.Kind == PlanarLoom {
+		approx.Detail = fmt.Sprintf("centerlines within %.3g mm of the loom's lines: %.3g mm refining them, %.3g mm simplifying", ap.Bound, ap.Source, ap.Simplify)
+		if ap.Unresolved > 0 {
+			approx.Detail = plural(ap.Unresolved, "line is", "lines are") + " not refined to the tolerance everywhere"
+			approx.Hint = "Exclude more about the pole, draw fewer lines, or raise the tolerance."
 		}
 	}
 	if s.terraced && q.History != nil {

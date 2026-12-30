@@ -1056,6 +1056,7 @@ linkedGroups("2d", planarStudy, {
   physical: (p: ReliefPhysical, study) => openingStudyRelief(p, study),
   "garden.physical": (p: ReliefPhysical) => openingRelief("garden", p),
   "shorten.physical": (p: ReliefPhysical) => openingRelief("loop", p),
+  "loom.physical": (p: ReliefPhysical) => openingRelief("loom", p),
   "escape.physical": (p: EscapePhysical) => openingEscapeRelief(p),
   "recursive.physical": (p: ReliefPhysical) => openingRelief("fractal", p),
   "threeBody.physical": (_: unknown, study) =>
@@ -1850,11 +1851,18 @@ function keyNames(path: { keys: KeyBase[] }, at: string) {
 
 // Reuse the ordinary curve schema; numerical validation stays in its Go compiler.
 function loomStudy(value: unknown): LoomStudy {
+  const { physical, rest } = splitPhysical(value);
+  const out = loomStudyFields(rest);
+  return physical === undefined
+    ? out
+    : { ...out, physical: reliefLink(physical, "loom.physical") };
+}
+function loomStudyFields(value: unknown): LoomStudy {
   const camera: SchemaOf<PlotCamera> = {
     fields: { x: "number", y: "number", zoom: { range: [0.1, 100] } },
   };
   const complex: SchemaOf<Vec> = { fields: { x: "number", y: "number" } };
-  const out = conform<LoomStudy>(
+  const out = conform<Omit<LoomStudy, "physical">>(
     value,
     {
       fields: {

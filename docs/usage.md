@@ -653,6 +653,21 @@ The gallery's **Circles through infinity** and **Circles folded into ellipses** 
 
 **Animation → Motion** also offers **Fly through key views**, which flies both panes through views you record while the drawing and the marker stay as they are. Beside point traversal, map motion or the reveal, **Animation camera → Fly through key views** flies the same views as the motion plays, both at one progress over the loom's duration. **+ Add the drawing's view** records both panes at once; each pane flies about its own framing, so a map that magnifies the image zooms it independently of the source. **Panes** chooses both panes or just one, and the other keeps its own view and stays free to pan. **Path**, the easing and leg times work as in an ordinary flight ([Animate](#animate)); views zoom from 0.1× to 100× of each pane's framing, and a view beyond that, or fewer than two views, keeps Play unavailable with the reason beneath the views. While the panes fly, their gestures and **Fit** wait for **Stop**, which returns each pane to its own view. **Fit** keeps recorded views where they are in the plane. A flight never loops. Links, stills and movies keep the flight and draw the same views.
 
+### A loom as two panels
+
+**Make physical…** in the loom raises its source and image planes as a pair of round panels, with matching lines at matching heights ([definitions](mathematics.md#a-looms-two-planes-in-relief)). Start with **Thirteen Circles and Their Squares**.
+
+- **Both** shows the panels side by side, turned together. **Source plane** and **Image plane** show one alone. **From above** shows the lines as the loom draws them.
+- **Follow a line** and **Source parameter**, under the drawing, mark one line and one place on it on both panels. The line is drawn whole at its own height, also where higher lines pass over it. The readout gives their height and where they are in each plane, or why the loom has nothing there.
+- **Heights tell** chooses **Which line it is**, each line at a height of its own, or **Where along one line**, the selected line alone, climbing with its source parameter. A curve from your base study always climbs. To raise another line of a family, select it in the loom first.
+- **Reverse the climb** swaps low and high on both panels.
+- **Scale** lets each plane fill its panel, or gives both one scale. **Part of each plane** sets what each panel holds: all the lines, what the loom's panes show, or a disk you enter. Lines that run off through a pole are cut by the frame that holds the others. The pole itself is an opening at least wide enough to print.
+- **Hangs first** numbers the panels and sets which stands on the left.
+- **Each line** in a panel's report says how high it stands, where it is open, how much lies outside the frame, which lines are drawn the same, and how much of it shows. A line hidden by another, or without an image, leaves its height empty.
+- Each panel saves as a file of its own, numbered in order, and so does its version with [filaments](#normals-that-rise) for Bambu Studio. A hidden seat, chosen once, goes into both.
+
+Returning to the loom keeps the settings with it, and **Copy link** from the workshop opens the pair again.
+
 ## Apollonian garden
 
 In 2D, the examples gallery's **Circle packings** family opens the Apollonian garden over your study, which stays beneath it unchanged; **Return to study** goes back to it. Start with **A rose window made only of circles**. Three mutually tangent circles leave a curved triangular gap, and exactly one circle fits it, tangent to all three. The garden fills every gap that way, starting from a unit circle around circles of radius 1/2, 1/2 and 1/3, down to finite cutoffs.

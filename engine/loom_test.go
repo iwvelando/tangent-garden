@@ -271,7 +271,7 @@ func TestLoomRationalRefinementValidationAndBounds(t *testing.T) {
 			t.Fatal("mapped error did not converge", kind, errAt(coarse), errAt(fine))
 		}
 		q.Source.Curve.Y = "sin(100*t)"
-		r, err := computeLoom(q, loomLimits{points: 150, evaluations: 25, depth: 2})
+		r, err := computeLoom(q, loomLimits{points: 150, evaluations: 25, depth: 2}, nil)
 		if err != nil || !r.Exhausted || r.Points > 150 || r.Evaluations > 25 {
 			t.Fatalf("unbounded pole work: %v %+v", err, r)
 		}
@@ -368,7 +368,7 @@ func TestLoomAnalyticCutsDoNotDoubleTheUniformPilot(t *testing.T) {
 	q := rationalLoom("joukowski", .5, 1, "grid")
 	q.Source.XCount, q.Source.YCount = 4, 4
 	q.Samples, q.Tolerance = 16, .05
-	r, err := computeLoom(q, loomLimits{points: 800, evaluations: 10000, depth: 16})
+	r, err := computeLoom(q, loomLimits{points: 800, evaluations: 10000, depth: 16}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -546,7 +546,7 @@ func TestLoomInvalidExhaustionAndBounds(t *testing.T) {
 	q.Source.Curve.X = "t"
 	q.Source.Curve.Y = "sin(300*t)"
 	q.Tolerance = 1e-6
-	r, err = computeLoom(q, loomLimits{points: 120, evaluations: 100, depth: 1})
+	r, err = computeLoom(q, loomLimits{points: 120, evaluations: 100, depth: 1}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -723,7 +723,7 @@ func TestLoomExhaustedBudgetSpreadsAcrossMembers(t *testing.T) {
 	q.Source.XMin, q.Source.XMax, q.Source.YMin, q.Source.YMax = 1, 3, 1, 3
 	q.Parameter = 1
 	q.Samples, q.Tolerance = 16, 1e-6
-	r, err := computeLoom(q, loomLimits{points: 400, evaluations: LoomMaxEvaluations, depth: LoomMaxDepth})
+	r, err := computeLoom(q, loomLimits{points: 400, evaluations: LoomMaxEvaluations, depth: LoomMaxDepth}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

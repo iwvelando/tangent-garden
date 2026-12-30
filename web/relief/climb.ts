@@ -29,6 +29,7 @@ import { openingChase, type ChaseReport } from "./pursuit";
 import { openingFlow, type FlowReading, type FlowReport } from "./streamline";
 import type { FieldReport } from "./field";
 import type { HistoryReport } from "./history";
+import type { LoomReport } from "./diptych";
 
 // The rise above the floor at a line's far end, in millimeters; the relief is
 // then the rise at the curve. Levels, absent for a smooth climb,
@@ -135,6 +136,8 @@ export type ClimbReport = {
   chase?: ChaseReport;
   // A vector field's lines, likewise (#787).
   flow?: FlowReport;
+  // A loom's panel (#784).
+  loom?: LoomReport;
 };
 export type ClimbMember = {
   index: number;

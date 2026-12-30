@@ -408,7 +408,7 @@ func TestLoomPowerRefinementConvergesWithinBudgets(t *testing.T) {
 	if r.Points > LoomMaxPoints || r.Evaluations > LoomMaxEvaluations || r.NumericEntries > LoomMaxNumericEntries {
 		t.Fatalf("dense power study escaped its budgets: %d %d %d", r.Points, r.Evaluations, r.NumericEntries)
 	}
-	r, err = computeLoom(dense, loomLimits{points: 300, evaluations: 200, depth: 3})
+	r, err = computeLoom(dense, loomLimits{points: 300, evaluations: 200, depth: 3}, nil)
 	if err != nil || !r.Exhausted || r.Points > 300 || r.Evaluations > 200 {
 		t.Fatalf("small budget not honored: %v %+v", err, r.Exhausted)
 	}

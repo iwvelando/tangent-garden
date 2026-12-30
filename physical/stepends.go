@@ -818,13 +818,23 @@ func (e *stepEnds) iron() {
 			}
 			from, jog := e.pts[way[0]], way[1:]
 			along := e.pts[b] - from
-			flat, fits := make([]complex128, len(jog)), true
+			flat, fits, before := make([]complex128, len(jog)), true, 0.0
 			for n, k := range jog {
 				w := dot(e.pts[k]-from, along) / dot(along, along)
+				// Where another wall ends on this one, to go along it would drag
+				// that wall's corner.
+				if len(e.at[k]) > 2 {
+					fits = fits && w > before && w < 1
+					before, flat[n] = w, from+complex(w, 0)*along
+					fits = fits && cmplx.Abs(flat[n]-first[k]) <= ironWithin && e.may(first[k], flat[n])
+					continue
+				}
 				// In their order, whatever way they went.
 				w = math.Max(float64(n+1)/float64(len(jog)+1)/3, math.Min(1-float64(len(jog)-n)/float64(len(jog)+1)/3, w))
+				w = math.Max(w, before+1/float64(len(jog)+1)/3)
+				before = w
 				flat[n] = from + complex(w, 0)*along
-				fits = fits && cmplx.Abs(flat[n]-first[k]) <= ironWithin && e.may(first[k], flat[n])
+				fits = fits && w < 1 && cmplx.Abs(flat[n]-first[k]) <= ironWithin && e.may(first[k], flat[n])
 			}
 			if !fits {
 				continue

@@ -121,6 +121,7 @@ import {
   share,
   LandingSlider,
   shownLanding,
+  pairOpening,
   TiltedControls,
   TiltedRelief,
   useTilted,
@@ -207,6 +208,20 @@ import {
   type FieldSetting,
 } from "./field";
 import { FieldControls } from "./FieldControls";
+import {
+  diptychEnds,
+  diptychHelp,
+  diptychTops,
+  landingsOf,
+  loomRow,
+  otherPane,
+  settledDiptych,
+  paneNames,
+  type Diptych,
+  type LoomPane,
+} from "./diptych";
+import { DiptychControls, FrameControls } from "./DiptychControls";
+import { FollowLoom, PairedPanels, useLoomMarks } from "./PairedPanels";
 import { HistoryControls } from "./HistoryControls";
 import {
   crossingNote,
@@ -237,6 +252,8 @@ type Prepared = {
   // doesn't depend on.
   unstepped: string;
   solid: PlanarSolid | FractalSolid;
+  // A loom's other panel, the second to hang (#784).
+  mate?: PlanarSolid;
   wall: number;
   worker?: number;
   // The seat the solid was prepared with, as Go was asked for it.
@@ -297,6 +314,8 @@ export function ReliefWorkshop({
   const chase = source.kind === "pursuit";
   // A vector field, whose lines stand by time or speed (#787).
   const flow = source.kind === "flow";
+  // A complex loom, whose two planes are a pair of panels (#784).
+  const loom = source.kind === "loom" ? source : undefined;
   // One whose solver takes long keeps its worker, which keeps the loop it
   // followed: another form, size or color of it is then quick.
   const keeps = loop && !!source.loop.loop;
@@ -316,7 +335,13 @@ export function ReliefWorkshop({
       source,
       settledBirths(
         source,
-        settledClimb(source, settledHistory(source, settledField(source, s))),
+        settledClimb(
+          source,
+          settledHistory(
+            source,
+            settledField(source, settledDiptych(source, s)),
+          ),
+        ),
       ),
       defaultRelief(source.kind),
     );
@@ -333,7 +358,9 @@ export function ReliefWorkshop({
   // seen from above or where the browser cannot draw it.
   const [above, setAbove] = useState(false);
   const [viewFailed, setViewFailed] = useState("");
-  const tilt = useTilted();
+  // Which of a loom's panels the stage shows; both, until one is chosen.
+  const [panel, setPanel] = useState<LoomPane>();
+  const tilt = useTilted(loom ? pairOpening : undefined);
   // What choosing one height sets aside, and the lines rising chose: the
   // rise comes back with the next choice, and the lines when they were not
   // changed since.
@@ -507,13 +534,20 @@ export function ReliefWorkshop({
   const turning = climbOf(source, p)?.turns;
   const bends = !turnsUnavailable(source, { treatment: "raised" });
   const riser = riserOf(source);
+  // A loom's settings, and its landings, if it is cut into any.
+  const hung = loom ? p.diptych : undefined;
+  const cuts = loom && hung && landingsOf(loom, hung);
   // One error under its control: an entry Go cannot read, a required
   // value left empty, then Go's refusal of this request. A refusal of the
   // source names the source.
   const label = (field?: string) =>
     field
       ? (mountLabels[mountField(field, p.mount)] ??
-        reliefLabel(field, p, rising || !!births || !!history || !!levelled))
+        reliefLabel(
+          field,
+          p,
+          rising || !!births || !!history || !!levelled || !!hung,
+        ))
       : undefined;
   const shown = scalarError
     ? { label: scalarError.name, message: scalarError.error ?? "" }
@@ -577,6 +611,20 @@ export function ReliefWorkshop({
             if (id === jobId.current) setStatus(stageText(stage));
           });
       if (id !== jobId.current) return;
+      // A loom's second panel, by the same settings, one after the other so that
+      // both never stand in the worker's memory at once.
+      let mate: PlanarSolid | undefined;
+      let both = result.validated;
+      if (loom) {
+        setStatus("Preparing the second panel…");
+        mate = (
+          await client.planarSolid(
+            reliefRequest(loom, p, otherPane(p.diptych!.first)),
+          )
+        ).result;
+        if (id !== jobId.current) return;
+        both &&= mate.validated;
+      }
       setPrepared({
         key: k,
         unstepped: JSON.stringify({
@@ -585,6 +633,7 @@ export function ReliefWorkshop({
           colors: undefined,
         }),
         solid: result,
+        mate,
         wall: performance.now() - start,
         worker: timings?.prepare,
         mount: "mount" in q ? q.mount : undefined,
@@ -595,8 +644,8 @@ export function ReliefWorkshop({
         viewRef.current?.scrollIntoView({ block: "nearest" }),
       );
       setStatus(
-        result.validated
-          ? "Prepared and validated: every required check passes."
+        both
+          ? `Prepared and validated: every required check passes${loom ? " on both panels" : ""}.`
           : "Prepared, not validated: a required check fails or is unresolved.",
       );
     } catch (e) {
@@ -607,7 +656,7 @@ export function ReliefWorkshop({
       lost = !tooLarge && !(e instanceof EngineError && e.field);
       setError({
         message: tooLarge
-          ? `Too large to prepare: ${message}. Choose a coarser grid step, a smaller plaque or ${draft?.kind === "recursive" ? "an earlier generation" : draft ? "fewer levels" : climbOf(source, p)?.levels ? "fewer landings" : births ? "one height" : loop ? "fewer outlines" : implicit ? "fewer levels" : "fewer lines"}.`
+          ? `Too large to prepare: ${message}. Choose a coarser grid step, a smaller plaque or ${draft?.kind === "recursive" ? "an earlier generation" : draft ? "fewer levels" : climbOf(source, p)?.levels ? "fewer landings" : births ? "one height" : loop ? "fewer outlines" : implicit ? "fewer levels" : loom ? "one line, or a smaller part of each plane" : "fewer lines"}.`
           : message,
         field: e instanceof EngineError ? e.field : undefined,
         key: k,
@@ -651,7 +700,24 @@ export function ReliefWorkshop({
     turned.current = false;
     void prepare();
   }, [key]);
-  const s = prepared?.solid;
+  // A loom's panels in the order they hang, and the one the rest is about.
+  const pair = useMemo(
+    () =>
+      prepared?.mate
+        ? [prepared.solid as PlanarSolid, prepared.mate]
+        : undefined,
+    [prepared],
+  );
+  const s = pair
+    ? (pair.find((x) => x.climb?.loom?.pane === panel) ?? pair[0])
+    : prepared?.solid;
+  // What a panel is called, and its file.
+  const titled = (x: { climb?: ClimbReport } | undefined) => {
+    const r = x?.climb?.loom;
+    return r
+      ? `${name}, ${r.pane === r.first ? 1 : 2} ${r.pane}`.normalize("NFKD")
+      : name;
+  };
   const keyhole =
     s && "keyhole" in s && prepared?.mount ? s.keyhole : undefined;
   // The suggestion beside the seat's fields, from a current report.
@@ -664,21 +730,24 @@ export function ReliefWorkshop({
     () =>
       prepared
         ? plaqueDetailSubject(
-            prepared.key,
-            prepared.solid as PlanarSolid,
+            pair ? `${prepared.key} ${panel}` : prepared.key,
+            s as PlanarSolid,
             (
-              prepared.solid.settings as {
+              s!.settings as {
                 profile?: { envelope: [number, number, number] };
               }
             )?.profile?.envelope ?? p.profile.envelope,
-            `${name}, ${made.treatment}, ${readout(p.diameter)} mm`,
-            reliefFileName(name, made, true).replace(/\.3mf$/, ""),
+            `${titled(s as PlanarSolid)}, ${made.treatment}, ${readout(p.diameter)} mm`,
+            reliefFileName(titled(s as PlanarSolid), made, true).replace(
+              /\.3mf$/,
+              "",
+            ),
             keyhole && prepared.mount && !keyhole.bonded
               ? { report: keyhole, mount: prepared.mount }
               : undefined,
           )
         : undefined,
-    [prepared],
+    [prepared, s],
   );
   const mode = useDetailMode(subject, quiet.quiet, viewRef);
   const region = mode.region;
@@ -719,6 +788,10 @@ export function ReliefWorkshop({
     !behind &&
     !sideways &&
     !detail;
+  // Both of a loom's panels, side by side.
+  const hanging =
+    pair && !panel && !behind && !sideways && !detail ? pair : undefined;
+  const marks = useLoomMarks(climb?.loom, tilt);
   // A stepped relief's tops, or a pre-colored climb's landings, lowest first,
   // for the top view's inks.
   const steps = s && "fractal" in s ? s.fractal.steps : undefined;
@@ -761,11 +834,11 @@ export function ReliefWorkshop({
     );
     return `linear-gradient(90deg, ${stops.join(", ")})`;
   }, [used.join(), theme.dark, theme.scheme]);
-  function save(project?: boolean) {
-    if (!s || !current) return;
-    const bytes = project ? s.project : s.package;
+  function save(project?: boolean, of = s) {
+    if (!of || !current) return;
+    const bytes = project ? of.project : of.package;
     if (!bytes) return;
-    const file = reliefFileName(name, made, s.validated);
+    const file = reliefFileName(titled(of as PlanarSolid), made, of.validated);
     saveFile(
       new Blob([bytes as BlobPart], { type: "model/3mf" }),
       project ? file.replace(/\.3mf$/, "-filaments.3mf") : file,
@@ -916,6 +989,8 @@ export function ReliefWorkshop({
     update((s) => ({ ...s, history: change(s.history ?? openingHistory) }));
   const relevel = (change: (f: FieldSetting) => FieldSetting) =>
     update((s) => (s.field ? { ...s, field: change(s.field) } : s));
+  const hang = (change: (d: Diptych) => Diptych) =>
+    update((s) => (s.diptych ? { ...s, diptych: change(s.diptych) } : s));
   const crowd = (change: (d: Crowding) => Crowding) =>
     update((s) => (s.density ? { ...s, density: change(s.density) } : s));
 
@@ -986,9 +1061,11 @@ export function ReliefWorkshop({
         ? recall((h) => reshaped(h, change))
         : implicit
           ? relevel((f) => reshaped(f, change))
-          : update((s) =>
-              s.climb ? { ...s, climb: reshaped(s.climb, change) } : s,
-            );
+          : loom
+            ? hang((d) => reshaped(d, change))
+            : update((s) =>
+                s.climb ? { ...s, climb: reshaped(s.climb, change) } : s,
+              );
 
   // Reading curvature the other way is one action, as turning a climb around.
   function readTurns(turns: TurnReading) {
@@ -1081,11 +1158,13 @@ export function ReliefWorkshop({
                 ? "The pursuers' paths as the study stood when this opened. Every arm climbs with the one clock, so all the pursuers of a moment stand level."
                 : flow
                   ? "The field's trajectories as the study stood when this opened. The same lines can stand by the time or by the speed along them."
-                  : implicit
-                    ? "The study's field as it stood when this opened. Each level stands at a height that comes from its value."
-                    : source.kind === "engraving"
-                      ? `Each of the engraving's ${source.studies.length} members becomes lines of the plaque, drawn as the 3MF file holds it; no member is left out.`
-                      : "The study's curves become lines of the plaque, drawn as the 3MF file holds it.";
+                  : loom
+                    ? "The loom's lines and their images as they stood when this opened, one panel for each plane. Matching lines stand at matching heights."
+                    : implicit
+                      ? "The study's field as it stood when this opened. Each level stands at a height that comes from its value."
+                      : source.kind === "engraving"
+                        ? `Each of the engraving's ${source.studies.length} members becomes lines of the plaque, drawn as the 3MF file holds it; no member is left out.`
+                        : "The study's curves become lines of the plaque, drawn as the 3MF file holds it.";
 
   return (
     <dialog
@@ -1228,7 +1307,7 @@ export function ReliefWorkshop({
                         }}
                       />
                     )}
-                    {!loop && !implicit && !chase && !flow && (
+                    {!loop && !implicit && !chase && !flow && !loom && (
                       <Field label="Treatment" help={reliefHelp.treatment}>
                         <select
                           value={p.treatment}
@@ -1269,7 +1348,7 @@ export function ReliefWorkshop({
                         (s, v) => ({ ...s, floor: v }),
                         crowding ? crowdingHelp.floor : reliefHelp.floor,
                       ),
-                      ...(crowding
+                      ...(crowding || loom
                         ? []
                         : [
                             length(
@@ -1296,6 +1375,53 @@ export function ReliefWorkshop({
                             ),
                           ]),
                     ])}
+                    {loom && hung && (
+                      <>
+                        <DiptychControls
+                          source={loom}
+                          diptych={hung}
+                          low={length(
+                            "design.relief",
+                            p.relief,
+                            (s, v) => ({ ...s, relief: v }),
+                            diptychHelp.low,
+                          )}
+                          high={length(
+                            "climb.high",
+                            hung.high,
+                            (s, v) =>
+                              s.diptych
+                                ? { ...s, diptych: { ...s.diptych, high: v } }
+                                : s,
+                            diptychHelp.high,
+                          )}
+                          onChange={hang}
+                        />
+                        {cuts !== undefined && (
+                          <>
+                            <RiserControls
+                              setting={hung}
+                              layer={p.profile.layerHeight}
+                              least={engineError?.least}
+                              onChange={shapeRisers}
+                            />
+                            <ColorControls
+                              colors={hung.colors}
+                              levels={cuts}
+                              what="landing"
+                              floor={p.floor}
+                              framed={p.rim !== "open"}
+                              onChange={(change) =>
+                                hang(({ colors, ...d }) => {
+                                  const next = change(colors);
+                                  return next ? { ...d, colors: next } : d;
+                                })
+                              }
+                            />
+                          </>
+                        )}
+                      </>
+                    )}
                     {history && (
                       <>
                         {history.form === "ridges" && (
@@ -1419,7 +1545,7 @@ export function ReliefWorkshop({
                         )}
                       </>
                     )}
-                    {!garden && !fractal && !loop && !implicit && (
+                    {!garden && !fractal && !loop && !implicit && !loom && (
                       <>
                         {!chase && !flow && (
                           <Field
@@ -1777,6 +1903,7 @@ export function ReliefWorkshop({
                           !implicit &&
                           !chase &&
                           !flow &&
+                          !loom &&
                           !crowding &&
                           !turning && (
                             <>
@@ -1840,7 +1967,38 @@ export function ReliefWorkshop({
                             </select>
                           </Field>
                         )}
-                        {!loop && (
+                        {loom && hung && (
+                          <FrameControls
+                            source={loom}
+                            diptych={hung}
+                            report={pair?.[0].climb?.loom}
+                            onChange={hang}
+                            field={(pane, k) =>
+                              length(
+                                `panel.${pane}.${k}`,
+                                hung[pane]?.[k],
+                                (s, v) => {
+                                  if (!s.diptych) return s;
+                                  const { [pane]: was, ...d } = s.diptych;
+                                  const f = {
+                                    ...(was ?? { x: NaN, y: NaN, radius: NaN }),
+                                    [k]: v,
+                                  };
+                                  return {
+                                    ...s,
+                                    diptych: [f.x, f.y, f.radius].every(
+                                      Number.isNaN,
+                                    )
+                                      ? d
+                                      : { ...d, [pane]: f },
+                                  };
+                                },
+                                k === "radius" ? diptychHelp.frame : undefined,
+                              )
+                            }
+                          />
+                        )}
+                        {!loop && !loom && (
                           <details className="lace-workshop-profile relief-disk">
                             <summary>Part of the drawing</summary>
                             {paired([diskField("x"), diskField("y")])}
@@ -1869,25 +2027,30 @@ export function ReliefWorkshop({
                             )
                           }
                           help={
-                            chase || turning || flow
+                            chase || turning || flow || loom
                               ? reliefHelp.simplifyOpenings
                               : reliefHelp.simplify
                           }
                         />
                       )}
-                    {!crowding && !loop && !implicit && !chase && !flow && (
-                      <CheckSetting
-                        label="Face down"
-                        topic="Face down"
-                        checked={!!p.faceDown}
-                        onChange={(on) =>
-                          update(({ faceDown: _, ...s }) =>
-                            on ? { ...s, faceDown: true } : s,
-                          )
-                        }
-                        help={reliefHelp.faceDown}
-                      />
-                    )}
+                    {!crowding &&
+                      !loop &&
+                      !implicit &&
+                      !chase &&
+                      !flow &&
+                      !loom && (
+                        <CheckSetting
+                          label="Face down"
+                          topic="Face down"
+                          checked={!!p.faceDown}
+                          onChange={(on) =>
+                            update(({ faceDown: _, ...s }) =>
+                              on ? { ...s, faceDown: true } : s,
+                            )
+                          }
+                          help={reliefHelp.faceDown}
+                        />
+                      )}
                     <BackChoice
                       value={p.mount?.kind ?? "flat"}
                       onChoose={(v) => {
@@ -2002,31 +2165,41 @@ export function ReliefWorkshop({
                         Cancel
                       </button>
                     </div>
-                    <button
-                      type="button"
-                      className="lace-workshop-save"
-                      disabled={!current || running}
-                      onClick={() => save()}
-                    >
-                      {s && current && !s.validated
-                        ? "Save 3MF (not validated) ↓"
-                        : "Save 3MF ↓"}
-                    </button>
-                    {colors && (
-                      <button
-                        type="button"
-                        className="lace-workshop-save relief-filament-save"
-                        style={ribbon ? { backgroundImage: ribbon } : undefined}
-                        disabled={!current || running || !s?.project}
-                        onClick={() => save(true)}
-                      >
-                        <span>
-                          {s && current && !s.validated
-                            ? "Save for Bambu Studio (not validated) ↓"
-                            : "Save for Bambu Studio ↓"}
-                        </span>
-                      </button>
-                    )}
+                    {(pair ?? [s]).map((x, i) => {
+                      // A loom's panels are a file each, in the order they hang.
+                      const which = pair
+                        ? `the ${pair[i].climb!.loom!.pane} panel `
+                        : "";
+                      const loose =
+                        x && current && !x.validated ? "(not validated) " : "";
+                      return (
+                        <div className="relief-save" key={i}>
+                          <button
+                            type="button"
+                            className="lace-workshop-save"
+                            disabled={!current || running}
+                            onClick={() => save(false, x)}
+                          >
+                            {which
+                              ? `Save ${which}${loose}↓`
+                              : `Save 3MF ${loose}↓`}
+                          </button>
+                          {colors && (
+                            <button
+                              type="button"
+                              className="lace-workshop-save relief-filament-save"
+                              style={
+                                ribbon ? { backgroundImage: ribbon } : undefined
+                              }
+                              disabled={!current || running || !x?.project}
+                              onClick={() => save(true, x)}
+                            >
+                              <span>{`Save ${which}for Bambu Studio ${loose}↓`}</span>
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
                     {subject && (
                       <button
                         ref={mode.entry}
@@ -2035,16 +2208,19 @@ export function ReliefWorkshop({
                         disabled={!current || running}
                         onClick={mode.open}
                       >
-                        Print a detail…
+                        {pair
+                          ? `Print a detail of the ${(s as PlanarSolid).climb!.loom!.pane} panel…`
+                          : "Print a detail…"}
                       </button>
                     )}
                     {keyhole?.bonded && s && "fitting" in s && (
                       <FittingSave
                         fitting={s.fitting}
-                        file={reliefFileName(name, made, s.validated).replace(
-                          /\.3mf$/,
-                          "",
-                        )}
+                        file={reliefFileName(
+                          titled(s as PlanarSolid),
+                          made,
+                          s.validated,
+                        ).replace(/\.3mf$/, "")}
                         disabled={!current || running}
                       />
                     )}
@@ -2092,15 +2268,18 @@ export function ReliefWorkshop({
                         stale={!current}
                       />
                     ) : (
-                      <Report
-                        solid={s as PlanarSolid}
-                        riser={riser}
-                        prepared={prepared!}
-                        stale={!current}
-                        onFoot={(chamfer) =>
-                          shapeRisers(() => ({ riser: "foot", chamfer }))
-                        }
-                      />
+                      (pair ?? [s as PlanarSolid]).map((x, i) => (
+                        <Report
+                          key={i}
+                          solid={x}
+                          riser={riser}
+                          prepared={prepared!}
+                          stale={!current}
+                          onFoot={(chamfer) =>
+                            shapeRisers(() => ({ riser: "foot", chamfer }))
+                          }
+                        />
+                      ))
                     ))}
                   {s && "fractal" in s && (
                     <FractalReport solid={s} stale={!current} />
@@ -2122,7 +2301,7 @@ export function ReliefWorkshop({
               <div className="workspace-figure">
                 <div
                   ref={viewRef}
-                  className={`garden-view workspace-view lace-workshop-view${tilted ? " tilted" : ""}`}
+                  className={`garden-view workspace-view lace-workshop-view${hanging ? " paired" : tilted ? " tilted" : ""}`}
                   aria-busy={running}
                   style={
                     behind
@@ -2162,6 +2341,30 @@ export function ReliefWorkshop({
                       dark={theme.dark}
                       scheme={theme.scheme}
                     />
+                  ) : hanging ? (
+                    <PairedPanels
+                      solids={hanging}
+                      tilt={tilt}
+                      above={above || !!viewFailed}
+                      stale={!current}
+                      busy={running}
+                      dark={theme.dark}
+                      scheme={theme.scheme}
+                      tops={hanging.map((x) => printedLevels(x)?.tops)}
+                      filaments={hanging.map((x) => {
+                        const l = printedLevels(x);
+                        return (
+                          l &&
+                          topFilaments(
+                            x.colors!,
+                            l.last,
+                            tilt.layer,
+                            x.clip - x.grid,
+                          )
+                        );
+                      })}
+                      onFail={setViewFailed}
+                    />
                   ) : tilted ? (
                     <TiltedRelief
                       solid={crowded ? drawn : (s as PlanarSolid)}
@@ -2176,7 +2379,13 @@ export function ReliefWorkshop({
                     <div className="detail-plaque">
                       <PlaqueTopView
                         solid={detail ? (s as PlanarSolid) : drawn}
-                        decorate={climb?.field ? fieldMarks : leftOutCircles}
+                        decorate={
+                          climb?.field
+                            ? fieldMarks
+                            : climb?.loom
+                              ? marks
+                              : leftOutCircles
+                        }
                         dark={theme.dark}
                         scheme={theme.scheme}
                         stale={detail ? !current : outdated}
@@ -2214,6 +2423,37 @@ export function ReliefWorkshop({
                   )}
                 </div>
                 <div className="workspace-notes">
+                  {pair && !detail && (
+                    <div
+                      className="keyhole-faces relief-panels"
+                      role="group"
+                      aria-label="Panels"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={!!hanging}
+                        onClick={() => {
+                          setPanel(undefined);
+                          setFace("front");
+                        }}
+                      >
+                        Both
+                      </button>
+                      {pair.map((x) => {
+                        const { pane } = x.climb!.loom!;
+                        return (
+                          <button
+                            key={pane}
+                            type="button"
+                            aria-pressed={!hanging && x === s}
+                            onClick={() => setPanel(pane)}
+                          >
+                            {paneNames[pane]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                   {keyhole && (
                     <div className="keyhole-toggles">
                       <KeyholeFaces
@@ -2346,6 +2586,35 @@ export function ReliefWorkshop({
                         />
                       </div>
                     )}
+                  {climb?.loom && !behind && !sideways && !detail && (
+                    <>
+                      <div className="relief-order">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            turned.current = true;
+                            hang((d) => ({
+                              ...d,
+                              order: d.order === "up" ? "down" : "up",
+                            }));
+                          }}
+                        >
+                          Reverse the climb
+                        </button>
+                        <SteadyNote
+                          testid="climb-ends"
+                          text={`${diptychEnds(climb.loom, hung!.order)}${running ? " Preparing…" : ""}`}
+                          longest={`${diptychEnds(climb.loom, "down")} Preparing…`}
+                        />
+                      </div>
+                      <FollowLoom
+                        reports={(hanging ?? [s as PlanarSolid]).map(
+                          (x) => x.climb!.loom!,
+                        )}
+                        tilt={tilt}
+                      />
+                    </>
+                  )}
                   {climb?.births && !behind && !sideways && !detail && (
                     <div className="relief-order">
                       <button
@@ -2451,7 +2720,7 @@ export function ReliefWorkshop({
                         {(climb?.landings || assigned) && !detail && (
                           <>
                             <div className="relief-sliders">
-                              {climb && (
+                              {climb && !climb.loom && (
                                 <LandingSlider climb={climb} tilt={tilt} />
                               )}
                               {assigned && (
@@ -2462,7 +2731,7 @@ export function ReliefWorkshop({
                                 />
                               )}
                             </div>
-                            {climb && (
+                            {climb && !climb.loom && (
                               <LandingNote climb={climb} tilt={tilt} above />
                             )}
                             {assigned && (
@@ -2489,7 +2758,11 @@ export function ReliefWorkshop({
                               : undefined
                           }
                           climbing={!!climb}
-                          marked={climb?.field && fieldMarked(climb.field)}
+                          marked={
+                            climb?.field
+                              ? fieldMarked(climb.field)
+                              : climb?.loom && "Line followed"
+                          }
                           lost={!!climb?.riser?.lost?.length}
                           field={!!crowded}
                         />
@@ -2504,6 +2777,12 @@ export function ReliefWorkshop({
       </ScalarStatus.Provider>
     </dialog>
   );
+}
+
+// The tops of a pre-colored climb's landings, lowest first, and the layers they end on.
+function printedLevels(s: PlanarSolid) {
+  const l = s.colors && s.climb?.landings;
+  return l && { tops: l.map((x) => x.top), last: l.map((x) => x.layer) };
 }
 
 // Where a climbing relief's lines stand, by what they are (#768).
@@ -2654,10 +2933,11 @@ function Report({
   const field = s.climb?.field;
   const chase = s.climb?.chase;
   const flow = s.climb?.flow;
+  const loom = s.climb?.loom;
   const kept = s.members?.filter((m) => m.status === "kept").length ?? 0;
   const values = distinctReadouts(s.climb?.members?.map((m) => m.value) ?? []);
   const what =
-    past || field || chase || flow
+    past || field || chase || flow || loom
       ? ""
       : s.cutoff
         ? `${count(s.cutoff.admitted)} of ${count(s.cutoff.total)} circles kept${s.cutoff.left?.length ? `; circles of ${readout(s.cutoff.radius, 3)} mm or less leave whole` : ""}.`
@@ -2667,9 +2947,16 @@ function Report({
   return (
     <section
       className="lace-workshop-report"
-      aria-label="Solid report"
+      aria-label={
+        loom ? `${paneNames[loom.pane]}, solid report` : "Solid report"
+      }
       data-stale={stale || undefined}
     >
+      {loom && (
+        <h3 className="lace-workshop-heading">
+          {loom.pane === loom.first ? 1 : 2} · {paneNames[loom.pane]}
+        </h3>
+      )}
       <p
         className="lace-workshop-verdict"
         data-validated={s.validated || undefined}
@@ -2702,27 +2989,36 @@ function Report({
                     s.climb.roles.some((r) => r.role === "frame"),
                     s.climb.landings?.length,
                   )
-                : flow
-                  ? flowTops(
-                      flow,
+                : loom
+                  ? diptychTops(
+                      loom,
                       s.climb.low,
                       s.climb.high,
                       s.levels.Rest,
                       s.climb.roles.some((r) => r.role === "frame"),
                       s.climb.landings?.length,
                     )
-                  : s.climb.members
-                    ? memberTops(s)
-                    : s.climb.turns
-                      ? turnTops(
-                          s.climb.turns,
-                          s.levels.Rest,
-                          s.climb.roles.some((r) => r.role === "frame"),
-                          s.climb.landings?.length,
-                        )
-                      : s.climb.births
-                        ? birthTops(s.climb.births, s.levels.Rest)
-                        : climbTops(s.climb, s.levels.Rest, riser)
+                  : flow
+                    ? flowTops(
+                        flow,
+                        s.climb.low,
+                        s.climb.high,
+                        s.levels.Rest,
+                        s.climb.roles.some((r) => r.role === "frame"),
+                        s.climb.landings?.length,
+                      )
+                    : s.climb.members
+                      ? memberTops(s)
+                      : s.climb.turns
+                        ? turnTops(
+                            s.climb.turns,
+                            s.levels.Rest,
+                            s.climb.roles.some((r) => r.role === "frame"),
+                            s.climb.landings?.length,
+                          )
+                        : s.climb.births
+                          ? birthTops(s.climb.births, s.levels.Rest)
+                          : climbTops(s.climb, s.levels.Rest, riser)
           : terraced
             ? `Terraces rise from ${readout(s.levels.Plan)} mm past the first level, stepping by band to ${readout(s.top!)} mm${s.levels.Rest ? `, the floor's top at ${readout(s.levels.Rest)} mm outside every level` : ", open outside every level"}.`
             : s.levels.Plan > s.levels.Rest
@@ -2810,6 +3106,16 @@ function Report({
           <ol className="fractal-levels" aria-label="Each seed">
             {flow.lines.map((_, i) => (
               <li key={i}>{flowRow(flow, i)}</li>
+            ))}
+          </ol>
+        </details>
+      )}
+      {loom && (
+        <details className="lace-workshop-work">
+          <summary>Each line</summary>
+          <ol className="fractal-levels" aria-label="Each line">
+            {loom.members.map((m, i) => (
+              <li key={m.id}>{loomRow(loom, i)}</li>
             ))}
           </ol>
         </details>
@@ -2907,7 +3213,7 @@ function Report({
         {s.climb && (
           <p className="note">
             The top is {plural(s.climb.regions, "region")}
-            {s.climb.turns || chase || flow || s.climb.riser
+            {s.climb.turns || chase || flow || loom || s.climb.riser
               ? ""
               : ", each one plane"}
             , with {count(Math.round(s.climb.walls))} mm² of upright wall

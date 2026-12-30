@@ -77,6 +77,16 @@ import {
   type LevelRise,
 } from "./fractal";
 import { reliefFormats } from "./formats";
+import type { LoomRequest } from "../loom/model";
+import {
+  diptychProblem,
+  diptychSchema,
+  openingDiptych,
+  panelOf,
+  type Diptych,
+  type LoomPane,
+  type PanelRequest,
+} from "./diptych";
 import { openingChase } from "./pursuit";
 import { openingFlow } from "./streamline";
 import {
@@ -109,7 +119,14 @@ import {
 } from "./colors";
 
 export type ReliefKind =
-  "curve" | "engraving" | "garden" | "loop" | "field" | "pursuit" | "flow";
+  | "curve"
+  | "engraving"
+  | "garden"
+  | "loop"
+  | "field"
+  | "pursuit"
+  | "flow"
+  | "loom";
 export type ReliefRole = "curve" | "construction" | "construction-lines";
 export type ReliefRim = "frame" | "open";
 
@@ -145,6 +162,8 @@ export type ReliefPhysical = {
   history?: History;
   // An implicit field's levels by their values (field.ts), likewise.
   field?: FieldSetting;
+  // A loom's two panels (diptych.ts), likewise.
+  diptych?: Diptych;
 };
 
 // The frozen source: a study's or an engraving's members as the notebook
@@ -182,6 +201,14 @@ export type ReliefSource =
       kind: "flow";
       name: string;
       studies: { config: Config; bounds: Bounds }[];
+    }
+  // A complex loom, whose two planes are a pair of panels (diptych.ts), with the part
+  // of each its own drawing shows.
+  | {
+      kind: "loom";
+      name: string;
+      loom: LoomRequest;
+      shown: Record<LoomPane, { x: number; y: number; radius: number }>;
     }
   | {
       kind: "fractal";
@@ -344,6 +371,7 @@ export type PlanarSolidMessage = {
     lines?: number[];
     garden?: GardenRequest;
     loop?: LoopRequest;
+    loom?: LoomRequest;
   };
   roles?: ReliefRole[];
   disk?: { x: number; y: number; radius: number };
@@ -370,6 +398,8 @@ export type PlanarSolidMessage = {
   history?: Omit<History, "colors">;
   // A field's levels (physical.FieldLevels, #785).
   field?: FieldRequest;
+  // Which of a loom's planes this is, and what the two share (physical.Panel, #784).
+  panel?: PanelRequest;
   // Its landings' filaments (physical.StepColors, #770).
   colors?: StepColors;
   // Height where the lines crowd (physical.Density, #774); a draft is for the
@@ -579,6 +609,8 @@ export const defaultRelief = (
   ...(kind === "pursuit" && { simplify: true, climb: { ...openingChase } }),
   // Or a flow's lines where it narrows.
   ...(kind === "flow" && { simplify: true, climb: { ...openingFlow } }),
+  // Or a loom's where many cross.
+  ...(kind === "loom" && { simplify: true, diptych: openingDiptych() }),
   ...(kind !== "garden" && roles && { roles }),
   profile: profileValues(defaultProfiles[0]),
 });
@@ -597,6 +629,12 @@ export const openingFor = (
       }
     : defaultRelief(source.kind, studyRoles(study.layers));
 
+// A loom's new settings, as many layers high as its lines need.
+export const openingLoom = (source: ReliefSource): ReliefPhysical => ({
+  ...defaultRelief("loom"),
+  ...(source.kind === "loom" && { diptych: openingDiptych(source.loom) }),
+});
+
 // What a kept relief's settings open on, group by group, for a link to take in
 // place of a value it cannot carry (study-link.ts, settleStudy).
 export function openingRelief(
@@ -610,6 +648,7 @@ export function openingRelief(
     births: { ...openingBirths },
     density: { ...openingCrowding },
     history: structuredClone(openingHistory),
+    diptych: openingDiptych(),
     mount: bonded ? bondedMount() : defaultMount(),
   };
 }
@@ -645,17 +684,24 @@ export function openingEscapeRelief(p: EscapePhysical): EscapePhysical {
 export function reliefRequest(
   source: Exclude<ReliefSource, { kind: "fractal" }>,
   p: ReliefPhysical,
+  // Which of a loom's panels; the first that hangs, unless told.
+  pane?: LoomPane,
 ): PlanarSolidMessage {
   const garden = source.kind === "garden",
     loop = source.kind === "loop",
     field = source.kind === "field",
-    // Lines that stand by their own time or speed.
-    chase = source.kind === "pursuit" || source.kind === "flow";
+    // Lines that stand by their own time or speed, or as a loom's do.
+    chase =
+      source.kind === "pursuit" ||
+      source.kind === "flow" ||
+      source.kind === "loom";
+  const hung = panelOf(source, p, pane);
   const history = historyOf(source, p),
     levels = fieldOf(source, p);
-  const climb = climbOf(source, p),
+  const climb = hung?.climb ?? climbOf(source, p),
     births = birthsOf(source, p),
     colors =
+      hung?.colors ??
       climbColors(source, p) ??
       birthColors(source, p) ??
       historyColors(source, p) ??
@@ -667,19 +713,21 @@ export function reliefRequest(
       ? { kind: "garden", name: source.name, garden: source.garden }
       : loop
         ? { kind: "loop", name: source.name, loop: source.loop }
-        : source.kind === "field" ||
-            source.kind === "pursuit" ||
-            source.kind === "flow"
-          ? { kind: source.kind, name: source.name, studies: source.studies }
-          : {
-              kind: source.kind,
-              name: source.name,
-              studies: source.studies,
-              ...(source.labels && { labels: source.labels }),
-              // Only a climb in their order reads them.
-              ...(climb?.order && { values: source.values }),
-              ...(source.lines && { lines: source.lines }),
-            },
+        : source.kind === "loom"
+          ? { kind: "loom", name: source.name, loom: source.loom }
+          : source.kind === "field" ||
+              source.kind === "pursuit" ||
+              source.kind === "flow"
+            ? { kind: source.kind, name: source.name, studies: source.studies }
+            : {
+                kind: source.kind,
+                name: source.name,
+                studies: source.studies,
+                ...(source.labels && { labels: source.labels }),
+                // Only a climb in their order reads them.
+                ...(climb?.order && { values: source.values }),
+                ...(source.lines && { lines: source.lines }),
+              },
     // The curve alone rises with its curvature, whatever lines wait.
     ...(climb?.turns
       ? { roles: ["curve" as const] }
@@ -689,7 +737,8 @@ export function reliefRequest(
         !chase &&
         !density &&
         p.roles && { roles: [...p.roles] }),
-    ...(!garden && !loop && p.disk && { disk: { ...p.disk } }),
+    ...(!garden && !loop && !hung && p.disk && { disk: { ...p.disk } }),
+    ...(hung && { panel: hung.panel }),
     diameter: p.diameter,
     // Where lines crowd there are none to give a width, a rim or a tolerance:
     // the file records the opening ones.
@@ -782,6 +831,22 @@ export function reliefLabel(
     "field.high": "High rise (mm)",
     "field.riser": "Riser profile",
     "field.chamfer": "Chamfer (layers)",
+    panel: "Heights tell",
+    "panel.reading": "Heights tell",
+    "panel.order": "Heights tell",
+    "panel.first": "Hangs first",
+    "panel.scale": "Scale",
+    ...Object.fromEntries(
+      (["source", "image"] as const).flatMap((pane) => {
+        const of = pane === "source" ? "Source" : "Image";
+        return [
+          [`panel.${pane}`, `${of} radius`],
+          [`panel.${pane}.x`, `${of} center x`],
+          [`panel.${pane}.y`, `${of} center y`],
+          [`panel.${pane}.radius`, `${of} radius`],
+        ];
+      }),
+    ),
     density: "Heights",
     "density.blur": "Blur radius (mm)",
     "density.high": "High rise (mm)",
@@ -851,7 +916,12 @@ const linkFields: Record<string, string> = {
 export const linkField = (path: string) =>
   linkFields[path] ??
   path
-    .replace(/^(contour\.rise|climb|births|history|field)\.colors\b/, "colors")
+    .replace(
+      /^(contour\.rise|climb|births|history|field|diptych)\.colors\b/,
+      "colors",
+    )
+    .replace(/^diptych\.(high|levels|riser|chamfer)\b/, "climb.$1")
+    .replace(/^diptych\b/, "panel")
     .replace(/^contour\.rise\b/, "steps");
 
 const profileLengths: readonly ProfileLength[] = [
@@ -957,6 +1027,8 @@ export function reliefProblem(
       field: "climb.to",
       message: "The ending time must come after the starting time.",
     };
+  if (p.diptych && source?.kind === "loom")
+    return diptychProblem(source, p.diptych);
   if (p.births && source?.kind === "garden" && birthsOf(source, p))
     return birthsProblem(p.births, generationsOf(source.garden));
   if (p.history && source?.kind === "loop") return historyProblem(p.history);
@@ -1067,6 +1139,7 @@ const reliefSchema: SchemaOf<ReliefPhysical> = {
     births: { optional: birthsSchema },
     history: { optional: historySchema },
     field: { optional: fieldSchema },
+    diptych: { optional: diptychSchema },
     density: { optional: crowdingSchema },
   },
 };
@@ -1121,6 +1194,18 @@ export function reliefLink(value: unknown, path: string): ReliefPhysical {
       `${path}.field.chamfer must be a whole number of layers.`,
     );
   colorsText(f?.colors, `${path}.field.colors`);
+  const d = out.diptych;
+  if (d && !wholeLevels(d.levels))
+    throw new LinkError(
+      `${path}.diptych.levels`,
+      `${path}.diptych.levels must be a whole number of landings.`,
+    );
+  if (d && !wholeChamfer(d))
+    throw new LinkError(
+      `${path}.diptych.chamfer`,
+      `${path}.diptych.chamfer must be a whole number of layers.`,
+    );
+  colorsText(d?.colors, `${path}.diptych.colors`);
   return out;
 }
 

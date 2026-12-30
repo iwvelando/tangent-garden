@@ -1244,3 +1244,113 @@ func TestFlowMergingLinesStaySound(t *testing.T) {
 		soundMesh(t, s.Solid)
 	}
 }
+
+// Where removal fills the gap between two lines on a slope, the filling runs on along
+// the lower of them (#968). It took the lowest stretch within its reach instead, and
+// each stretch that came into reach left a nick across the filling, up to a layer deep.
+func TestFlowFillingRunsAlongTheLowerLine(t *testing.T) {
+	const hi, high = 30, 25.2
+	seeds := []engine.Seed{{X: .1}, {X: 3, Y: 3}}
+	field := engine.VectorField{X: "y", Y: "(1-x^2)*y-x", Seeds: seeds, Escape: 10}
+	run, err := engine.RunFlow(engine.Curve{Format: "field", Field: field, Max: hi}, 0, hi)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := flowing(t, FlowSpeed, field.X, field.Y, seeds, 10, 0, hi)
+	q.Design.Relief, q.Climb.High, q.Design.Simplify = 1.2, high, true
+	s, r := buildFlow(t, q)
+	if len(s.Simplified.Filled) < 100 {
+		t.Fatalf("%d places are filled", len(s.Simplified.Filled))
+	}
+	// Each pass by a filled place: how near it comes, and how high it stands there.
+	type pass struct{ off, z float64 }
+	passes := func(x complex128) (out []pass) {
+		const n = 15000
+		for _, l := range run.Lines {
+			near := pass{off: math.Inf(1)}
+			for k := range n + 2 {
+				off, z := math.Inf(1), 0.0
+				if k <= n {
+					p, v, _ := l.At(hi * float64(k) / n)
+					off = cmplx.Abs(s.at(complex(p.X, p.Y)) - x)
+					z = s.Levels.Rest + 1.2 + (high-1.2)*math.Min(1, v.Norm()/r.Full)
+				}
+				if off > 2 {
+					if near.off < 2 {
+						out = append(out, near)
+					}
+					near = pass{off: math.Inf(1)}
+				} else if off < near.off {
+					near = pass{off, z}
+				}
+			}
+		}
+		return out
+	}
+	worst, where, seen := 0.0, complex128(0), 0
+	for i, x := range s.Simplified.Filled {
+		if i%4 != 0 {
+			continue
+		}
+		// One that runs on beneath another moves aside there (ease).
+		by, low := passes(x), math.Inf(1)
+		if slices.ContainsFunc(by, func(p pass) bool { return p.off <= 1 }) {
+			continue
+		}
+		for _, p := range by {
+			low = math.Min(low, p.z)
+		}
+		if off := math.Abs(heightOver(s.Solid, x) - low); off > worst {
+			worst, where = off, x
+		}
+		seen++
+	}
+	if worst > .05 || seen < 25 {
+		t.Errorf("of %d filled places one stands %.2f mm off the lower line, at %.2f", seen, worst, where)
+	}
+	// What walls stand in the filling run along a line's side.
+	m, nicks := s.Solid, 0
+	for i := 0; i < len(m.T); i += 3 {
+		a, b, o := m.vertex(m.T[i]), m.vertex(m.T[i+1]), m.vertex(m.T[i+2])
+		x, y, z := complex(a[0], a[1]), complex(b[0], b[1]), complex(o[0], o[1])
+		tall := max(a[2], b[2], o[2]) - min(a[2], b[2], o[2])
+		if math.Abs(cross(y-x, z-x)) > 1e-7 || tall < .03 || tall > .5 || min(a[2], b[2], o[2]) < s.Levels.Rest+1 {
+			continue
+		}
+		mid := (x + y + z) / 3
+		if !slices.ContainsFunc(s.Simplified.Filled, func(p complex128) bool { return cmplx.Abs(p-mid) < s.Grid }) {
+			continue
+		}
+		side := math.Inf(1)
+		for _, p := range passes(mid) {
+			side = math.Min(side, math.Abs(p.off-1))
+		}
+		if side > .1 {
+			nicks++
+		}
+	}
+	if nicks > 0 {
+		t.Errorf("%d low walls cross the filling", nicks)
+	}
+}
+
+// Inside a line's own tight turn a filled place stands as high as the side it is nearest,
+// though the far side lies lower and within reach.
+func TestFillingTakesTheNearestOfOnePass(t *testing.T) {
+	const r, n = 1.6, 64
+	var turn turnPiece
+	var leg turnLeg
+	for k := range n + 1 {
+		leg.points = append(leg.points, turnPoint{x: cmplx.Rect(r, 1.9*math.Pi*float64(k)/n), s: float64(k) / n, known: true})
+	}
+	turn.legs = []turnLeg{leg}
+	_, up, _, _ := turn.strokes(20, 1e-3, 10)
+	c := newClimbField(up[0], 1, 20, 24, 1, true, 22, 1.6, 1, 11, 0, nil)
+	for _, u := range []float64{.3, .5, .7} {
+		x := cmplx.Rect(.35, 1.9*math.Pi*u)
+		l, z := c.winner(x)
+		if want := 2.6 + 10*u; l == 0 || math.Abs(z-want) > .1 {
+			t.Errorf("beside %.1f of the turn it stands %.2f mm high, not %.2f", u, z, want)
+		}
+	}
+}

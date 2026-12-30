@@ -95,6 +95,7 @@ import { fieldHelp } from "../web/relief/field";
 import { historyHelp } from "../web/relief/history";
 import { chaseHelp } from "../web/relief/pursuit";
 import { flowHelp } from "../web/relief/streamline";
+import { diptychHelp } from "../web/relief/diptych";
 import { climbHelp } from "../web/relief/climb";
 import { crowdingHelp } from "../web/relief/density";
 import { turnHelp } from "../web/relief/turns";
@@ -281,6 +282,12 @@ test("every help a setting reveals keeps to the same limits", () => {
   add("relief flow disk", flowHelp.disk);
   for (const k of ["time", "speed"] as const)
     add(`relief flow ${k}`, flowHelp.reading[k]);
+  // A loom's two panels (#784): what a height tells, then the rises, the scale and
+  // which hangs first in pairs, and each panel's part of its plane.
+  for (const k of ["low", "high", "scale", "first"] as const)
+    add(`relief loom ${k}`, diptychHelp[k], true);
+  for (const k of ["reading", "frame"] as const)
+    add(`relief loom ${k}`, diptychHelp[k]);
   // A rise where lines crowd (#774): its floor beside the diameter, then its
   // rise and blur, its transfer and full height, in pairs.
   for (const k of ["floor", "high", "blur", "transfer", "full"] as const)

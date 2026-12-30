@@ -785,6 +785,37 @@ func TestTurnsSharedStartsEnd(t *testing.T) {
 	}
 }
 
+// A jog beside a corner another wall comes to goes onto the straight way in its order, or
+// stays: put past the far end, it would fold the wall over itself. The corner here cannot
+// move, for a short border in its way.
+func TestIronNeverFoldsAWall(t *testing.T) {
+	c := &climbField{planes: []plane{{}, {z0: 3}, {z0: 6}}, cells: []int32{-1, -1, -1}, clip: 100}
+	for _, corner := range []bool{false, true} {
+		e := &stepEnds{c: c, h: 0.2, near: map[[2]int][]int32{},
+			pts:  []complex128{0, .3 + .05i, .31 + .029i, .335 + .03i, 2 - .5i, .3 + 2i, .29 + .035i, .3015 + .036i},
+			segs: []climbSeg{{0, 1, 1, 2}, {1, 2, 0, 2}, {2, 3, 0, 2}, {3, 4, 0, 2}}}
+		if corner {
+			e.segs = append(e.segs, climbSeg{1, 5, 1, 0}, climbSeg{6, 7, 1, 2})
+		}
+		e.at = make([][]int32, len(e.pts))
+		for i, s := range e.segs {
+			e.at[s.a], e.at[s.b] = append(e.at[s.a], int32(i)), append(e.at[s.b], int32(i))
+			e.list(int32(i))
+		}
+		was := e.pts[2]
+		e.iron()
+		for k := 1; k < 4; k++ {
+			if turn := turnAt(e.pts[k-1], e.pts[k], e.pts[k+1]); math.Abs(turn) > 2 {
+				t.Errorf("corner %t: the wall turns back by %.2f at %.4f", corner, turn, e.pts[k])
+			}
+		}
+		// Without the corner the jog is ironed out.
+		if moved := e.pts[2] != was; moved == corner {
+			t.Errorf("corner %t: the jog moved: %t", corner, moved)
+		}
+	}
+}
+
 // Where the curve runs close to itself its walls have no narrow stripe or tooth from
 // top to bottom.
 func TestTurnsWallsHaveNoStripes(t *testing.T) {

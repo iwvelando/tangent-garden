@@ -260,6 +260,9 @@ func (r *ClimbReport) peak() float64 {
 	if r.Flow != nil {
 		return r.Flow.peak
 	}
+	if r.Loom != nil {
+		return r.Loom.peak
+	}
 	if r.Order == "" {
 		return r.High
 	}

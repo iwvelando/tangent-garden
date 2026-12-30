@@ -4,6 +4,7 @@ import { tiered } from "../help";
 import type { Config, Vec } from "../types";
 import type { PlotCamera } from "../planar-link";
 import type { LoomPath } from "./flight";
+import type { ReliefPhysical, ReliefSource } from "../relief/model";
 export type LoomSource = {
   kind: "grid" | "concentric" | "rosette" | "curve";
   count: number;
@@ -71,6 +72,9 @@ export type LoomStudy = LoomRequest & {
   camera?: "path";
   // Both panes' key views; absent in links that never flew.
   path?: LoomPath;
+  // Make physical's settings for the two planes, and whether the workshop is
+  // open, which only a link says (#784).
+  physical?: ReliefPhysical;
 };
 export type MapMotion = { mode: "map"; from: number; to: number };
 // Each motion's name in the Motion picker, and the noun its player's
@@ -1266,6 +1270,29 @@ function familyField(s: LoomRequest) {
   return key !== "mapParameter" && s[key] !== undefined
     ? { [key]: s[key] }
     : {};
+}
+// What Make physical freezes of a loom: its map, family, selection and source
+// parameter, with the disk each pane shows whole, in its plane's units. Nothing before
+// the panes have their framing.
+export function loomRelief(
+  s: LoomStudy,
+  name = `Complex loom, ${mapText(s).formula}`,
+): ReliefSource | undefined {
+  if (!s.framing) return undefined;
+  const { framing, views } = s;
+  // A pane is 1,000 by 760 units about its middle (Drawing.tsx).
+  const shown = (pane: "source" | "image") => {
+    const { cx, cy, scale } = framing[pane],
+      { x, y, zoom } = views[pane],
+      k = scale * zoom;
+    return { x: cx - x / k, y: cy + y / k, radius: 380 / k };
+  };
+  return {
+    kind: "loom",
+    name,
+    loom: structuredClone(loomRequest(s)),
+    shown: { source: shown("source"), image: shown("image") },
+  };
 }
 // Uniform absolute source parameter, independent of sampling density or speed.
 export function traversal(s: LoomStudy, progress: number): LoomRequest {

@@ -63,6 +63,7 @@ import {
   type ChaseReport,
 } from "./pursuit";
 import { ChaseSection } from "./ChaseSection";
+import { followedLoom, followedStep, loomPath, loomPlace } from "./diptych";
 import {
   flowMoment,
   lastStep,
@@ -107,14 +108,16 @@ const rgb = (hex: string): [number, number, number] => [
 ];
 // Low enough to look across the slopes, the plaque filling the frame.
 export const opening: Turn = { yaw: 0.5, pitch: 0.5, zoom: 1.75 };
+// Two panels to compare (#784) are seen from higher, where their curves show whole.
+export const pairOpening: Turn = { yaw: 0, pitch: 0.95, zoom: 1.48 };
 // Where the lamp stands when the view opens, and its height, in degrees.
 const openingLight = 235;
 const lampHeight = (24 * Math.PI) / 180;
 
 // The view's state, held by the workshop so that looking from above, or at
 // the back, keeps it.
-export function useTilted() {
-  const [turn, setTurn] = useState<Turn>(opening);
+export function useTilted(home = opening) {
+  const [turn, setTurn] = useState<Turn>(home);
   const [light, setLight] = useState(openingLight);
   // The line picked to follow; none yet follows the opening one.
   const [followed, setFollowed] = useState<number>();
@@ -140,6 +143,7 @@ export function useTilted() {
   // The way a line-density relief's section runs, in degrees (#774).
   const [section, setSection] = useState(90);
   return {
+    home,
     turn,
     setTurn,
     light,
@@ -163,13 +167,13 @@ export function useTilted() {
     section,
     setSection,
     reset: () => {
-      setTurn(opening);
+      setTurn(home);
       setLight(openingLight);
       setBlend(1);
       setLayer(0);
     },
     moved:
-      turn !== opening || light !== openingLight || blend !== 1 || layer !== 0,
+      turn !== home || light !== openingLight || blend !== 1 || layer !== 0,
   };
 }
 export type Tilt = ReturnType<typeof useTilted>;
@@ -250,6 +254,8 @@ export function TiltedRelief({
   scheme,
   onFail,
   mark,
+  artwork = "relief-artwork",
+  named,
 }: {
   solid: TiltedSolid;
   tilt: Tilt;
@@ -260,6 +266,9 @@ export function TiltedRelief({
   onFail: (message: string) => void;
   // A point to mark on the drawing, in millimeters (#779).
   mark?: [number, number, number];
+  // Its canvas's ID and which relief it is, where two stand side by side (#784).
+  artwork?: string;
+  named?: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const viewer = useRef<ReturnType<typeof createMeshViewer> | null>(null);
@@ -398,6 +407,7 @@ export function TiltedRelief({
   const bend = useTurn(climb?.turns, tilt.place);
   const moment = useMoment(climb?.chase, tilt.moment);
   const stream = useStream(climb?.flow, tilt.moment);
+  const loom = climb?.loom;
   // The line followed, and what of a member lies under higher ones; or the
   // place followed on a curve, and those without curvature, as dots.
   const [path, under, dot, places] = useMemo((): [
@@ -413,6 +423,7 @@ export function TiltedRelief({
       !mark &&
       !moment &&
       !stream &&
+      !loom &&
       circle === undefined
     )
       return ["", "", [], []];
@@ -504,6 +515,20 @@ export function TiltedRelief({
         [],
       ];
     }
+    if (loom) {
+      const line = followedLoom(loom, tilt.followed);
+      const { at: p } = loomPlace(
+        loom,
+        line,
+        followedStep(loom, line, tilt.moment),
+      );
+      return [
+        loomPath(loom, line, at),
+        "",
+        p && !Number.isNaN(p.over) ? [at(p.x, p.y, p.top)] : [],
+        [],
+      ];
+    }
     if (circle !== undefined)
       return [...birthPaths(climb!.births!, circle, at), [], []];
     if (member) {
@@ -535,6 +560,9 @@ export function TiltedRelief({
     bend,
     moment,
     stream,
+    loom,
+    tilt.followed,
+    tilt.moment,
     mark,
     turn,
     aspect,
@@ -560,16 +588,16 @@ export function TiltedRelief({
     <div className="paths-frame relief-tilted">
       <canvas
         ref={canvas}
-        id="relief-artwork"
+        id={artwork}
         className="paths-canvas"
         role="img"
         aria-busy={busy}
         data-blur={density?.blur}
-        aria-label={
+        aria-label={`${named ? `${named}: t` : "T"}he ${
           stale
-            ? "The relief last prepared, tilted, before the settings changed"
-            : "The prepared relief, tilted under a low light"
-        }
+            ? "relief last prepared, tilted, before the settings changed"
+            : "prepared relief, tilted under a low light"
+        }`}
         data-stale={stale || undefined}
         data-triangles={solid.triangles.length / 3}
         tabIndex={0}
@@ -615,7 +643,7 @@ export function TiltedRelief({
             }));
           else if (e.key === "+" || e.key === "=") zoomBy(1.2);
           else if (e.key === "-") zoomBy(1 / 1.2);
-          else if (e.key === "Home") setTurn(opening);
+          else if (e.key === "Home") setTurn(tilt.home);
           else return;
           e.preventDefault();
         }}
@@ -1002,11 +1030,13 @@ export function TiltedControls({
             ? noun
             : circle !== undefined
               ? "circle"
-              : moment || stream
-                ? "moment"
-                : turn
-                  ? "place"
-                  : f && riser.line
+              : climb.loom
+                ? "line"
+                : moment || stream
+                  ? "moment"
+                  : turn
+                    ? "place"
+                    : f && riser.line
         }
         between={
           circle !== undefined && circleAt(climb.births!, circle).generation > 0
@@ -1054,7 +1084,7 @@ export function TiltedControls({
             />
           </label>
         )}
-        <LandingSlider climb={climb} tilt={tilt} />
+        {!climb.loom && <LandingSlider climb={climb} tilt={tilt} />}
         {solid.colors && (
           <LayerSlider
             colors={solid.colors}
@@ -1165,7 +1195,7 @@ export function TiltedControls({
           </label>
         )}
       </div>
-      <LandingNote climb={climb} tilt={tilt} named={named} />
+      {!climb.loom && <LandingNote climb={climb} tilt={tilt} named={named} />}
       {solid.colors && <LayerNote colors={solid.colors} layer={tilt.layer} />}
       {member && (
         <MemberSteps

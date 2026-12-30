@@ -104,6 +104,7 @@ export const reliefExamples: Example[] = reliefPresets.map((p) => ({
   family: p.family,
   keywords: `${p.keywords} relief printable 3d print plaque 3mf`,
   printable: true,
+  ...(p.wide && { wide: true }),
   fingerprint: fingerprint(p.study()),
 }));
 
