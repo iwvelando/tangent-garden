@@ -164,8 +164,8 @@ func (e *stepEnds) outline(p int32) {
 // joint moves the end of a joint between two stretches of one smooth line, their
 // tops all but level there, out to that line's own edge (#949). The tracing left
 // it on the taller stretch's border, inside the line. It stays where removal
-// changed the plan, where another line holds the place, and where a border would
-// then cross another.
+// changed the plan, where another line holds the place, where another border runs
+// through it, and where a border would then cross another.
 func (e *stepEnds) joint(g *Grid, p int32) bool {
 	if len(e.at[p]) != 3 {
 		return false
@@ -249,6 +249,9 @@ func (e *stepEnds) joint(g *Grid, p int32) bool {
 		}
 	}
 	room := math.Min(1e-3*e.h, cmplx.Abs(along)/10)
+	if e.crowds(p, x, room) {
+		return false
+	}
 	for _, i := range e.at[p] {
 		if !e.free(e.other(i, p), x, p, room, i) {
 			return false
@@ -320,17 +323,7 @@ func (e *stepEnds) put(p int32, x complex128) bool {
 	for _, i := range e.at[p] {
 		room = math.Min(room, cmplx.Abs(e.pts[e.other(i, p)]-x)/10)
 	}
-	clear := true
-	near := e.h / 1000
-	r := complex(near, near)
-	e.squares(x-r, x+r, func(k [2]int) {
-		for _, j := range e.near[k] {
-			if s := e.segs[j]; s.a != p && s.b != p && segmentDistance(x, e.pts[s.a], e.pts[s.b]) < near {
-				clear = false
-			}
-		}
-	})
-	if !clear {
+	if e.crowds(p, x, e.h/1000) {
 		return false
 	}
 	for _, i := range e.at[p] {
@@ -346,6 +339,19 @@ func (e *stepEnds) put(p int32, x complex128) bool {
 		e.list(i)
 	}
 	return true
+}
+
+// crowds says whether point p, moved to x, would lie closer than near to a border it is
+// no end of.
+func (e *stepEnds) crowds(p int32, x complex128, near float64) (hit bool) {
+	r := complex(near, near)
+	e.squares(x-r, x+r, func(k [2]int) {
+		for _, j := range e.near[k] {
+			s := e.segs[j]
+			hit = hit || s.a != p && s.b != p && segmentDistance(x, e.pts[s.a], e.pts[s.b]) < near
+		}
+	})
+	return hit
 }
 
 // passes says whether point p, moved to x, or a border it draws along, would go past

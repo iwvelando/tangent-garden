@@ -870,3 +870,33 @@ func TestTurnsJointsNeverFoldTheOutline(t *testing.T) {
 		soundMesh(t, buildPlanar(t, q).Solid)
 	}
 }
+
+// Where two stretches meet on a straight part of the line's edge, the joint lies on that
+// edge, 0.002 mm from the crossing beside it here, and the floor's outline runs straight
+// on for 2 mm (#972). The floor beside it still has no triangle without area.
+func TestTurnsJointOnAStraightEdge(t *testing.T) {
+	q := turning(t, TurnsMagnitude, 0, bent{x: "2.443*cos(t) + 0.89*cos(4*t + 1.512)", y: "0.511*sin(3*t + 2.807) + 0.156*sin(3*t + 4.948)", lo: 0, hi: 2 * math.Pi})
+	q.Diameter, q.Design.Line, q.Climb.High = 102.36536731947999, 2.7267991464202423, 24.622474172505395
+	s := buildPlanar(t, q)
+	if !s.Mesh.Valid() {
+		t.Errorf("%+v", s.Mesh)
+	}
+	// Its joints still reach the line's own edge.
+	on := false
+	for i := 0; i < len(s.Solid.V); i += 3 {
+		on = on || cmplx.Abs(complex(s.Solid.V[i], s.Solid.V[i+1])-complex(-37.99393485694877, -5.7991833336789425)) < 1e-6
+	}
+	if !on {
+		t.Error("the joint has left the line's edge")
+	}
+}
+
+// A joint stays off the line's edge where another border runs along it already (#972):
+// here it would stand on that border, and the outline fold back through it.
+func TestTurnsJointKeepsOffAnotherBorder(t *testing.T) {
+	q := turning(t, TurnsMagnitude, 0, bent{x: "2.119*cos(t) + 0.737*cos(4*t + 0.029)", y: "1.968*sin(1*t + 6.160) + 0.316*sin(4*t + 3.460)", lo: 0, hi: 2 * math.Pi})
+	q.Diameter, q.Design.Line, q.Climb.High = 167.60483715017543, 2.2023518922408365, 11.266334157047881
+	if s := buildPlanar(t, q); !s.Mesh.Valid() {
+		t.Errorf("%+v", s.Mesh)
+	}
+}

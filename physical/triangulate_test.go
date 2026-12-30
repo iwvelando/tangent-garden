@@ -3,6 +3,7 @@ package physical
 import (
 	"math"
 	"math/cmplx"
+	"slices"
 	"testing"
 )
 
@@ -404,6 +405,48 @@ func TestUnflattenFlipsNeighboringFlatTriangles(t *testing.T) {
 			}
 		}
 		checkFill(t, pts, outline, in)
+	}
+}
+
+// The floor beside a joint of a turning curve (#972): corners 1, 2 and 3 lie on one
+// line, 4 all but on it 9 mm away. Trading the flat triangle's long side leaves another as
+// thin for its length, but with an area, which a solid can hold and the flat one cannot.
+func TestUnflattenLeavesNoTriangleWithoutArea(t *testing.T) {
+	pts := []complex128{
+		0, complex(-37.991913142598364, -5.799999999999999),
+		complex(-37.99393485694877, -5.7991833336789425), complex(-40, -4.988838469754213),
+		complex(-28.584846851161974, -9.6),
+	}
+	outline := []Polygon{{Outer: []int32{4, 1, 2, 3}}}
+	tris := [][3]int32{{1, 2, 3}, {4, 1, 3}}
+	if Area(pts, outline[0].Outer) < 0 {
+		t.Fatal("the fixture turns the wrong way")
+	}
+	area := func(x [3]int32) float64 { return cross(pts[x[1]]-pts[x[0]], pts[x[2]]-pts[x[0]]) / 2 }
+	if a := area(tris[0]); a >= noArea {
+		t.Fatalf("the fixture's flat triangle has %g mm²", a)
+	}
+	for _, order := range [][2]int{{0, 1}, {1, 0}} {
+		in := [][3]int32{tris[order[0]], tris[order[1]]}
+		unflatten(pts, in)
+		for _, x := range in {
+			if area(x) < noArea {
+				t.Errorf("order %v: %v has %g mm²", order, x, area(x))
+			}
+		}
+		checkFill(t, pts, outline, in)
+	}
+}
+
+// Where the other diagonal would leave a triangle with no area too, the first stays: two
+// corners of the run all but meet.
+func TestUnflattenTradesNoneForNone(t *testing.T) {
+	pts := []complex128{0, 10, complex(1e-13, 0), complex(5, -1)}
+	tris := [][3]int32{{0, 1, 2}, {1, 0, 3}}
+	in := slices.Clone(tris)
+	unflatten(pts, in)
+	if !slices.Equal(in, tris) {
+		t.Errorf("%v became %v", tris, in)
 	}
 }
 

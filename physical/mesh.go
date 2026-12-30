@@ -71,6 +71,9 @@ func (a vec3) norm() float64 { return math.Sqrt(a.dot(a)) }
 
 func (m *Mesh) vertex(i int32) vec3 { return vec3{m.V[3*i], m.V[3*i+1], m.V[3*i+2]} }
 
+// noArea is the area, in square millimeters, under which a triangle is degenerate.
+const noArea = 1e-12
+
 // Check examines the mesh as a solid.
 func Check(m *Mesh, lim Limits) Report {
 	r := shape(m)
@@ -195,7 +198,7 @@ func shape(m *Mesh) Report {
 		a, b, c := m.vertex(m.T[3*t]), m.vertex(m.T[3*t+1]), m.vertex(m.T[3*t+2])
 		n := b.sub(a).cross(c.sub(a))
 		area := n.norm() / 2
-		if area < 1e-12 && m.T[3*t] != m.T[3*t+1] && m.T[3*t+1] != m.T[3*t+2] && m.T[3*t] != m.T[3*t+2] {
+		if area < noArea && m.T[3*t] != m.T[3*t+1] && m.T[3*t+1] != m.T[3*t+2] && m.T[3*t] != m.T[3*t+2] {
 			r.Degenerate++
 		}
 		r.Area += area

@@ -3,6 +3,7 @@ package physical
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"math/cmplx"
 	"math/rand/v2"
@@ -831,6 +832,25 @@ func TestDensityGrid(t *testing.T) {
 		if z < lo-0.05 || z > hi+0.05 {
 			t.Fatalf("the relief stands at %.3f mm at %v, the field at %.3f–%.3f", z, x, lo, hi)
 		}
+	}
+}
+
+// A drawing's own symmetry brings no seam there either: these mirror in an axis.
+func TestDensityKeepsSeamsOffTheMiddle(t *testing.T) {
+	cases := densityCases(t)
+	for _, c := range []struct {
+		name     string
+		diameter float64
+	}{{"envelope", 60}, {"envelope", 120}, {"envelope", 200}, {"hub", 90}, {"crossing", 120}, {"fan", 120}} {
+		t.Run(fmt.Sprint(c.name, c.diameter), func(t *testing.T) {
+			q := cases[c.name]
+			q.Diameter = c.diameter
+			s, err := BuildPlanarSolid(q, DensityLimits)
+			if err != nil {
+				t.Fatal(err)
+			}
+			keepsSeamsOffTheMiddle(t, s)
+		})
 	}
 }
 

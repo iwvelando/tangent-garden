@@ -58,6 +58,9 @@ const (
 // of a step or more from any seam. A terrace's walls follow no grid.
 var seamless = [2]float64{0.4, 0.2}
 
+// offMiddle is that offset in millimeters for a grid of this step.
+func offMiddle(step float64) complex128 { return complex(seamless[0]*step, seamless[1]*step) }
+
 // Visits asks for an iterated map's visits in relief.
 //
 //   - High is the rise above the floor at full density, in millimeters.
@@ -373,7 +376,7 @@ func (d *Visits) visits(q *PlanarSolidRequest, R, rho float64, tell func(Stage))
 	bin := float64(binSteps(d.Blur, q.Grid)) * q.Grid
 	off := complex(0, 0)
 	if d.Terraces == 0 {
-		off = complex(seamless[0]*q.Grid, seamless[1]*q.Grid)
+		off = offMiddle(q.Grid)
 	}
 	// Room for this blur and those a slider passes next.
 	reach := R + math.Exp2(math.Ceil(math.Log2(d.Blur)))
