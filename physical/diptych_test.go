@@ -377,8 +377,8 @@ func TestPanelOpensAtANarrowPole(t *testing.T) {
 			}
 		}
 	}
-	// Every wall of the grid runs along it, up to the lines it meets. Where walls lie on
-	// the nodes themselves the tracing can leave a corner half a step off: one, on amd64.
+	// Every wall of the grid runs along it, up to the lines it meets. One line's
+	// sides lie on the grid's nodes, where a distance rounds by the machine.
 	m, askew := s[0].Solid, map[[2]int]bool{}
 	for i := 0; i < len(m.T); i += 3 {
 		a, b, o := m.vertex(m.T[i]), m.vertex(m.T[i+1]), m.vertex(m.T[i+2])
@@ -394,7 +394,7 @@ func TestPanelOpensAtANarrowPole(t *testing.T) {
 			}
 		}
 	}
-	if len(askew) > 1 {
+	if len(askew) > 0 {
 		t.Errorf("walls run askew at %v", askew)
 	}
 	// What is followed knows the opening: a millimeter off the pole nothing stands.

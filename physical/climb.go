@@ -1207,6 +1207,12 @@ func (c *climbField) partition(g *Grid, lim Limits) ([]complex128, []climbSeg, e
 				lab[k], _ = c.winner(x)
 			}
 			drawn[k] = c.covered(x) == (g.F[k] < 0)
+			// A chain's very edge can run along the nodes, where its distance rounds
+			// either way: they are as drawn, though the outline passes beside them.
+			if c.chained && !drawn[k] && math.Abs(g.F[k]) <= 1.01*snap*g.H {
+				_, d := c.middle(x)
+				drawn[k] = math.Abs(d-c.half) < 1e-9
+			}
 		}
 	}
 	var cleared map[int]int32
