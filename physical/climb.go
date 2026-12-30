@@ -730,6 +730,11 @@ func (c *climbField) winner(x complex128) (int32, float64) {
 	if nearest < 0 || c.framed && c.clip-r <= c.gap {
 		return c.rim, c.planes[c.rim].z0
 	}
+	if c.chained && c.flat == nil {
+		if l, z := c.filling(x, c.buckets[j*c.n+i]); l != 0 {
+			return l, z
+		}
+	}
 	label, best = c.face(nearest, at)
 	for _, s := range c.buckets[j*c.n+i] {
 		u, d := c.on(s, x)
@@ -737,6 +742,42 @@ func (c *climbField) winner(x complex128) (int32, float64) {
 			continue
 		}
 		if l, z := c.face(s, u); z < best || z == best && c.before(l, label) {
+			label, best = l, z
+		}
+	}
+	return label, best
+}
+
+// filling is the lowest of the lines beside a filled place, each as high as it is
+// where it passes nearest (#968). The lowest stretch within reach would be the one
+// farthest down a slope, and each that came into reach would leave a nick across the
+// filling. The label is 0 where no stretch holds the place.
+func (c *climbField) filling(x complex128, near []int32) (label int32, best float64) {
+	reach := c.half + c.gap
+	from := func(s int32) float64 { return c.strokes[s].from(x) }
+	for _, s := range near {
+		d := from(s)
+		w, holds := c.strokes[s].between(x)
+		if !holds || d > reach {
+			continue
+		}
+		// Whether its own line comes nearer, on this pass.
+		nearer := false
+		for way := range 2 {
+			for o := c.links[s][way]; o >= 0 && o != s && !nearer; o = c.links[o][way] {
+				e := from(o)
+				if e > reach {
+					break
+				}
+				if _, holds := c.strokes[o].between(x); holds {
+					nearer = e < d || e == d && o < s
+				}
+			}
+		}
+		if nearer {
+			continue
+		}
+		if l, z := c.face(s, w); label == 0 || c.higher(best, z) || !c.higher(z, best) && c.before(l, label) {
 			label, best = l, z
 		}
 	}
