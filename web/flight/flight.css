@@ -1,0 +1,62 @@
+.flight {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 16px;
+}
+.flight h1 {
+  font-size: 1.4rem;
+}
+.flight-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+.flight-controls label {
+  display: grid;
+  gap: 4px;
+}
+.flight-controls select,
+.flight-controls input {
+  width: 100%;
+  min-height: 40px;
+  font-size: 16px;
+}
+.flight canvas {
+  display: block;
+  width: 100%;
+  height: min(62vh, 640px);
+  touch-action: none;
+}
+.flight-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.flight-refusal {
+  color: var(--danger, #b3261e);
+  font-weight: 600;
+}
+.flight table {
+  overflow-x: auto;
+}
+.flight table th,
+.flight table td {
+  padding: 4px 12px 4px 0;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.flight-controls select,
+.flight-controls input {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--text);
+}
+.dark .flight-refusal {
+  color: #ff9b8f;
+}
+.flight-controls input[type="range"] {
+  border: 0;
+  padding: 0;
+}

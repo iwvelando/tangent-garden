@@ -81,6 +81,9 @@ func (q PathSolidRequest) validate() error {
 			return &FieldError{"separate.end", "End clearance must be 0–1 mm."}
 		}
 	}
+	if len(q.Posts) > 0 && (q.Base == nil || q.Separate != nil) {
+		return &FieldError{"posts", "Posts stand on a disk base printed with the curves."}
+	}
 	if q.Policy == PolicySweep && len(q.Joints) > 0 {
 		return &FieldError{"policy", "A swept tube cannot join curves: choose automatic or the union field."}
 	}
@@ -418,6 +421,24 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 			}
 		}
 		base = &disk{R: R + r + b.Margin, top: b.Thickness}
+		feet := standingPlaces(ms, r, b.Thickness)
+		out.Contacts = feet
+		mass := tubeCenter(ms)
+		if b.Feet && q.Separate == nil {
+			around := []vec3{mass}
+			for _, p := range feet {
+				around = append(around, p)
+			}
+			for _, p := range q.Posts {
+				if p.Member >= 0 && p.Member < len(ms) && within(p.At, 0, 1) {
+					around = append(around, ms[p.Member].along(p.At*ms[p.Member].length))
+				}
+			}
+			c, reach := leastCircle(around)
+			out.BaseCenter, base.R = c, reach+r+b.Margin
+		}
+		off := math.Hypot(mass[0]-out.BaseCenter[0], mass[1]-out.BaseCenter[1])
+		out.Tip = math.Atan2(base.R-off, mass[2]) * 180 / math.Pi
 		out.BaseRadius = base.R
 	}
 	out.Stats.Phases.Sample = phase()
@@ -674,6 +695,19 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		}
 		add(bc)
 	}
+	var rods []*Mesh
+	if len(q.Posts) > 0 {
+		posts, item, marks, err := standPosts(q.Posts, ms, r, c, need)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range posts {
+			rods = append(rods, rod(p, q.Tolerance))
+		}
+		add(item)
+		out.Markers = append(out.Markers, marks...)
+		out.rods = rods
+	}
 	out.Stats.Phases.Paths = phase()
 
 	// The tubes: every curve swept, every one in the union field, or
@@ -764,6 +798,10 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	var plate *Mesh
 	if base != nil {
 		plate = diskMesh(base.R, base.top, q.Tolerance)
+		for i := 0; i < len(plate.V); i += 3 {
+			plate.V[i] += out.BaseCenter[0]
+			plate.V[i+1] += out.BaseCenter[1]
+		}
 	}
 	// The lowest vertex on the bed, exactly; a base's bottom is already.
 	if plate == nil {
@@ -1004,6 +1042,20 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		}
 		out.Components = append(out.Components, ComponentReport{Members: []int{}, Base: true, Volume: math.Pi * base.R * base.R * base.top})
 	}
+	for _, m := range rods {
+		// Drawn with the base: furniture, not a piece of the curve.
+		out.Solid.append(m)
+		for range len(m.T) / 3 {
+			out.Parts = append(out.Parts, int32(pieces))
+		}
+		if pr := Check(m, Limits{PairTests: lim.PairTests, Triangles: lim.Triangles}); !pr.Valid() {
+			for k := range checks {
+				if checks[k].ID == "posts" {
+					checks[k].Status, checks[k].Detail = StatusFail, "a post is not a closed solid"
+				}
+			}
+		}
+	}
 	out.Stats.Triangles, out.Stats.Vertices = len(out.Solid.T)/3, len(out.Solid.V)/3
 	whole := Check(&Mesh{V: out.Solid.V}, Limits{})
 	extent := vec3(whole.Max).sub(whole.Min)
@@ -1044,6 +1096,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		if plate != nil {
 			parts3mf = append(parts3mf, plate)
 		}
+		parts3mf = append(parts3mf, rods...)
 		info := PackageInfo{Title: "Tangent Garden path solid", Settings: settings, Translate: [2]float64{env[0] / 2, env[1] / 2}}
 		if out.Framework != nil {
 			// A framework's provenance: its source joints and, apart, any

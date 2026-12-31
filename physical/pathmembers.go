@@ -49,6 +49,9 @@ type worldPath struct {
 	poly   *PathPolyline
 	at     func(t float64) (r, v, a engine3.Vec3, ok bool)
 	lo, hi float64
+	// knots are the intervals an evaluator's sampling starts from; without
+	// them, 64 equal ones.
+	knots []float64
 	// A framework's member: its plan and index among its members.
 	frame *frameworkPlan
 	index int
@@ -185,6 +188,18 @@ func worldPaths(q PathSolidRequest, used *int, lim PathLimits) ([]worldPath, []P
 				}
 			}
 			paths = []worldPath{{id: fmt.Sprintf("sources/%d/base", i), label: "The curve", source: i, closed: closed, at: at, lo: lo, hi: hi}}
+		case src.Kind == "flight" && src.Flight != nil:
+			flights, err := src.Flight.Flights()
+			if err != nil {
+				var fe *engine3.FieldError
+				if errors.As(err, &fe) {
+					return nil, nil, &FieldError{prefix + ".flight." + fe.Field, fe.Message}
+				}
+				return nil, nil, &FieldError{prefix + ".flight", err.Error()}
+			}
+			for _, f := range flights {
+				paths = append(paths, worldPath{id: fmt.Sprintf("flight/%d", f.Seed+1), label: fmt.Sprintf("Seed %d", f.Seed+1), source: i, at: f.At, lo: f.Lo, hi: f.Hi, knots: f.Knots})
+			}
 		case src.Kind == "weave" && src.Weave != nil:
 			circles, cut, err := engine4.WeaveCircles(*src.Weave)
 			if err != nil {
@@ -262,8 +277,16 @@ func (w worldPath) extent() (lo, hi vec3, err error) {
 		}
 		return lo, hi, nil
 	}
-	for j := 0; j <= 1024; j++ {
+	places := 1024
+	if len(w.knots) > 1 {
+		places = 8 * (len(w.knots) - 1)
+	}
+	for j := 0; j <= places; j++ {
 		t := w.lo + (w.hi-w.lo)*float64(j)/1024
+		if len(w.knots) > 1 {
+			i := min(j/8, len(w.knots)-2)
+			t = w.knots[i] + (w.knots[i+1]-w.knots[i])*float64(j-8*i)/8
+		}
 		r, _, _, ok := w.at(t)
 		p := v3(r)
 		if !ok || !finite3(p) {
@@ -420,10 +443,17 @@ func (w worldPath) sample(eps, scale float64, center vec3, used *int, lim PathLi
 			return nil, err
 		}
 		prev, ta := first, w.lo
-		for j := 1; j <= 64; j++ {
+		starts := 64
+		if len(w.knots) > 1 {
+			starts = len(w.knots) - 1
+		}
+		for j := 1; j <= starts; j++ {
 			tb := w.lo + (w.hi-w.lo)*float64(j)/64
+			if len(w.knots) > 1 {
+				tb = w.knots[j]
+			}
 			var next node
-			if j == 64 && w.closed {
+			if j == starts && w.closed {
 				next = first
 			} else {
 				p, d1, d2, err := eval(tb)

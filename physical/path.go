@@ -61,6 +61,8 @@ type PathSolidRequest struct {
 	// Grid is the union's sampling step; 0 chooses it.
 	Grid float64   `json:"grid,omitempty"`
 	Base *PathBase `json:"base,omitempty"`
+	// Posts are rods from a base to named places on the curves (#793).
+	Posts []PathPost `json:"posts,omitempty"`
 	// Separate prints each piece apart, standing on a foot that seats in
 	// a pocket of the base; absent, the base and the tubes sunk into it
 	// print as one object.
@@ -82,6 +84,8 @@ type PathSource struct {
 	Spatial   *engine3.Request `json:"spatial,omitempty"`
 	Weave     *engine4.Request `json:"weave,omitempty"`
 	Polylines []PathPolyline   `json:"polylines,omitempty"`
+	// Flight is a vector field's trajectories over an interval (#793).
+	Flight *engine3.FlightRequest `json:"flight,omitempty"`
 	// Framework is a 4D dual pair's projected framework.
 	Framework  *FrameworkSource `json:"framework,omitempty"`
 	Omit       []string         `json:"omit,omitempty"`
@@ -135,6 +139,11 @@ type PathBase struct {
 	Thickness float64 `json:"thickness"`
 	Sink      float64 `json:"sink"`
 	Margin    float64 `json:"margin"`
+	// Feet keeps the disk to what it holds: the least circle round the
+	// places the tubes sink into it, the posts and the point below the
+	// center of mass, and Margin beyond (#793). Without it the disk covers
+	// the whole footprint.
+	Feet bool `json:"feet,omitempty"`
 }
 
 // PathLimits are the ceilings a path solid is built under. Each is checked
@@ -230,6 +239,12 @@ type PathSolid struct {
 	Grid       float64            `json:"grid"`
 	Sides      int                `json:"sides"`
 	BaseRadius float64            `json:"baseRadius"`
+	// BaseCenter is the disk's center, the origin unless it keeps to its
+	// feet; Contacts are the places the tubes sink into it, and Tip the
+	// least tilt, in degrees, that puts the center of mass past its rim.
+	BaseCenter [2]float64   `json:"baseCenter"`
+	Contacts   [][3]float64 `json:"contacts"`
+	Tip        float64      `json:"tip"`
 	// Offset places the source: millimeters = world × Scale + Offset.
 	Offset   [3]float64       `json:"offset"`
 	Settings PathSolidRequest `json:"settings"`
@@ -246,6 +261,7 @@ type PathSolid struct {
 	// Framework is a framework source's provenance.
 	Framework *FrameworkReport `json:"framework,omitempty"`
 	members   []*member
+	rods      []*Mesh
 }
 
 // ParsePathSolidRequest reads a request strictly: one value, no unknown
