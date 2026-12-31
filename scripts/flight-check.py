@@ -124,7 +124,9 @@ for name in sys.argv[2:]:
             site = q[np.argsort(d)[:: max(1, np.count_nonzero(d < d.min() + 0.5) // 40)]][:40]
             F = V[T]
             mid, fo, fs = F.mean(1), owner[T[:, 0]], where[T].mean(1)
-            w = [(i / 12, j / 12, 1 - (i + j) / 12) for i in range(13) for j in range(13 - i)]
+            # Places about a quarter millimeter apart on each triangle.
+            m = max(1, min(12, int(np.ceil(np.percentile(np.linalg.norm(F[:, 1] - F[:, 0], axis=1), 99) / 0.25))))
+            w = [(i / m, j / m, 1 - (i + j) / m) for i in range(m + 1) for j in range(m + 1 - i)]
             gap = np.inf
             for g in site:
                 side = []

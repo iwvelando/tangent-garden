@@ -104,6 +104,32 @@ func TestExtendedFlightFuses(t *testing.T) {
 	}
 }
 
+// What can be done about it. Half a time unit past the hero, a thinner tube
+// restores the clearance. By t = 7.25 nothing within the size and tube
+// limits does: only an earlier stop, or another start.
+func TestExtendedFlightRemedies(t *testing.T) {
+	try := func(end, size, diameter float64) bool {
+		q := sixTurns(end)
+		q.Size, q.Diameter, q.Base.Sink = size, diameter, diameter/3
+		return build(t, q).Validated
+	}
+	for _, c := range []struct {
+		end, size, diameter float64
+		want                bool
+	}{
+		{4.5, 180, 6, true},
+		{5, 180, 6, false},
+		{5, 180, 2.6, true},
+		{5, 240, 6, false},
+		{7.25, 180, 2, false},
+		{7.25, 300, 2, false},
+	} {
+		if got := try(c.end, c.size, c.diameter); got != c.want {
+			t.Fatalf("to t = %g at %g mm, %g mm tube: validated %v", c.end, c.size, c.diameter, got)
+		}
+	}
+}
+
 // A pass that leaves air, but less than the clearance: both constructions
 // keep it open and both are refused.
 func TestNearPassIsRefusedNotJoined(t *testing.T) {
