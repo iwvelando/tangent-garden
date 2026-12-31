@@ -1940,13 +1940,13 @@ A polynomial's [Newton basins](#newton-basins) stand by one of two readings (`ph
 
 **What is classified.** The study's own roots, iterations and view, by its own certified evaluator. The starts lie on a square lattice fixed to the plaque in millimeters, at most 0.25 mm apart in a prepared solid. No pixel, palette or budget enters. An absent disk is the one centered with the study's view that touches the top and bottom of its 1000 by 760 frame, inside a 3 mm border.
 
-**Borders** (`reading: "borders"`). Basins are open and disjoint, so on any segment between two starts certified for different outcomes lies a point that belongs to neither. Each pair of neighboring starts, along a row or a column, with different outcomes gives one such point, found by halving the segment until it is known within 0.02 mm. The height is a function of the distance `d` to the nearest one alone:
+**Borders** (`reading: "borders"`). Basins are open and disjoint, so on any segment between two starts certified for different outcomes lies a point that belongs to neither. Each pair of neighboring starts, along a row or a column, with different outcomes gives one such point, found by halving the segment until it is known within 0.02 mm, or until a start on the way is undecided, which then is the point. The height is a function of the distance `d` to the nearest one alone:
 
 `z = F + H·(1 − d²/r²)²` for `d < r`, else `F`, with `r = (w/2)/√(1 − √½)`,
 
 so a border on its own is a ridge the chosen width `w` across at half its height. Neither the count of steps nor a root's number enters.
 
-- **What the points claim.** Every one lies within 0.02 mm of a true border. A filament of a basin narrower than the lattice can be missed. Closer samples find more of a fractal border and lose none of it.
+- **What the points claim.** One found between verdicts lies within 0.02 mm of a true border, and an undecided one within the lattice's step, at most 0.25 mm. Borders past the plaque's edge count as far as their ridges reach inside it, up to its radius beyond. A filament of a basin narrower than the lattice can be missed. Closer samples find more of a fractal border and lose none of it.
 - **A cycle** that is not a root is an outcome, certified as a root is, so its basin has a border. It is counted and colored apart, never as a root.
 - **An undecided or unresolved start, or one where the derivative vanishes,** is no outcome. It has no border with its neighbors. Where a single one lies between two different outcomes, along a symmetry line say, the border between those is still certain, and is found through it. A wider gap has no border, since nothing says where it lies.
 

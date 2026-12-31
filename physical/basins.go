@@ -57,8 +57,9 @@ const (
 	// basinSpacing is the most a prepared solid's samples lie apart, in millimeters: well
 	// under a 0.4 mm nozzle's line.
 	basinSpacing = 0.25
-	// basinPlace is how closely a border point is placed, in millimeters: a tenth of what
-	// a nozzle shows, so that a straight border's ridge has no teeth.
+	// basinPlace is how closely a border point is placed between two verdicts, in
+	// millimeters: a tenth of what a nozzle shows, so that a straight border's ridge has
+	// no teeth.
 	basinPlace = 0.02
 	// basinTail is the share of the plaque that automatic full height cuts off level. The
 	// slowest places are spikes beside the borders that would flatten all the rest.
@@ -99,22 +100,23 @@ type PlaneView struct {
 //   - High is the rise above the floor at full height, in millimeters.
 //   - Width is how wide a border's ridge is at half its height, and Blur the kernel's
 //     radius that steps are averaged over, in millimeters. Each reading needs its own.
-//   - From and Full are the counts that stand at the floor and at full height, 0 for
-//     automatic: the whole count below the least, and the one that all but basinTail of
-//     the plaque needs, which terraces round up to a whole number of steps each.
+//   - From and Full are the counts that stand at the floor and at full height. No From, or
+//     a Full of 0, is automatic: the whole count below the least, and the one that all but
+//     basinTail of the plaque needs, which terraces round up to a whole number of steps
+//     each.
 //   - Unsettled is where places without a count stand, UnsettledFull when empty.
 //   - Terraces cuts the height into that many levels above the floor, 0 for none.
 //   - Draft leaves out the seat, the mesh check and the package, on a coarser lattice.
 type Basins struct {
-	Reading   string  `json:"reading"`
-	High      float64 `json:"high"`
-	Width     float64 `json:"width,omitempty"`
-	Blur      float64 `json:"blur,omitempty"`
-	From      float64 `json:"from,omitempty"`
-	Full      float64 `json:"full,omitempty"`
-	Unsettled string  `json:"unsettled,omitempty"`
-	Terraces  int     `json:"terraces,omitempty"`
-	Draft     bool    `json:"draft,omitempty"`
+	Reading   string   `json:"reading"`
+	High      float64  `json:"high"`
+	Width     float64  `json:"width,omitempty"`
+	Blur      float64  `json:"blur,omitempty"`
+	From      *float64 `json:"from,omitempty"`
+	Full      float64  `json:"full,omitempty"`
+	Unsettled string   `json:"unsettled,omitempty"`
+	Terraces  int      `json:"terraces,omitempty"`
+	Draft     bool     `json:"draft,omitempty"`
 }
 
 // BasinOutcome is a distinct root and the plaque's share that settles there.
@@ -310,7 +312,9 @@ func byRow(name string, n int, tell func(Stage)) func(done int) {
 
 // Trace finds the border points between neighbors of different outcomes, along the
 // lattice's rows and columns, once. A single sample without a verdict between two outcomes
-// is bridged; a wider gap says nothing of where a border lies, and has none.
+// is bridged; a wider gap says nothing of where a border lies, and has none. A start
+// without a verdict met on the way is taken for the point: the border is less than Step
+// from it, and nothing says where.
 func (f *BasinField) Trace(tell func(Stage)) {
 	if f.traced {
 		return
@@ -529,11 +533,11 @@ func (b *Basins) validate(q *PlanarSolidRequest) error {
 		return bad("basins.width", "The ridge's width must be 0.2–300 mm.")
 	case b.Reading == ReadSteps && !in(b.Blur):
 		return bad("basins.blur", "The blur's radius must be 0.2–300 mm.")
-	case !count(b.From):
+	case !count(b.floorAt()):
 		return bad("basins.from", "The floor's steps must be 0–2,048, or automatic.")
 	case !count(b.Full):
 		return bad("basins.full", "Full height's steps must be 0–2,048, or automatic.")
-	case b.Full > 0 && b.Full <= b.From:
+	case b.Full > 0 && b.Full <= b.floorAt():
 		return bad("basins.full", "Full height's steps must be above the floor's.")
 	case b.Unsettled != "" && b.Unsettled != UnsettledFull && b.Unsettled != UnsettledFloor:
 		return bad("basins.unsettled", "Choose full height or the floor.")
@@ -632,8 +636,9 @@ func (b *Basins) field(q *PlanarSolidRequest, R, rho, step float64, tell func(St
 	} else {
 		o.disk = *q.Disk
 	}
+	// As far past the rim as a border raises what lies inside it.
+	reach := R + math.Max(2*step, b.ends())
 	// Room for this kernel and those a slider passes next.
-	reach := R + 2*step
 	if b.Reading == ReadSteps || b.Draft {
 		reach = R + math.Exp2(math.Ceil(math.Log2(max(b.Blur, b.Width))))
 	}
@@ -692,16 +697,28 @@ func basinStep(b *Basins, diameter float64, lim Limits) float64 {
 	return visitStep(&Visits{Blur: wide}, diameter, lim)
 }
 
+// floorAt is the count asked to stand at the floor, 0 when that is automatic.
+func (b *Basins) floorAt() float64 {
+	if b.From == nil {
+		return 0
+	}
+	return *b.From
+}
+
 // span settles the counts at the floor and at full height, most being what all but the
-// slowest places need.
-func (b *Basins) span(r *BasinReport, most float64) error {
-	r.From, r.Full = b.From, b.Full
-	r.AutomaticFrom, r.AutomaticFull = b.From == 0, b.Full == 0
+// slowest places need. stands says that places without a count stand at full height,
+// whatever the rest do.
+func (b *Basins) span(r *BasinReport, most float64, stands bool) error {
+	r.From, r.Full = b.floorAt(), b.Full
+	r.AutomaticFrom, r.AutomaticFull = b.From == nil, b.Full == 0
 	if r.AutomaticFrom {
 		r.From = math.Floor(r.Least)
 		if !r.AutomaticFull && r.From >= r.Full {
 			r.From = 0
 		}
+	}
+	if !r.AutomaticFrom && r.From >= r.Peak && (r.AutomaticFull || !stands) {
+		return &FieldError{"basins.from", fmt.Sprintf("No place needs more than %.3g steps. Lower the floor's steps, or leave them automatic.", r.Peak)}
 	}
 	if r.AutomaticFull {
 		if r.Full = most; !(most > r.From) {
@@ -720,9 +737,12 @@ func (b *Basins) span(r *BasinReport, most float64) error {
 	return nil
 }
 
+// ends is how far from a border its ridge does.
+func (b *Basins) ends() float64 { return b.Width / 2 / halfHigh }
+
 // ridge is a border's share of the high rise at a distance from it.
 func (b *Basins) ridge(d float64) float64 {
-	r := b.Width / 2 / halfHigh
+	r := b.ends()
 	if q := 1 - d*d/(r*r); q > 0 {
 		return q * q
 	}
@@ -792,16 +812,24 @@ func buildBasins(q PlanarSolidRequest, lim Limits, tell func(Stage)) (*PlanarSol
 	if b.Reading == ReadBorders {
 		r.Width = b.Width
 		if r.Borders == 0 {
-			if len(slices.Compact(slices.DeleteFunc(slices.Sorted(slices.Values(f.marks(n, o.every))), func(m uint8) bool { return m == MarkUnknown }))) > 1 {
+			settled := 0
+			for _, c := range r.Outcomes {
+				if c.Share > 0 {
+					settled++
+				}
+			}
+			if r.Cycle > 0 {
+				settled++
+			}
+			if settled > 1 {
 				return nil, &FieldError{"disk", "Undecided starts lie between the basins, so no border is certain. Give the study more iterations."}
 			}
 			return nil, &FieldError{"disk", "No border crosses the plaque: every start on it that settles does so in one place."}
 		}
 		g = &densityGrid{n: n, step: q.Grid, rho: make([]float64, n*n), off: f.Off}
-		ends := b.Width / 2 / halfHigh
 		for k := range g.rho {
 			if x := g.at(k%n, k/n); cmplx.Abs(x) <= R+2*q.Grid {
-				g.rho[k] = b.ridge(near.to(x, ends))
+				g.rho[k] = b.ridge(near.to(x, b.ends()))
 			}
 		}
 		each(g, func(int) { inside++ })
@@ -835,7 +863,11 @@ func buildBasins(q PlanarSolidRequest, lim Limits, tell func(Stage)) (*PlanarSol
 		}
 		slices.Sort(counts)
 		r.Least, r.Peak = counts[0], counts[len(counts)-1]
-		if err := b.span(r, counts[int((1-basinTail)*float64(len(counts)-1))]); err != nil {
+		stands := 0.0
+		if r.At == UnsettledFull {
+			stands = 1
+		}
+		if err := b.span(r, counts[int((1-basinTail)*float64(len(counts)-1))], unsettled > 0 && stands == 1); err != nil {
 			return nil, err
 		}
 		for i, x := range sections {
@@ -854,10 +886,6 @@ func buildBasins(q PlanarSolidRequest, lim Limits, tell func(Stage)) (*PlanarSol
 			}
 		})
 		r.Below, r.Clipped = float64(below)/float64(inside), float64(over)/float64(inside)
-		stands := 1.0
-		if r.At == UnsettledFloor {
-			stands = 0
-		}
 		shift := 0.0
 		if n := float64(b.Terraces); n > 0 {
 			// The nearest level of a share half a terrace higher is the level that holds
@@ -871,7 +899,7 @@ func buildBasins(q PlanarSolidRequest, lim Limits, tell func(Stage)) (*PlanarSol
 			}
 			g.rho[k] = math.Max(0, math.Min(1, (v-r.From)/(r.Full-r.From)+shift))
 		}
-		s.Top = q.Design.Floor + b.High*math.Min(1, (r.Peak-r.From)/(r.Full-r.From))
+		s.Top = q.Design.Floor + b.High*math.Max(0, math.Min(1, (r.Peak-r.From)/(r.Full-r.From)))
 		if unsettled > 0 && stands == 1 {
 			s.Top = q.Design.Floor + b.High
 		}

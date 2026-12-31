@@ -177,10 +177,12 @@ export function settledBasins(
   const hidden = b.reading === "borders" ? "blur" : "width";
   const kept = b[hidden] >= visitBlur[0] && b[hidden] <= visitBlur[1];
   // As are the counts a border has none of.
+  const counted = (v = 0) => v >= 0 && v <= maxSteps;
   const unread =
     b.reading === "borders" &&
-    b.full !== undefined &&
-    !(b.full > (b.from ?? 0));
+    (!counted(b.from) ||
+      !counted(b.full) ||
+      (b.full !== undefined && !(b.full > (b.from ?? 0))));
   const line = p.line > 0 && p.line <= 20,
     relief = p.relief > 0 && p.relief <= 20,
     tolerance =

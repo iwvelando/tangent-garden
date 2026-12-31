@@ -701,7 +701,7 @@ export function ReliefWorkshop({
       lost = !tooLarge && !(e instanceof EngineError && e.field);
       setError({
         message: tooLarge
-          ? `Too large to prepare: ${message}. Choose a coarser grid step, a smaller plaque or ${draft?.kind === "recursive" ? "an earlier generation" : draft ? "fewer levels" : climbOf(source, p)?.levels ? "fewer landings" : births ? "one height" : loop ? "fewer outlines" : implicit ? "fewer levels" : loom ? "one line, or a smaller part of each plane" : orbit || newton ? "a wider blur or ridge" : "fewer lines"}.`
+          ? `Too large to prepare: ${message}. Choose a coarser grid step, a smaller plaque or ${draft?.kind === "recursive" ? "an earlier generation" : draft ? "fewer levels" : climbOf(source, p)?.levels ? "fewer landings" : births ? "one height" : loop ? "fewer outlines" : implicit ? "fewer levels" : loom ? "one line, or a smaller part of each plane" : orbit || newton ? `a wider ${newton && p.basins?.reading === "borders" ? "ridge" : "blur"}` : "fewer lines"}.`
           : message,
         field: e instanceof EngineError ? e.field : undefined,
         key: k,

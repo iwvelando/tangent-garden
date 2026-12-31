@@ -206,6 +206,33 @@ func TestBasinsBorderOfTwoRoots(t *testing.T) {
 	}
 }
 
+// A border outside the plaque still raises the ridge's flank inside it: the height is a
+// function of the distance to the nearest border, wherever that lies.
+func TestBasinsBorderPastTheRim(t *testing.T) {
+	q := basinsRequest(rootsAt(-1-1i, 1+1i), Basins{Reading: ReadBorders, High: 4, Width: 20})
+	q.Disk = &PlanarDisk{X: 1.36, Y: 1.36, Radius: 2} // the border runs 55 mm from the middle
+	s := builtBasins(t, q)
+	top, reach, flank := heightsOf(s.Solid), 10/math.Sqrt(1-math.Sqrt(.5)), 0
+	for i := range 90 {
+		x := cmplx.Rect(59, float64(4*i)*math.Pi/180)
+		z := x/complex(s.Scale, 0) + 1.36 + 1.36i
+		away := (real(z) + imag(z)) / math.Sqrt2 * s.Scale
+		want := 1.6
+		if d := away / reach; math.Abs(d) < 1 {
+			want += 4 * math.Pow(1-d*d, 2)
+			if foot := x - complex(away, away)/math.Sqrt2; cmplx.Abs(foot) > 62 {
+				flank++
+			}
+		}
+		if h, ok := top(x); !ok || math.Abs(h-want) > .06 {
+			t.Errorf("at %v, %g mm from the border: %g high, want %g", x, away, h, want)
+		}
+	}
+	if flank < 5 {
+		t.Fatalf("%d places by a border past the rim", flank)
+	}
+}
+
 // A lattice whose samples fall on the border itself, where no orbit settles: the two
 // sides are still told apart, across the samples between them.
 func TestBasinsBorderThroughUnresolvedSamples(t *testing.T) {
@@ -505,7 +532,7 @@ func TestBasinsUnderRefinement(t *testing.T) {
 // steps, its root and the surface over them.
 func TestBasinsSection(t *testing.T) {
 	roots := unityRoots(3)
-	q := basinsRequest(rootsAt(roots...), Basins{Reading: ReadSteps, High: 6, Blur: .8, From: 0, Full: 12})
+	q := basinsRequest(rootsAt(roots...), Basins{Reading: ReadSteps, High: 6, Blur: .8, From: ptr(0.0), Full: 12})
 	s := builtBasins(t, q)
 	r := s.BasinReport
 	n := len(r.Sections) / visitTurns / basinValues
@@ -637,6 +664,41 @@ func TestBasinsUnderFullHeight(t *testing.T) {
 	}
 }
 
+// A floor above every count leaves nothing to stand, but for places without a count.
+func TestBasinsFloorAboveEveryCount(t *testing.T) {
+	for _, b := range []Basins{{Full: 40}, {Full: 40, Terraces: 4}, {Terraces: 4}, {}} {
+		b.Reading, b.High, b.Blur, b.From = ReadSteps, 6, 1, ptr(30.0)
+		q := basinsRequest(rootsAt(unityRoots(3)...), b)
+		q.Diameter = 40
+		refusedAt(t, q, "basins.from", "No place needs more than")
+	}
+	q := basinsRequest(rootsAt(stolenRoots...), Basins{Reading: ReadSteps, High: 6, Blur: 1, From: ptr(200.0), Full: 210})
+	q.Source.Newton.View, q.Diameter = PlaneView{X: .3, Span: 2}, 40
+	if s := builtBasins(t, q); math.Abs(s.Top-7.6) > 1e-9 || math.Abs(s.Mesh.Max[2]-7.6) > 1e-9 {
+		t.Fatalf("the cycle's basin: top %g, mesh %g", s.Top, s.Mesh.Max[2])
+	}
+	q.Basins.Unsettled = UnsettledFloor
+	refusedAt(t, q, "basins.from", "No place needs more than")
+}
+
+// A floor of 0 steps is a choice, not the automatic one.
+func TestBasinsFloorAtZero(t *testing.T) {
+	q := basinsRequest(rootsAt(unityRoots(3)...), Basins{Reading: ReadSteps, High: 6, Blur: 1, Full: 12})
+	q.Disk, q.Diameter = &PlanarDisk{X: -3, Radius: 1}, 40
+	if r := builtBasins(t, q).BasinReport; r.From != 3 || !r.AutomaticFrom {
+		t.Fatalf("automatic: %g steps", r.From)
+	}
+	q.Basins.From = ptr(0.0)
+	s := builtBasins(t, q)
+	if r := s.BasinReport; r.From != 0 || r.AutomaticFrom {
+		t.Fatalf("0 asked for: %g steps", r.From)
+	}
+	again, err := ParsePlanarSolidRequest(s.Settings)
+	if err != nil || again.Basins.From == nil || *again.Basins.From != 0 {
+		t.Fatalf("the settings keep %v, %v", again.Basins.From, err)
+	}
+}
+
 // Starts past the evaluator's own range are followed no further, and told as undecided.
 func TestBasinsPastTheEvaluatorsRange(t *testing.T) {
 	q := basinsRequest(rootsAt(unityRoots(3)...), Basins{Reading: ReadSteps, High: 6, Blur: 2})
@@ -661,7 +723,7 @@ func TestBasinsPastTheEvaluatorsRange(t *testing.T) {
 
 // Full height cuts slower places off level, and says how much of the plaque.
 func TestBasinsSaturate(t *testing.T) {
-	r := builtBasins(t, basinsRequest(rootsAt(unityRoots(3)...), Basins{Reading: ReadSteps, High: 6, Blur: 1, From: 2, Full: 6})).BasinReport
+	r := builtBasins(t, basinsRequest(rootsAt(unityRoots(3)...), Basins{Reading: ReadSteps, High: 6, Blur: 1, From: ptr(2.0), Full: 6})).BasinReport
 	if r.AutomaticFull || r.AutomaticFrom || r.Clipped < .05 || r.Clipped > .5 || r.Below < .05 || r.Peak < 12 || r.Least > .5 {
 		t.Fatalf("%+v", r)
 	}
@@ -827,8 +889,8 @@ func TestBasinsRefusals(t *testing.T) {
 		{"basins.high", "at most 2,000", func(q *PlanarSolidRequest) { q.Basins.High = 0 }},
 		{"basins.blur", "0.2–300", func(q *PlanarSolidRequest) { q.Basins.Blur = .1 }},
 		{"basins.width", "0.2–300", func(q *PlanarSolidRequest) { q.Basins.Reading = ReadBorders }},
-		{"basins.from", "0–2,048", func(q *PlanarSolidRequest) { q.Basins.From = -1 }},
-		{"basins.full", "above", func(q *PlanarSolidRequest) { q.Basins.From, q.Basins.Full = 5, 5 }},
+		{"basins.from", "0–2,048", func(q *PlanarSolidRequest) { q.Basins.From = ptr(-1.0) }},
+		{"basins.full", "above", func(q *PlanarSolidRequest) { q.Basins.From, q.Basins.Full = ptr(5.0), 5 }},
 		{"basins.unsettled", "full height or the floor", func(q *PlanarSolidRequest) { q.Basins.Unsettled = "hidden" }},
 		{"basins.terraces", "1–1,000", func(q *PlanarSolidRequest) { q.Basins.Terraces = 1001 }},
 		{"basins.terraces", "a layer each", func(q *PlanarSolidRequest) { q.Basins.Terraces = 200 }},
@@ -856,6 +918,10 @@ func TestBasinsRefusals(t *testing.T) {
 	q := basinsRequest(rootsAt(unityRoots(3)...), Basins{Reading: ReadBorders, High: 4, Width: 2})
 	q.Disk = &PlanarDisk{X: 1, Radius: .2}
 	refusedAt(t, q, "disk", "No border")
+	// Nor does a basin that reaches only the corners around the plaque give it one.
+	corner := basinsRequest(rootsAt(-1-1i, 1+1i), Basins{Reading: ReadBorders, High: 4, Width: 2})
+	corner.Disk = &PlanarDisk{X: .85, Y: .85, Radius: 1}
+	refusedAt(t, corner, "disk", "No border")
 	v := visitsRequest(t, cliffordMap(), Visits{High: 6, Blur: 2})
 	v.Basins = &base
 	refusedAt(t, v, "basins", "Newton")

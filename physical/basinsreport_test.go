@@ -88,13 +88,13 @@ func TestBasinsSweep(t *testing.T) {
 				zs[k] = zs[0]
 			}
 		}
-		b := Basins{High: in(.5, 20), From: 0}
+		b := Basins{High: in(.5, 20)}
 		if rng.IntN(2) == 0 {
 			b.Reading, b.Width = ReadBorders, math.Exp(in(math.Log(.5), math.Log(12)))
 		} else {
 			b.Reading, b.Blur = ReadSteps, math.Exp(in(math.Log(.5), math.Log(12)))
 			if rng.IntN(3) == 0 {
-				b.From, b.Full = in(0, 4), in(5, 30)
+				b.From, b.Full = ptr(in(0, 4)), in(5, 30)
 			}
 			b.Unsettled = []string{"", UnsettledFull, UnsettledFloor}[rng.IntN(3)]
 		}

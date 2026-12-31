@@ -408,6 +408,11 @@ test("the setting, its problems and what a link keeps", async () => {
   });
   expect(cut(8).colors).toMatchObject({ floor: 1 });
   expect(cut(1).colors).toBeUndefined();
+  // A floor of 0 steps is asked for; an empty one is Go's to choose.
+  expect(
+    reliefRequest(source as any, { ...p, basins: { ...steps, from: 0 } })
+      .basins,
+  ).toHaveProperty("from", 0);
   for (const [change, at] of [
     [{ high: NaN }, "high"],
     [{ blur: NaN }, "blur"],
@@ -434,6 +439,12 @@ test("the setting, its problems and what a link keeps", async () => {
   expect(settled).toMatchObject({ line: 2 });
   expect(settled.basins).toEqual(openingBasins);
   expect(settled).not.toHaveProperty("tolerance");
+  // Nor can counts past any limit, whose fields a border does not show, spoil a link.
+  for (const count of [{ from: 5000 }, { from: -1 }, { full: 5000 }]) {
+    const basins = { ...openingBasins, ...count };
+    const link = settledBasins(source, { ...p, basins }, p);
+    expect(reliefLink(link, "newton.physical").basins).toEqual(openingBasins);
+  }
   expect(settledBasins(source, p, p)).toBe(p);
   // What a link keeps, and refuses.
   const study = having({ ...steps, ...openingCuts.steps, moment: 0.25 });
