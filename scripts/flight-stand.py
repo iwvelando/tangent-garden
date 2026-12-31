@@ -1,12 +1,13 @@
 """How a Lorenz flight stands on a disk (#793): every tilt, by a beam model.
 
-The tube is a chain of round beams, held where it is sunk in the disk. An
+The tube is a chain of round beams, held where its underside lies at least a
+quarter of its width below the disk's top. An
 estimate for comparing stands, not a strength: E = 2500 MPa, 1.24 g/cm3.
 For each tilt: the places held, how far its own weight moves it, how far
 one newton moves its softest place, how much of it runs flatter than 30
 degrees, and how level the wings' normals are.
 
-  python scripts/flight-stand.py x,y,z end size diameter sink [posts]
+  python scripts/flight-stand.py x,y,z end size diameter sink
 """
 import os
 import sys
@@ -115,7 +116,7 @@ if __name__ == "__main__":
             k = (size - d) / np.ptp(Q, axis=0).max()
             Q = Q * k
             Q[:, 2] -= Q[:, 2].min()
-            held = Q[:, 2] < sink - d / 4  # sunk to at least a quarter of the tube past the surface
+            held = sink - Q[:, 2] >= d / 4
             if not held.any():
                 held = Q[:, 2] <= Q[:, 2].min() + 0.2
             sag, push = stand(Q, edges, d, held)

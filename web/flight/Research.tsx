@@ -124,8 +124,8 @@ const request = (s: State) => {
     tolerance: 0.02,
     ...(s.base !== "none" && {
       base: {
-        thickness: 3,
-        sink: s.diameter / 3,
+        thickness: s.diameter / 2 + 1,
+        sink: s.diameter / 2,
         margin: 4,
         ...(s.base === "feet" && { feet: true }),
       },
@@ -210,8 +210,15 @@ export default function Research() {
         solid.parts,
         solid.components.map((c, i) => (c.base ? furniture : tubes[i % 4])),
       );
-    }
-    v.draw(turn, paper, true);
+    } else
+      v.upload(new Float64Array(0), new Int32Array(0), new Int32Array(0), []);
+    // A narrow drawing fits the piece's width.
+    const { clientWidth: w, clientHeight: h } = canvas.current!;
+    v.draw(
+      { ...turn, zoom: turn.zoom * Math.min(1, w / h / 1.1) },
+      paper,
+      true,
+    );
   }, [solid, turn, dark]);
   const r = recipes[s.recipe];
   const number = (
@@ -330,6 +337,7 @@ export default function Research() {
               canceled.current = true;
               running?.dispose();
               setRunning(undefined);
+              setSolid(undefined);
               setStatus("Canceled");
             }}
           >

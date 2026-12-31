@@ -41,6 +41,19 @@ type Flight struct {
 	Stop   TrajectoryEnd
 	Final  bool
 	Solver float64
+	// drift is that distance's running maximum over the equal times.
+	drift []float64
+}
+
+// Parts returns the first of the compared times at which the two solutions
+// lie more than limit apart, and whether they ever do.
+func (f Flight) Parts(limit float64) (float64, bool) {
+	for i, d := range f.drift {
+		if d > limit {
+			return f.Lo + (f.Hi-f.Lo)*float64(i)/float64(len(f.drift)-1), true
+		}
+	}
+	return f.Hi, f.Solver > limit
 }
 
 func flightTurn(turn [3]float64) func(Vec3) Vec3 {
@@ -132,9 +145,10 @@ func (q FlightRequest) Flights() ([]Flight, error) {
 		// A run that stops early is compared up to where both reach.
 		top := math.Min(hi, finer.End)
 		for i := 0; i <= 4096; i++ {
-			if err := apart(math.Min(top, lo+(top-lo)*float64(i)/4096)); err != nil {
+			if err := apart(math.Min(top, lo+(hi-lo)*float64(i)/4096)); err != nil {
 				return nil, err
 			}
+			f.drift = append(f.drift, f.Solver)
 		}
 		for _, t := range r.Ts {
 			if t >= lo && t <= top {

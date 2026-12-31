@@ -81,6 +81,31 @@ func TestSixTurnsStand(t *testing.T) {
 	}
 }
 
+// The solver's own error has its own line in millimeters, apart from the
+// path error: small on the hero, and past the horizon a warning that names
+// when, never a refusal of its own.
+func TestSolverErrorIsReported(t *testing.T) {
+	if ci := check(build(t, sixTurns(4.5)), "solver"); ci.Status != StatusPass || ci.Required || !(ci.Value > 0 && ci.Value < 1e-3) {
+		t.Fatalf("the hero: %+v", ci)
+	}
+	s := build(t, flightRequest(240, 2, lorenzSource(engine3.Vec3{X: 1, Y: 1, Z: 20}, 25, [3]float64{})))
+	ci := check(s, "solver")
+	if ci.Status != StatusWarn || ci.Required || ci.Value < 10 || check(s, "path").Status != StatusPass {
+		t.Fatalf("to t = 25: %+v", ci)
+	}
+	at, over := math.NaN(), false
+	fs, err := s.Settings.Sources[0].Flight.Flights()
+	if err == nil {
+		at, over = fs[0].Parts(0.02 / s.Scale)
+	}
+	if !over || at < 11 || at > 15 || !strings.Contains(ci.Detail, "past t = "+mm(at)) {
+		t.Fatalf("parts at %g: %s", at, ci.Detail)
+	}
+	if ci := check(build(t, pathRequest(PolicyAuto, 60, 4, parametric("cos(t)", "sin(t)", "0", 0, 2*math.Pi))), "solver"); ci.Status != "missing" {
+		t.Fatalf("a formula has a solver: %+v", ci)
+	}
+}
+
 // The same flight followed further crosses its own turns: refused by the
 // strands' check under both constructions, though the union's mesh is one
 // closed solid with nothing wrong in itself.
@@ -110,7 +135,7 @@ func TestExtendedFlightFuses(t *testing.T) {
 func TestExtendedFlightRemedies(t *testing.T) {
 	try := func(end, size, diameter float64) bool {
 		q := sixTurns(end)
-		q.Size, q.Diameter, q.Base.Sink = size, diameter, diameter/3
+		q.Size, q.Diameter, q.Base.Sink = size, diameter, diameter/2
 		return build(t, q).Validated
 	}
 	for _, c := range []struct {

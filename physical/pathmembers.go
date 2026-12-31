@@ -52,6 +52,8 @@ type worldPath struct {
 	// knots are the intervals an evaluator's sampling starts from; without
 	// them, 64 equal ones.
 	knots []float64
+	// flight is an integrated member's own, for its solver's error.
+	flight *engine3.Flight
 	// A framework's member: its plan and index among its members.
 	frame *frameworkPlan
 	index int
@@ -198,7 +200,7 @@ func worldPaths(q PathSolidRequest, used *int, lim PathLimits) ([]worldPath, []P
 				return nil, nil, &FieldError{prefix + ".flight", err.Error()}
 			}
 			for _, f := range flights {
-				paths = append(paths, worldPath{id: fmt.Sprintf("flight/%d", f.Seed+1), label: fmt.Sprintf("Seed %d", f.Seed+1), source: i, at: f.At, lo: f.Lo, hi: f.Hi, knots: f.Knots})
+				paths = append(paths, worldPath{id: fmt.Sprintf("flight/%d", f.Seed+1), label: fmt.Sprintf("Seed %d", f.Seed+1), source: i, at: f.At, lo: f.Lo, hi: f.Hi, knots: f.Knots, flight: &f})
 			}
 		case src.Kind == "weave" && src.Weave != nil:
 			circles, cut, err := engine4.WeaveCircles(*src.Weave)

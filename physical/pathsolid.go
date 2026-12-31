@@ -512,6 +512,30 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		Value: emax, Limit: q.Tolerance, Detail: fmt.Sprintf("the centerline is within %s mm of the source", mm(emax)),
 		Hint: hintIf(emax > q.Tolerance, "The curve turns too sharply to follow; raise the path error.")})
 
+	// A flight's source is its replay. How far that may lie from the field's
+	// true path is the solver's error, reported apart and never refused: a
+	// replayed flight is a real print whether or not it is that path.
+	solver := CheckItem{ID: "solver", Label: "Solver's own error", Status: StatusPass, Evidence: Sampled, Limit: q.Tolerance}
+	flown, until := false, math.Inf(1)
+	for _, w := range paths {
+		if w.flight == nil {
+			continue
+		}
+		flown = true
+		solver.Value = math.Max(solver.Value, w.flight.Solver*scale)
+		if t, over := w.flight.Parts(q.Tolerance / scale); over {
+			until = math.Min(until, t)
+		}
+	}
+	if flown {
+		solver.Detail = fmt.Sprintf("the replay is an estimated %s mm from the field's true path", mm(solver.Value))
+		if !math.IsInf(until, 1) {
+			solver.Status = StatusWarn
+			solver.Detail = fmt.Sprintf("past t = %s the replay strays more than the path error from the field's true path, by an estimated %s mm at most: it is one possible path", mm(until), mm(solver.Value))
+		}
+		add(solver)
+	}
+
 	// Bends: the sweep folds inside a radius of curvature below r; the
 	// union fills such a bend as the union of balls.
 	tight := math.Inf(1)

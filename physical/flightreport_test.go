@@ -61,7 +61,8 @@ func posted(q PathSolidRequest, diameter float64, at ...float64) PathSolidReques
 // footed is a disk that keeps to what it holds up.
 func footed(q PathSolidRequest) PathSolidRequest {
 	q = based(q)
-	q.Base.Sink, q.Base.Feet = q.Diameter/3, true
+	// Half the tube deep, with a millimeter of disk left under it.
+	q.Base.Sink, q.Base.Thickness, q.Base.Feet = q.Diameter/2, q.Diameter/2+1, true
 	return q
 }
 
@@ -74,7 +75,7 @@ func flightCases() []flightCase {
 	eleven := footed(flightRequest(220, 4.8, lorenzSource(elevenSeed, 7.89, [3]float64{0, -12, 0})))
 	bare, whole, thick := sixTurns(4.5), based(sixTurns(4.5)), sixTurns(4.5)
 	bare.Base = nil
-	thick.Diameter, thick.Base.Sink = 9, 3
+	thick.Diameter, thick.Base.Sink, thick.Base.Thickness = 9, 4.5, 5.5
 	return []flightCase{
 		{"six", posted(sixTurns(4.5), 6, 0.0367, 0.8643)},
 		{"six-disk", sixTurns(4.5)},

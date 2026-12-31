@@ -5,7 +5,7 @@ only where it clears every other strand. Greedy: each next post is the one
 that most reduces how far one newton moves the softest place.
 
   python scripts/flight-posts.py check
-  python scripts/flight-posts.py x,y,z end size diameter clearance [tilt-x tilt-y]
+  python scripts/flight-posts.py x,y,z end size diameter clearance sink [tilt-x tilt-y]
 """
 import importlib.util, json, os, sys
 from concurrent.futures import ProcessPoolExecutor
@@ -19,7 +19,6 @@ at.loader.exec_module(st)
 near = [int(v) for v in os.environ.get("FLIGHT_TILTS", "-36,36,-36,36,12").split(",")]
 FLIPS = (0, 180) if "FLIGHT_TILTS" not in os.environ else (0,)
 XS, YS = range(near[0], near[1] + 1, near[4]), range(near[2], near[3] + 1, near[4])
-SINK = 0.75  # of the tube's diameter
 
 
 def check():
@@ -64,12 +63,12 @@ def tip(h, d):
     return K.toarray()[6:, 6:]
 
 
-def posts(P, d, clearance, most=6):
+def posts(P, d, clearance, sink, most=6):
     """Greedy posts under path P (millimeters, z = 0 its lowest point)."""
     n = len(P)
     edges = np.c_[np.arange(n - 1), np.arange(1, n)]
     s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
-    held = P[:, 2] < SINK * d - d / 4
+    held = sink - P[:, 2] >= d / 4
     K, W = st.stiffness(P, edges, d)
     free = np.ones(6 * n, bool)
     free[(6 * np.flatnonzero(held)[:, None] + np.arange(6)).ravel()] = False
@@ -112,7 +111,7 @@ def posts(P, d, clearance, most=6):
             if any(np.hypot(*(P[i, :2] - P[c, :2])) < need for c in chosen):
                 continue
             r = slice(6 * j, 6 * j + 6)
-            M = np.linalg.inv(np.linalg.inv(tip(P[i, 2] + 0.5 * d, d)) + C[r, r])
+            M = np.linalg.inv(np.linalg.inv(tip(P[i, 2] + 0.5 * d - sink, d)) + C[r, r])
             Z = C[m:, r].reshape(len(probe), 3, 6)
             left = blocks(C[m:, m:].reshape(len(probe), 3, len(probe), 3)[n3, :, n3] - np.einsum("pij,jk,plk->pil", Z, M, Z))
             if best is None or left < best[0]:
@@ -140,13 +139,13 @@ def nearest(P):
 
 
 def tilted(args):
-    P0, ax, ay, size, d, clearance, wings, gap = args
+    P0, ax, ay, size, d, clearance, sink, wings, gap = args
     R = st.turn(ax, ay)
     Q = P0 @ R.T
     k = (size - d) / np.ptp(Q, axis=0).max()
     Q *= k
     Q[:, 2] -= Q[:, 2].min()
-    out, cands = posts(Q, d, clearance)
+    out, cands = posts(Q, d, clearance, sink)
     air = gap * k - d
     L = np.linalg.norm(np.diff(Q, axis=0), axis=1)
     slope = np.degrees(np.arcsin(np.clip(np.abs(np.diff(Q[:, 2])) / L, 0, 1)))
@@ -160,16 +159,16 @@ if __name__ == "__main__":
         check()
         sys.exit()
     seed = [float(v) for v in sys.argv[1].split(",")]
-    end, size, d, clearance = map(float, sys.argv[2:6])
+    end, size, d, clearance, sink = map(float, sys.argv[2:7])
     P0 = st.solve(seed, end)
     wings = []
     for side in (1, -1):
         q = P0[side * P0[:, 0] > 4]
         wings.append(np.linalg.svd(q - q.mean(0), full_matrices=False)[2][2])
-    one = len(sys.argv) > 7
-    tilts = [(float(sys.argv[6]), float(sys.argv[7]))] if one else [(b + x, y) for b in FLIPS for x in XS for y in YS]
+    one = len(sys.argv) > 8
+    tilts = [(float(sys.argv[7]), float(sys.argv[8]))] if one else [(b + x, y) for b in FLIPS for x in XS for y in YS]
     gap = nearest(st.solve(seed, end, 8001))
-    jobs = [(P0, *t, size, d, clearance, wings, gap) for t in tilts]
+    jobs = [(P0, *t, size, d, clearance, sink, wings, gap) for t in tilts]
     with ProcessPoolExecutor(4) as pool:
         rows = list(pool.map(tilted, jobs)) if not one else [tilted(jobs[0])]
     rows = [r for r in rows if one or r[9] >= clearance]
