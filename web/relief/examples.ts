@@ -7,6 +7,7 @@
 import { presetStudy, type PlanarStudy } from "../planar-link";
 import { defaultLoom, type LoomStudy } from "../loom/model";
 import { presets } from "../presets";
+import { newtonPresets, presetNewton } from "../newton/study";
 import { presetShorten } from "../shorten/model";
 import {
   defaultProfiles,
@@ -38,6 +39,8 @@ const chaseStudy = (to?: number): PlanarStudy => ({
     climb: { high: 25.2, ...(to !== undefined && { to }) },
   },
 });
+
+const cubic = newtonPresets.findIndex((p) => p.title === "Three roots");
 
 const pendulum = presets.findIndex(
   (p) => p.title === "Pendulum phase portrait",
@@ -326,6 +329,32 @@ export const reliefPresets: readonly {
         rim: "open",
         profile: profileValues(defaultProfiles[0]),
         visits: { high: 6, blur: 1, contrast: 5, iterates: 20_000_000 },
+      },
+    }),
+  },
+  {
+    title: "Where Three Basins Meet",
+    note: "Newton's method on z³ − 1: a braided ridge wherever a hair's breadth decides between roots",
+    family: "Newton basins",
+    keywords:
+      "Newton method basins roots cubic z³ − 1 fractal boundary border iteration convergence speed landscape",
+    // Opens over its basins, which open over the study as it is.
+    study: () => ({
+      ...presetStudy(0),
+      newton: {
+        ...presetNewton(cubic),
+        physical: {
+          version: physicalVersion,
+          open: true,
+          treatment: "raised",
+          diameter: 120,
+          line: 2,
+          floor: 1.6,
+          relief: 1.2,
+          rim: "open",
+          profile: profileValues(defaultProfiles[0]),
+          basins: { reading: "borders", high: 5, width: 2, blur: 1 },
+        },
       },
     }),
   },

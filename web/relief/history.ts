@@ -15,6 +15,7 @@ import {
   type StepColors,
 } from "./colors";
 import type { ReliefPhysical, ReliefSource } from "./model";
+import { basinStage, type BasinStage } from "./basins";
 import { visitStage, type VisitStage } from "./visits";
 import {
   askedRiser,
@@ -209,8 +210,9 @@ export type HistoryStage = {
   of: number;
   left: number;
 };
-export function stageText(s: HistoryStage | VisitStage) {
+export function stageText(s: HistoryStage | VisitStage | BasinStage) {
   if (s.name === "visits") return visitStage(s);
+  if (s.name === "basins" || s.name === "borders") return basinStage(s);
   if (s.name === "solid") return "Building the solid…";
   if (s.name === "nesting") return "Looking for times that nest…";
   const left = s.left >= 2 ? `, about ${wait(s.left)} left` : "";

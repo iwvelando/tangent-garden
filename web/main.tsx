@@ -2577,8 +2577,8 @@ function App({
                 }}
                 // A relief's example brings its own study, as a preset
                 // does, and opens Make physical over it. A loop's history opens
-                // over its flow, and a loom's panels over the loom, which open over
-                // the study as it is.
+                // over its flow, a loom's panels over the loom, and Newton's basins
+                // over theirs, which open over the study as it is.
                 reliefs={{
                   examples: reliefExamples,
                   open: (index, restoreFocus, via) => {
@@ -2598,6 +2598,15 @@ function App({
                         study: {
                           ...structuredClone(snapshot()),
                           loom: incoming.loom,
+                        },
+                        via,
+                        restoreFocus,
+                      });
+                    if (incoming.newton)
+                      return newtonOwner.begin({
+                        study: {
+                          ...structuredClone(snapshot()),
+                          newton: incoming.newton,
                         },
                         via,
                         restoreFocus,
@@ -4666,10 +4675,18 @@ function Notebook() {
                       onReturn={(settings, source, via) => {
                         reliefWorkshop.keep(settings, source);
                         // Over the loom, the garden, curves that smooth
-                        // themselves, recursive geometry or the Mandelbrot and
-                        // Julia sets, focus returns to it as soon as the workshop
-                        // closes; over the notebook, once every overlay has.
-                        if (loom || garden || shorten || recursive || escape)
+                        // themselves, recursive geometry, the Mandelbrot and
+                        // Julia sets or Newton basins, focus returns to it as soon
+                        // as the workshop closes; over the notebook, once every
+                        // overlay has.
+                        if (
+                          loom ||
+                          garden ||
+                          shorten ||
+                          recursive ||
+                          escape ||
+                          newton
+                        )
                           restoreBeneath.current = () =>
                             reliefWorkshop.restoreFocus(via);
                         else

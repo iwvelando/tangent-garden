@@ -5,7 +5,8 @@
 //   node scripts/density-slices.mjs <dir> <name>...
 //
 // A map's visits (#789) are read the same way, from VISITS_REPORT=1 VISITS_OUT=<dir>
-// and TestVisitsReport.
+// and TestVisitsReport, and Newton basins (#790) from BASINS_REPORT=1 BASINS_OUT=<dir> and
+// TestBasinsReport.
 //
 // X1C 0.4 machine, 0.20 mm Standard process and Bambu PLA Basic, flattened,
 // 15% sparse infill, supports off. For each package: weight, time, layers,

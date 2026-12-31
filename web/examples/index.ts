@@ -199,7 +199,9 @@ export const newtonExamples: Example[] = newtonPresets.map((p) => ({
   caption: p.note,
   family: "Newton basins",
   keywords:
-    "newton method basins of attraction roots polynomial fractal root finding cayley convergence cycle iteration complex",
+    "newton method basins of attraction roots polynomial fractal root finding cayley convergence cycle iteration complex printable 3d print relief plaque 3mf",
+  // Make physical raises every polynomial's basins (#790).
+  printable: true,
   fingerprint: fingerprint(p.study),
 }));
 

@@ -31,6 +31,8 @@ import (
 // A line-density relief (#774) sends sections, its density across the plaque,
 // and envelope, its study's derived curve; a draft of one has no package.
 // An iterated map's visits (#789) send visits, their sections, and take drafts too.
+// Newton basins (#790) do as well, and send basins, their sections, and marks, the
+// outcome at every node of their grid.
 // A refusal is { error, field }, with least where a riser does not fit its step
 // history where a loop's outlines do not nest (physical.HistoryRefusal), and
 // fieldBreaks where a field's levels cannot fill (physical.FieldRefusal).
@@ -87,7 +89,8 @@ func registerPlanarSolid() {
 			return `{"error":"nonfinite relief report"}`
 		}
 		v, t, p, c, f := s.Solid.V, s.Solid.T, s.Package, s.Project, s.Fitting
-		var along, smooth, turns, births, chase, flow, loom, visits []float64
+		var along, smooth, turns, births, chase, flow, loom, visits, basins []float64
+		var marks []uint8
 		var between, trace []float32
 		if r := s.ClimbReport; r != nil {
 			along, smooth, between, trace = r.Profiles, r.Smooth, r.Between, r.Trace
@@ -114,7 +117,10 @@ func registerPlanarSolid() {
 		if r := s.VisitReport; r != nil {
 			visits = r.Sections
 		}
-		buffer := js.Global().Get("ArrayBuffer").New(8*len(v) + 8*len(along) + 8*len(smooth) + 8*len(turns) + 8*len(births) + 8*len(chase) + 8*len(flow) + 8*len(loom) + 8*len(visits) + 4*len(t) + 4*len(between) + 4*len(trace) + 4*len(sections) + 4*len(envelope) + len(p) + len(c) + len(f))
+		if r := s.BasinReport; r != nil {
+			basins, marks = r.Sections, r.Marks
+		}
+		buffer := js.Global().Get("ArrayBuffer").New(8*len(v) + 8*len(along) + 8*len(smooth) + 8*len(turns) + 8*len(births) + 8*len(chase) + 8*len(flow) + 8*len(loom) + 8*len(visits) + 8*len(basins) + 4*len(t) + 4*len(between) + 4*len(trace) + 4*len(sections) + 4*len(envelope) + len(p) + len(c) + len(f) + len(marks))
 		bytes := js.Global().Get("Uint8Array").New(buffer)
 		offset := 0
 		put := func(raw []byte) int {
@@ -133,6 +139,7 @@ func registerPlanarSolid() {
 		fat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(flow))), 8*len(flow)))
 		lat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(loom))), 8*len(loom)))
 		vis := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(visits))), 8*len(visits)))
+		nst := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(basins))), 8*len(basins)))
 		tat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(t))), 4*len(t)))
 		bat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(between))), 4*len(between)))
 		mat := put(unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(trace))), 4*len(trace)))
@@ -168,6 +175,10 @@ func registerPlanarSolid() {
 		}
 		if visits != nil {
 			reply["visits"] = js.Global().Get("Float64Array").New(buffer, vis, len(visits))
+		}
+		if basins != nil {
+			reply["basins"] = js.Global().Get("Float64Array").New(buffer, nst, len(basins))
+			reply["marks"] = js.Global().Get("Uint8Array").New(buffer, put(marks), len(marks))
 		}
 		if between != nil {
 			reply["between"] = js.Global().Get("Float32Array").New(buffer, bat, len(between))

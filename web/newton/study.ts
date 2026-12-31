@@ -4,6 +4,7 @@
 // it and never branch on an example's name.
 import type { Vec } from "../types";
 import type { EscapeCamera } from "../escape/study";
+import type { ReliefPhysical } from "../relief/model";
 import { MAX_COORDINATE, MAX_ROOTS, MIN_ROOTS, type NewtonRoot } from "./model";
 import type { NewtonPalette } from "./palette";
 
@@ -22,6 +23,8 @@ export type NewtonStudy = {
   camera: EscapeCamera;
   // How long the motion takes, in seconds.
   duration: number;
+  // Make physical's settings, once opened.
+  physical?: ReliefPhysical;
 };
 
 // The ranges a study is held to (engine/newton's admission limits): 2 to 8

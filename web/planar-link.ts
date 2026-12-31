@@ -1059,6 +1059,7 @@ linkedGroups("2d", planarStudy, {
   "loom.physical": (p: ReliefPhysical) => openingRelief("loom", p),
   "escape.physical": (p: EscapePhysical) => openingEscapeRelief(p),
   "recursive.physical": (p: ReliefPhysical) => openingRelief("fractal", p),
+  "newton.physical": (p: ReliefPhysical) => openingRelief("newton", p),
   "threeBody.physical": (_: unknown, study) =>
     defaultHistoryPhysical(
       threeBodyConfigurations[study.threeBody!.configuration].print,
@@ -1680,12 +1681,20 @@ function escapeStudyFields(value: unknown): EscapeStudy {
 // Newton basins: engine/newton's admission limits. A field the link leaves
 // out takes the opening study's value; the roots, when given, are given
 // whole, each with its own ID from 1 to 8. A span below the pane's
-// precision floor is raised when the pane's size is known.
+// precision floor is raised when the pane's size is known. Make physical's
+// settings have a schema of their own (relief/model.ts).
 function newtonStudy(value: unknown): NewtonStudy {
+  const { physical, rest } = splitPhysical(value);
+  const out = newtonStudyFields(rest);
+  return physical === undefined
+    ? out
+    : { ...out, physical: reliefLink(physical, "newton.physical") };
+}
+function newtonStudyFields(value: unknown): NewtonStudy {
   const L = newtonLimits;
   const within = (r: number) => ({ range: [-r, r] as [number, number] });
   const point = (r: number) => ({ fields: { x: within(r), y: within(r) } });
-  const out = conform<NewtonStudy>(
+  const out = conform<Omit<NewtonStudy, "physical">>(
     value,
     {
       fields: {

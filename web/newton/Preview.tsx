@@ -62,6 +62,9 @@ import {
   rememberEscapeBudget,
   type EscapeCamera,
 } from "../escape/study";
+import { FractalReliefEntry } from "../relief/FractalEntry";
+import { defaultRelief, type ReliefPhysical } from "../relief/model";
+import { openingBasins } from "../relief/basins";
 import type { NewtonEntry } from "./Context";
 import { newtonMovie, newtonStill } from "./export";
 import {
@@ -183,6 +186,13 @@ export const newtonHelp = {
   ),
 };
 
+// Make physical's settings apart from what only a link says of them.
+function settledMoment({ open: _, ...p }: ReliefPhysical): ReliefPhysical {
+  if (p.basins?.moment === undefined) return p;
+  const { moment: __, ...basins } = p.basins;
+  return { ...p, basins };
+}
+
 export function NewtonPreview({
   entry,
   onReturn,
@@ -194,11 +204,29 @@ export function NewtonPreview({
   const dialog = useRef<HTMLDialogElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const quiet = useQuietFocus(dialog);
-  const [study, setStudy] = useState<NewtonStudy>(() =>
-    structuredClone(entry.study.newton ?? defaultNewton),
-  );
+  const [study, setStudy] = useState<NewtonStudy>(() => {
+    const n = structuredClone(entry.study.newton ?? defaultNewton);
+    // Whether Make physical is open, and over which moment of the motion, belong to
+    // the link, not the study.
+    if (n.physical) n.physical = settledMoment(n.physical);
+    return n;
+  });
   const studyNow = useRef(study);
   studyNow.current = study;
+  // The planar study a link saves: one mode per link, as another overlay
+  // there would open instead.
+  const linkStudy = (newton: NewtonStudy) => {
+    const {
+      loom: _l,
+      garden: _g,
+      lace: _a,
+      shorten: _s,
+      threeBody: _t,
+      escape: _e,
+      ...base
+    } = entry.study;
+    return { ...base, newton };
+  };
   const [budget, setBudgetState] = useState(escapeBudget);
   const setBudget = (b: number) => {
     rememberEscapeBudget(b);
@@ -214,7 +242,13 @@ export function NewtonPreview({
 
   // The motion: where it stands from 0 to 1 while it plays, is paused or
   // has been sought; absent, the roots where they stand.
-  const [film, setFilm] = useState<{ progress: number }>();
+  const [film, setFilm] = useState<{ progress: number } | undefined>(() => {
+    // A link saved with Make physical open froze the roots at a moment.
+    const p = entry.study.newton?.physical;
+    return p?.open && p.basins?.moment
+      ? { progress: p.basins.moment }
+      : undefined;
+  });
   const [playing, setPlaying] = useState(false);
   const [finished, setFinished] = useState(false);
   const [exporting, setExporting] = useState<"" | "still" | "movie">("");
@@ -1436,19 +1470,7 @@ export function NewtonPreview({
       >
         <ShareLink
           notebook="2d"
-          // One mode per link: another overlay there would open instead.
-          study={() => {
-            const {
-              loom: _l,
-              garden: _g,
-              lace: _a,
-              shorten: _s,
-              threeBody: _t,
-              escape: _e,
-              ...base
-            } = entry.study;
-            return { ...base, newton: studyNow.current };
-          }}
+          study={() => linkStudy(studyNow.current)}
           disabled={!ready || !durationValid}
         />
         <ExportImageMenu
@@ -1459,6 +1481,35 @@ export function NewtonPreview({
           transparency={false}
           pngItems={[{ format: "png", label: "PNG · basins" }]}
           onSave={still}
+        />
+        <FractalReliefEntry
+          // The roots as they are shown, stopped partway through their motion too.
+          source={() => ({
+            kind: "newton",
+            name: "Newton basins",
+            newton: {
+              roots: structuredClone(shown),
+              iterations,
+              view: { ...study.camera },
+            },
+          })}
+          settings={() => {
+            const p = settledMoment(study.physical ?? defaultRelief("newton"));
+            const moment = film?.progress;
+            return moment
+              ? {
+                  ...p,
+                  basins: { ...(p.basins ?? openingBasins), moment },
+                }
+              : p;
+          }}
+          keep={(physical) =>
+            setStudy((s) => ({ ...s, physical: settledMoment(physical) }))
+          }
+          link={(physical) => linkStudy({ ...studyNow.current, physical })}
+          reopen={!!entry.study.newton?.physical?.open}
+          via={entry.via}
+          disabled={!ready || playing || !!exporting}
         />
       </WorkspaceHeader>
       <ScalarStatus.Provider value={scalarStatus}>

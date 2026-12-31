@@ -561,7 +561,7 @@ func buildVisits(q PlanarSolidRequest, lim Limits, tell func(Stage)) (*PlanarSol
 	// A seat grows the floor to its backing; the settings keep the floor asked for.
 	flat := q.Design.Floor
 	q.Design.Floor = seatFloor(q.Mount, flat)
-	levels, err := d.levels(q)
+	levels, err := evenLevels(d.Terraces, d.High, "visits.terraces", q)
 	if err != nil {
 		return nil, err
 	}
@@ -628,7 +628,7 @@ func buildVisits(q PlanarSolidRequest, lim Limits, tell func(Stage)) (*PlanarSol
 	}
 	r.Single = d.High * d.share(3/(math.Pi*d.Blur*d.Blur)*cell*float64(r.Drawn)/of, r.Full)
 	s.Top = q.Design.Floor + d.High*d.share(r.Peak, r.Full)
-	sections := r.across(R, d.Blur)
+	sections := acrossPlaque(R, d.Blur)
 	for k := range sections {
 		x := sections[k]
 		r.Sections = append(r.Sections, g.between(x), float64(f.near(x, d.Blur)), 0)
@@ -658,7 +658,7 @@ func buildVisits(q PlanarSolidRequest, lim Limits, tell func(Stage)) (*PlanarSol
 		changed := 0
 		r.Removed, r.Filled, changed = clearSpecks(g, d.Terraces, nodes, rho)
 		r.Changed = float64(changed) / float64(inside)
-		if m, err = s.terraces(g, levels, rho, q, lim); err != nil {
+		if m, err = s.terraces(g.between, levels, rho, q, lim, d.emptied(r)); err != nil {
 			return nil, err
 		}
 		for k, x := range sections {
@@ -673,13 +673,7 @@ func buildVisits(q PlanarSolidRequest, lim Limits, tell func(Stage)) (*PlanarSol
 	lap("solid")
 	s.Stats.Millis = millis
 	if d.Draft {
-		s.Solid = m
-		if q.Colors != nil {
-			s.Colors = q.Colors.report(colorLevel{1, s.ClimbReport.FloorLayer, s.Levels.Rest}, s.ClimbReport.colorLevels(), false, q.Profile)
-		}
-		s.Stats.Vertices, s.Stats.Triangles = len(m.V)/3, len(m.T)/3
-		s.Mesh.Min, s.Mesh.Max = [3]float64{-R, -R, 0}, [3]float64{R, R, s.Top}
-		s.Settings = json.RawMessage("{}")
+		s.draft(m, q)
 		return s, nil
 	}
 	s.sourceRecord = map[string]any{"visits": r}
@@ -690,9 +684,21 @@ func buildVisits(q PlanarSolidRequest, lim Limits, tell func(Stage)) (*PlanarSol
 	return s, nil
 }
 
-// across are the places the sections read, a turn after another: a blur's half apart
+// draft takes the solid of a drawing alone, unchecked and without a file.
+func (s *PlanarSolid) draft(m *Mesh, q PlanarSolidRequest) {
+	R := s.Radius
+	s.Solid = m
+	if q.Colors != nil {
+		s.Colors = q.Colors.report(colorLevel{1, s.ClimbReport.FloorLayer, s.Levels.Rest}, s.ClimbReport.colorLevels(), false, q.Profile)
+	}
+	s.Stats.Vertices, s.Stats.Triangles = len(m.V)/3, len(m.T)/3
+	s.Mesh.Min, s.Mesh.Max = [3]float64{-R, -R, 0}, [3]float64{R, R, s.Top}
+	s.Settings = json.RawMessage("{}")
+}
+
+// acrossPlaque are the places a report's sections read, a turn after another: a blur's half apart
 // or less, but for the finest blurs on the widest plaques.
-func (r *VisitReport) across(R, blur float64) []complex128 {
+func acrossPlaque(R, blur float64) []complex128 {
 	n := 2*int(math.Min(512, math.Max(128, math.Ceil(2*R/blur)))) + 1
 	out := make([]complex128, 0, visitTurns*n)
 	for k := range visitTurns {
@@ -704,35 +710,43 @@ func (r *VisitReport) across(R, blur float64) []complex128 {
 	return out
 }
 
-// levels are the terraces' heights, one on each of so many layers, or nil for a smooth
-// relief.
-func (d *Visits) levels(q PlanarSolidRequest) (*climbLevels, error) {
-	if d.Terraces == 0 {
+// evenLevels are the heights of n terraces an equal rise apart, one on each of so many
+// layers, or nil for a smooth relief. field is the control that asks for them.
+func evenLevels(n int, high float64, field string, q PlanarSolidRequest) (*climbLevels, error) {
+	if n == 0 {
 		return nil, nil
 	}
-	at := make([]float64, d.Terraces)
+	at := make([]float64, n)
 	for k := range at {
-		at[k] = float64(k+1) / float64(d.Terraces)
+		at[k] = float64(k+1) / float64(n)
 	}
-	l := newClimbLevels(at, q.Design.Floor, 0, d.High, q.Profile)
+	l := newClimbLevels(at, q.Design.Floor, 0, high, q.Profile)
 	for k := 1; k < len(at); k++ {
 		if l.layer[k] <= l.layer[k-1] {
-			return nil, &FieldError{"visits.terraces", fmt.Sprintf("%d terraces need a layer each. Raise the high rise, or ask for fewer.", d.Terraces)}
+			return nil, &FieldError{field, fmt.Sprintf("%d terraces need a layer each. Raise the high rise, or ask for fewer.", n)}
 		}
 	}
 	return l, nil
 }
 
-// terraces builds the solid whose shares are cut into levels inside the clip, and
-// reports it as the landings it is.
-func (s *PlanarSolid) terraces(g *densityGrid, levels *climbLevels, clip float64, q PlanarSolidRequest, lim Limits) (*Mesh, error) {
+// emptied says what to change where no terrace stands.
+func (d *Visits) emptied(r *VisitReport) *FieldError {
+	if r.Removed == 0 {
+		return &FieldError{"visits.full", "No place is dense enough to reach the lowest terrace. Lower the full height, or ask for more terraces."}
+	}
+	return &FieldError{"visits.terraces", "Every terrace is too small to print. Widen the blur, or ask for more terraces."}
+}
+
+// terraces builds the solid whose shares, at any place, are cut into levels inside the
+// clip, and reports it as the landings it is. emptied is the refusal when none stands.
+func (s *PlanarSolid) terraces(share func(x complex128) float64, levels *climbLevels, clip float64, q PlanarSolidRequest, lim Limits, emptied *FieldError) (*Mesh, error) {
 	n, R := len(levels.tops), s.Radius
 	plan := Plan{Clip: clip, Outer: clip, Plaque: R}
 	grid, err := Sample(plan, q.Grid, q.Grid, lim)
 	if err != nil {
 		return nil, err
 	}
-	grid, tier, err := bandGrid(grid, plan, q.Grid, func(x complex128) (int, bool) { return bandOf(g.between(x), n), true })
+	grid, tier, err := bandGrid(grid, plan, q.Grid, func(x complex128) (int, bool) { return bandOf(share(x), n), true })
 	if err != nil {
 		return nil, err
 	}
@@ -757,10 +771,7 @@ func (s *PlanarSolid) terraces(g *densityGrid, levels *climbLevels, clip float64
 		some.tops, some.layer = append(some.tops, levels.tops[k]), append(some.layer, levels.layer[k])
 	}
 	if len(some.tops) == 0 {
-		if s.VisitReport.Removed == 0 {
-			return nil, &FieldError{"visits.full", "No place is dense enough to reach the lowest terrace. Lower the full height, or ask for more terraces."}
-		}
-		return nil, &FieldError{"visits.terraces", "Every terrace is too small to print. Widen the blur, or ask for more terraces."}
+		return nil, emptied
 	}
 	if empty != nil {
 		inside := grid.terrace.inside
@@ -772,7 +783,7 @@ func (s *PlanarSolid) terraces(g *densityGrid, levels *climbLevels, clip float64
 		}
 	}
 	var runs []stepRun
-	if q.Colors != nil && !q.Visits.Draft {
+	if q.Colors != nil && !q.drafted() {
 		runs = q.Colors.runs(len(some.tops))
 	}
 	m, parts, err := steppedSolidParts(grid, tier, Base{Radius: R, Segments: circleSegments(R, q.Grid)}, s.Levels.Rest, some.tops, lim, runs)
@@ -811,29 +822,35 @@ func (s *PlanarSolid) visitChecks(q PlanarSolidRequest) []CheckItem {
 		orbit.Detail += fmt.Sprintf("; the orbit left the map's bounds at iterate %s, which ended the count", grouped(float64(r.Escape)))
 	}
 	out = append(out, orbit)
-	if c := s.ClimbReport; c != nil {
-		n := len(c.Landings)
-		held := CheckItem{ID: "landings", Label: "Terraces", Evidence: Exact, Status: StatusPass, Value: float64(n), Limit: float64(c.Levels), Detail: "every one asked for stands"}
-		if len(c.Empty) > 0 {
-			held.Status, held.Detail = StatusWarn, fmt.Sprintf("%d asked for; nothing stands on %s", c.Levels, spread(c.Empty))
-		}
-		moved := 0.0
-		for _, l := range c.Landings {
-			moved = math.Max(moved, math.Abs(l.Asked[0]-l.Top))
-		}
-		tops := CheckItem{ID: "landing-heights", Label: "Terrace heights", Evidence: Exact, Status: StatusPass, Value: moved, Limit: p.LayerHeight / 2, Detail: "each as asked, on a whole layer"}
-		if moved > 1e-6 {
-			tops.Status, tops.Detail = StatusWarn, fmt.Sprintf("moved up to %.3g mm from the heights asked, to end on whole layers", moved)
-		}
-		specks := CheckItem{ID: "specks", Label: "Islands and pits too small to print", Evidence: Sampled, Status: StatusPass, Value: float64(r.Removed + r.Filled), Detail: "none"}
-		if r.Removed+r.Filled > 0 {
-			specks.Status = StatusWarn
-			specks.Detail = fmt.Sprintf("%s and %s smaller than a spot %.2g mm across took the level around them, %.2g%% of the plaque",
-				plural(r.Removed, "island", "islands"), plural(r.Filled, "pit", "pits"), p.XYDetail, 100*r.Changed)
-		}
-		out = append(out, held, tops, specks)
+	if s.ClimbReport != nil {
+		out = append(out, s.cutChecks(p, r.Removed, r.Filled, r.Changed)...)
 	}
 	return append(out, envelopeCheck(q, s.Top))
+}
+
+// cutChecks tell how a surface's terraces came out, and the specks they left out.
+func (s *PlanarSolid) cutChecks(p Profile, removed, filled int, changed float64) []CheckItem {
+	c := s.ClimbReport
+	n := len(c.Landings)
+	held := CheckItem{ID: "landings", Label: "Terraces", Evidence: Exact, Status: StatusPass, Value: float64(n), Limit: float64(c.Levels), Detail: "every one asked for stands"}
+	if len(c.Empty) > 0 {
+		held.Status, held.Detail = StatusWarn, fmt.Sprintf("%d asked for; nothing stands on %s", c.Levels, spread(c.Empty))
+	}
+	moved := 0.0
+	for _, l := range c.Landings {
+		moved = math.Max(moved, math.Abs(l.Asked[0]-l.Top))
+	}
+	tops := CheckItem{ID: "landing-heights", Label: "Terrace heights", Evidence: Exact, Status: StatusPass, Value: moved, Limit: p.LayerHeight / 2, Detail: "each as asked, on a whole layer"}
+	if moved > 1e-6 {
+		tops.Status, tops.Detail = StatusWarn, fmt.Sprintf("moved up to %.3g mm from the heights asked, to end on whole layers", moved)
+	}
+	specks := CheckItem{ID: "specks", Label: "Islands and pits too small to print", Evidence: Sampled, Status: StatusPass, Value: float64(removed + filled), Detail: "none"}
+	if removed+filled > 0 {
+		specks.Status = StatusWarn
+		specks.Detail = fmt.Sprintf("%s and %s smaller than a spot %.2g mm across took the level around them, %.2g%% of the plaque",
+			plural(removed, "island", "islands"), plural(filled, "pit", "pits"), p.XYDetail, 100*changed)
+	}
+	return []CheckItem{held, tops, specks}
 }
 
 // laps times a build's stages.

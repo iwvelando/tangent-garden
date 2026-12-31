@@ -5219,6 +5219,7 @@ test("a relief's wall guide saves in Safari as a PDF that rereads at true size",
 for (const [title, over] of [
   ["The Flower Remembers", "Curves that smooth themselves"],
   ["Thirteen Circles and Their Squares", "The complex loom"],
+  ["Where Three Basins Meet", "Newton basins"],
   ["The Crown of Curvature", undefined],
 ] as const)
   test(`${title} opens and closes in Safari with a ring only for the keyboard`, async ({

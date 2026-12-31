@@ -113,6 +113,12 @@ uniform FINE vec2 ground;
 uniform FINE vec3 ring;
 uniform vec3 ringInk;
 uniform vec3 dimTo;
+// An ink for every place of the plaque seen from above, over the solid's own: a texel a
+// node of a square map whose lower left corner is at outcomeAt.xy, and which is
+// 1/outcomeAt.z across; and how much of it shows, 0 for none.
+uniform sampler2D outcomes;
+uniform FINE vec3 outcomeAt;
+uniform float outcomeShare;
 void main() {
   if (cut > 0.5 && side > 0.0) discard;
   if (stop.y > 0.5 && (tall > stop.x) == (stop.y < 1.5)) discard;
@@ -123,6 +129,11 @@ void main() {
     vec3 ink = texture2D(layerInks, vec2((n - 0.5 - row * layerRows.x) / layerRows.x, (row + 0.5) / layerRows.y)).rgb;
     if (n > ring.y - 0.5 && n < ring.z + 0.5 && length(place.xy) > ring.x) ink = ringInk;
     gl_FragColor = vec4(mix(ink, dimTo, dim) * lamp, 1.0);
+    return;
+  }
+  if (outcomeShare > 0.0) {
+    vec4 ink = texture2D(outcomes, (place.xy - outcomeAt.xy) * outcomeAt.z);
+    gl_FragColor = vec4(mix(shade, mix(ink.rgb, dimTo, dim) * lamp, outcomeShare * ink.a), 1.0);
     return;
   }
   gl_FragColor = vec4(shade, 1.0);
@@ -140,6 +151,17 @@ export type LayerInks = {
   floor: { top: number; layer: number };
   ring?: { radius: number; from: number; to: number; ink: Rgb };
 };
+
+// An ink for every place of a plaque (outcomes): RGBA texels at the nodes of a square map,
+// row by row from the lower left, step millimeters apart, the middle one at off.
+export type OutcomeMap = {
+  texels: Uint8Array;
+  side: number;
+  step: number;
+  off: [number, number];
+};
+// How much of it shows over a surface's own ink, which tells its height.
+const outcomeShare = 0.62;
 
 export type Turn = { yaw: number; pitch: number; zoom: number };
 
@@ -356,6 +378,30 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
   };
   layered();
 
+  // The outcomes' inks, or none. They show under a lamp, where no layers do.
+  let outcome: OutcomeMap | undefined;
+  const chart = gl.createTexture();
+  const outcomes = (next?: OutcomeMap) => {
+    outcome = next;
+    if (!next) return;
+    gl.bindTexture(gl.TEXTURE_2D, chart);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA,
+      next.side,
+      next.side,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      next.texels,
+    );
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
+      gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+      gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+  };
+
   // Motions are four numbers a piece (axis x, axis y, turn, rise); a piece
   // not listed stays where Go put it. Cut hides the half of the solid
   // nearer the viewer, beyond a vertical plane through its axis
@@ -444,6 +490,20 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     gl.uniform1i(u("layerInks"), 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texture);
+    const shown = lamp && !inked ? outcome : undefined;
+    gl.uniform1i(u("outcomes"), 1);
+    if (shown) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, chart);
+      gl.activeTexture(gl.TEXTURE0);
+      const half = (shown.side * shown.step) / 2;
+      gl.uniform3fv(u("outcomeAt"), [
+        shown.off[0] - half,
+        shown.off[1] - half,
+        1 / (2 * half),
+      ]);
+    }
+    gl.uniform1f(u("outcomeShare"), shown ? outcomeShare : 0);
     const ring = inked?.ring;
     gl.uniform3fv(
       u("ring"),
@@ -494,9 +554,11 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     upload,
     between,
     layered,
+    outcomes,
     draw,
     dispose: () => {
       gl.deleteTexture(texture);
+      gl.deleteTexture(chart);
       gl.deleteBuffer(buffer);
       gl.deleteBuffer(second);
       gl.deleteProgram(program);
