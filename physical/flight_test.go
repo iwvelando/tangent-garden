@@ -97,6 +97,9 @@ func TestSolverErrorIsReported(t *testing.T) {
 	fs, err := s.Settings.Sources[0].Flight.Flights()
 	if err == nil {
 		at, over = fs[0].Parts(0.02 / s.Scale)
+		if want := fs[0].Solver * s.Scale; math.Abs(ci.Value-want) > 1e-9*want {
+			t.Fatalf("reported %g mm, not %g", ci.Value, want)
+		}
 	}
 	if !over || at < 11 || at > 15 || !strings.Contains(ci.Detail, "past t = "+mm(at)) {
 		t.Fatalf("parts at %g: %s", at, ci.Detail)
