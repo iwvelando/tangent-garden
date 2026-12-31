@@ -259,12 +259,22 @@ export class EngineClient {
   // A printable path prepared by physical.BuildPathSolid, with its arrays
   // and 3MF package. Each job runs on a client of its own: disposing it
   // cancels the job, and no time limit cuts it short.
-  async pathSolid(q: import("./paths/model").PathSolidRequest): Promise<{
+  // Asked a question about a flight, it answers that instead and builds
+  // nothing (web/paths/flight.ts).
+  pathSolid(q: import("./paths/model").PathSolidRequest): Promise<{
     result: import("./paths/model").PathSolid;
     timings?: { prepare: number; bytes: number };
-  }> {
+  }>;
+  pathSolid<Q extends import("./paths/flight").FlightQuestion>(
+    q: import("./paths/model").PathSolidRequest,
+    ask: Q,
+  ): Promise<{ result: import("./paths/flight").FlightAnswers[Q] }>;
+  async pathSolid(
+    q: import("./paths/model").PathSolidRequest,
+    ask?: import("./paths/flight").FlightQuestion,
+  ): Promise<{ result: any; timings?: { prepare: number; bytes: number } }> {
     const reply = await this.request(
-      { action: "pathSolid", pathSolid: q },
+      { action: "pathSolid", pathSolid: q, ...(ask && { ask }) },
       null,
     );
     return { result: reply.result, timings: reply.timings };

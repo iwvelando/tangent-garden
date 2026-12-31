@@ -190,6 +190,8 @@ test("display sites delegate formatting; exclusions are exact machine-output or 
     "shorten/Drawing.tsx": ["const fixed = (v: number) => v.toFixed(2);"],
     // A recursive piece's vertices as SVG path data.
     "recursive/paths.ts": ["const fixed = (v: number) => v.toFixed(2);"],
+    // A flight's opening end and the time a reveal reached: editable defaults.
+    "paths/flight.ts": ["Number((steps * step).toPrecision(12));"],
     // A keyhole's outlines and sections as SVG path data.
     "relief/KeyholeView.tsx": [
       'd += `${i ? "L" : "M"}${xy[i].toFixed(3)} ${xy[i + 1].toFixed(3)}`;',

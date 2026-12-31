@@ -1133,10 +1133,11 @@ Seed-family and lobe switches settle pending scalar evaluations before changing 
 
 **The request.**
 
-- `PathSolidRequest{version, sources, joints, policy, size, diameter, clearance, tolerance, grid, base, profile}`.
+- `PathSolidRequest{version, sources, joints, policy, size, diameter, clearance, tolerance, grid, base, posts, profile}`.
 - `policy` is `auto`, `union` or `sweep`.
 - `joints` are pairs of member indices, counting the members kept in source order.
-- `base` is `{thickness, sink, margin}`; absent, the sculpture stands on the bed.
+- `base` is `{thickness, sink, margin, feet}`; absent, the sculpture stands on the bed. `feet` keeps the disk under only what it holds.
+- `posts` are `{member, t, diameter}`: rods from the base to a member, by ID, at its curve's parameter `t`. They need a base printed with the curves, and a member given by a parameter (not a polyline or a circle). They refuse under `posts.N.member`, `.t` and `.diameter`.
 - `separate` is `{fit, end, together}`: print each strand apart on a foot that seats in a pocket of the base ([mathematics](mathematics.md#printing-strands-separately)). `together` lists groups of member IDs printed as one piece on one foot. It needs the base and no joints, keeps at most `MaxSeparate` (3) members, and refuses under `separate`, `separate.fit`, `separate.end` and `separate.together.N`.
 
 **Sources.** Each `PathSource` has a `kind`, an optional `omit`, the member IDs it leaves out, and an optional `provenance`: the consumer's own record of what the source holds and how it was sampled, a JSON object of at most `MaxProvenanceBytes` (64 KiB), carried unread into the report's settings and the package and refused otherwise under `sources.N.provenance`. An unknown ID leaves out nothing. Omitting every member is refused under `sources.N.omit`. A refusal after the sources are read, including a ceiling, is a `*PathRefusal` that unwraps to the error and holds the `sources` reports below, so a reader can leave members out before any solid exists.
@@ -1145,6 +1146,7 @@ Seed-family and lobe switches settle pending scalar evaluations before changing 
 | --- | --- | --- |
 | `spatial` | `spatial`, an `engine3.Request` holding only its base curve (`format` `torus`, `parametric` or `harmonic` with their fields) | one, `sources/N/base` |
 | `weave` | `weave`, an `engine4.Request` in mode `stereo` | each complete circle, by the weave's source ID (`weave/latitude/K/fiber/J`, `…/fixed-u/J`, `…/fixed-v/J`, `…/core`) |
+| `flight` | `flight{field, start, end, tilt}`, `field` an `engine3.FieldRequest` | each seed's trajectory, `flight/K` from 1; one left out is not solved ([mathematics](mathematics.md#printed-flights)) |
 | `polyline` | `polylines[{id, label, closed, points[[x, y, z]], error}]` | each polyline |
 
 **The polyline adapter** is the input contract for orbital histories (three bodies, below) and projected frameworks (#550). A consumer samples its own source, and records how, in world units with `z` up. It sends:
@@ -1164,6 +1166,7 @@ Points count against the sample ceiling before any work. Refusals name `sources.
 - `sources[{kind, members, labels, omitted, clipped}]` and `excluded` (every clipped ID);
 - `components[{members, base, volume}]` and `markers[{kind, at, members, detail}]`;
 - `policy`, `scale` and `offset` (millimeters = world × `scale` + `offset`), `radius`, `grid`, `sides` and `baseRadius`;
+- for a flight, `flights[{seed, start, end, stop, final, solver, parts, known}]`, each replay's interval, how its run ended and the solver's own error in millimeters, and on a disk `stand{sag, push, contacts, posts, tip, loose}`, an estimate;
 - the `settings` it was built from, and `stats`;
 - printed separately, `separate`: the pocket's `fit`, `end`, `depth`, `shoulder`, `chamfer` and `floor`, the narrowest `web`, the disk's `radius` and how much it `grown`, each foot (`members`, `piece`, `center`, `radius`, `flat`, `facing`, `bound`, `footprint`), the `assembly` (`found`, `steps[{piece, screw{axis, pitch, hand}, turns, rise, lift, gap}]` in insertion order, `blocked`, `need`, `step`, `tests`), each printed piece (`name`, `members`, `disk`, `size`, `print`, `triangles`, `bytes`) and `together`, whether every piece fits the bed at once. Its checks are **Pockets**, **Feet** and **Assembly route**, and a **Printed together** note;
 - in Go only: `Solid`, `Parts` (each triangle's piece; the base is the last), `Package` and, printed separately, `PiecePackages`. Printed separately, `Solid` holds the tubes, the feet and the pocketed disk in their assembled places. Each foot is labeled with its strand's piece, so each body keeps its own ink.
@@ -1174,12 +1177,15 @@ Points count against the sample ceiling before any work. Refusals name `sources.
 
 **Transport.** The transport-only `tangentGardenPathSolid` (`cmd/wasm/pathsolid.go`) replies `{json, vertices, triangles, parts, package, pieces}`: the report, then float64 vertices, int32 triangles, int32 parts, the 3MF bytes and every piece's own 3MF bytes one after another, as views of one transferred buffer. The bridge sizes the buffer from the report's `separate.pieces[k].bytes`, refusing a reply whose files differ from them, and copies each piece's file straight into its place, with no aggregate copy in Go. The worker cuts `pieces` into `piecePackages` by the same lengths. A refusal is `{error, field, sources}`, which `EngineError` carries. It retains nothing. The worker's `pathSolid` action refuses a nonfinite number by its path and a request over 16 MiB. `EngineClient.pathSolid` returns the solid with the worker's time; each job runs on a client of its own, and disposing that client cancels the job.
 
+A second argument asks a question about a flight instead: `fit` (`FitFlight`), `stretches` (`FlightStretches`) or `post` (`SuggestPost`). The reply is plain JSON, a few numbers, and nothing is built. `EngineClient.pathSolid(q, ask)` sends it through the same action, so the path code keeps one [engine boundary](contributing.md#engine-boundaries).
+
 **The workshop.** `PathWorkshopContext` (`web/paths/Context.ts`) opens `PathWorkshop` (`web/paths/Workshop.tsx`) as a full-window modal over the retained 3D or 4D notebook.
 
 - **Entry.** The 3D notebook's **Make physical…** appears for a curve `spatialPathSource` admits; a surface or level set opens the [surface workshop](#printable-surfaces) instead. The 4D notebook's appears for the weave in the stereographic loom (`weavePathSource`); neither shows a disabled entry. The three-body studies offer it for every history ([printing histories](#printing-histories)). The gallery's **3D printable** filter lists exactly the examples these admit, the three-body examples and every surface and level set included (`web/examples/index.ts`).
 - **What it receives.** The entry carries the study as it was, the frozen source, the source's name, the settings and `keep`, which returns the settings to the notebook. The notebook adds `physical` to its own study and links.
 - **Preparing.** The workshop prepares once on opening. Later edits wait for **Prepare**, one job at a time; **Cancel** disposes the job. As for a plaque, `DefaultPathLimits` bounds the job rather than the client's 30 s calculation limit.
 - **Drawing.** The solid's own triangles are drawn by `createMeshViewer` (`web/paths/viewer.ts`), separate pieces in six palette inks taken in turn, under a turntable that never enters a request. Markers are drawn as geometry over the canvas.
+- **Flights.** A field study's entry adds `run` (`FlightRun`): where each seed stopped, as the notebook drew it, and the time a paused reveal had reached. `web/paths/flight.ts` holds a flight's defaults, wording and changes, and `web/paths/FlightPanel.tsx` its panels. Each question runs in a worker of its own, and an edit or a later question drops its answer. The fit is asked beside the build, so its advice precedes a slow solid; once the settings change it stays in place, disabled, until the next answer. Choosing an offered change or stretch prepares at once. A flight that fails a required check cannot be saved, unlike other solids, which save marked as not validated.
 - **Refusals.** Errors are `FieldError`s under their controls (`pathLabel`); a refusal of the source names the source. **Pieces to print** lists the members from the last solid, or from a refusal's `sources` before any solid.
 - **Models.** `web/paths/model.ts` mirrors the request and report, and holds the defaults, labels, help and link schema.
 

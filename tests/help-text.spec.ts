@@ -87,6 +87,7 @@ import {
 import { pathHelp } from "../web/spatial/path";
 import { oloidHelp } from "../web/oloid/model";
 import { pathHelp as solidHelp } from "../web/paths/model";
+import { flightHelp as flownHelp } from "../web/paths/flight";
 import { workshopHelp } from "../web/lace/Workshop";
 import { fractalHelp } from "../web/relief/fractal";
 import { mountHelp } from "../web/relief/KeyholeView";
@@ -369,6 +370,9 @@ test("every help a setting reveals keeps to the same limits", () => {
   add("print separately", solidHelp.separate);
   add("separate fit", solidHelp.fit, true);
   add("separate glue well", solidHelp.end, true);
+  // A printed flight's (#794): its interval, tilt and posts in pairs, the rest
+  // in rows of their own.
+  table("flight", flownHelp, ["start", "end", "tilt", "post", "width"]);
   add("atlas ranges", atlasRangeHelp, true);
   add("atlas whole-number ranges", atlasWholeRangeHelp, true);
   add("atlas entry", atlasEntryHelp);

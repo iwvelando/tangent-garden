@@ -68,6 +68,12 @@ type pairScan struct {
 // than with its bounding box. It stops at lim.Candidates tests, counting
 // the pieces first.
 func scanPairs(ms []*member, reach, sep float64, lim PathLimits) (*pairScan, error) {
+	return scanPairsUntil(ms, reach, sep, lim, nil)
+}
+
+// scanPairsUntil is scanPairs, ended early at the first pair stop accepts;
+// what it then returns is unfinished.
+func scanPairsUntil(ms []*member, reach, sep float64, lim PathLimits, stop func(nearPair) bool) (*pairScan, error) {
 	type chord struct {
 		a, b   vec3
 		lo, hi vec3
@@ -174,6 +180,9 @@ func scanPairs(ms []*member, reach, sep float64, lim PathLimits) (*pairScan, err
 						}
 						if d < reach {
 							out.close = append(out.close, np)
+							if stop != nil && stop(np) {
+								return out, nil
+							}
 						}
 					}
 				}

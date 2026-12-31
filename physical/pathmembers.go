@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"tangentgarden/engine3"
@@ -32,6 +33,7 @@ type member struct {
 	sharp                  int
 	shortChord, shortReach float64
 	s                      []float64 // arc length at each sample
+	t                      []float64 // the curve's parameter at each sample, where it has one
 	length                 float64
 	err                    float64
 	holonomy               float64 // the sweep's transported frame's return angle
@@ -49,6 +51,11 @@ type worldPath struct {
 	poly   *PathPolyline
 	at     func(t float64) (r, v, a engine3.Vec3, ok bool)
 	lo, hi float64
+	// knots are the intervals an evaluator's sampling starts from; without
+	// them, 64 equal ones.
+	knots []float64
+	// flight is an integrated member's own, for its solver's error.
+	flight *engine3.Flight
 	// A framework's member: its plan and index among its members.
 	frame *frameworkPlan
 	index int
@@ -140,6 +147,9 @@ func polylinePaths(i int, src PathSource, used *int, lim PathLimits) ([]worldPat
 	return out, nil
 }
 
+// flightID names a field's trajectory by its seed, numbered from 0.
+func flightID(k int) string { return fmt.Sprintf("flight/%d", k+1) }
+
 // worldPaths turns the request's sources into members in world units, in
 // source order, without those each source omits, and reports what each
 // source offered. used counts polyline points against the sample ceiling.
@@ -185,6 +195,21 @@ func worldPaths(q PathSolidRequest, used *int, lim PathLimits) ([]worldPath, []P
 				}
 			}
 			paths = []worldPath{{id: fmt.Sprintf("sources/%d/base", i), label: "The curve", source: i, closed: closed, at: at, lo: lo, hi: hi}}
+		case src.Kind == "flight" && src.Flight != nil:
+			flights, err := src.Flight.Flights(func(k int) bool { return !slices.Contains(src.Omit, flightID(k)) })
+			if err != nil {
+				return nil, nil, flightError(i, err)
+			}
+			// The seeds left out are offered all the same.
+			for k := range src.Flight.Field.Seeds {
+				w := worldPath{id: flightID(k), label: fmt.Sprintf("Seed %d", k+1), source: i}
+				for _, f := range flights {
+					if f.Seed == k {
+						w.at, w.lo, w.hi, w.knots, w.flight = f.At, f.Lo, f.Hi, f.Knots, &f
+					}
+				}
+				paths = append(paths, w)
+			}
 		case src.Kind == "weave" && src.Weave != nil:
 			circles, cut, err := engine4.WeaveCircles(*src.Weave)
 			if err != nil {
@@ -214,7 +239,7 @@ func worldPaths(q PathSolidRequest, used *int, lim PathLimits) ([]worldPath, []P
 				return nil, nil, limitError{"centerline samples"}
 			}
 		default:
-			return nil, nil, &FieldError{prefix + ".kind", "A source is a spatial study's curve, a stereographic weave, polylines or a 4D framework."}
+			return nil, nil, &FieldError{prefix + ".kind", "A source is a spatial study's curve, a vector field's trajectories, a stereographic weave, polylines or a 4D framework."}
 		}
 		report := PathSourceReport{Kind: src.Kind, Members: []string{}, Labels: []string{}, Omitted: []string{}, Clipped: clipped}
 		omit := map[string]bool{}
@@ -262,8 +287,16 @@ func (w worldPath) extent() (lo, hi vec3, err error) {
 		}
 		return lo, hi, nil
 	}
-	for j := 0; j <= 1024; j++ {
+	places := 1024
+	if len(w.knots) > 1 {
+		places = 8 * (len(w.knots) - 1)
+	}
+	for j := 0; j <= places; j++ {
 		t := w.lo + (w.hi-w.lo)*float64(j)/1024
+		if len(w.knots) > 1 {
+			i := min(j/8, len(w.knots)-2)
+			t = w.knots[i] + (w.knots[i+1]-w.knots[i])*float64(j-8*i)/8
+		}
 		r, _, _, ok := w.at(t)
 		p := v3(r)
 		if !ok || !finite3(p) {
@@ -389,6 +422,7 @@ func (w worldPath) sample(eps, scale float64, center vec3, used *int, lim PathLi
 			return p, v3(d1), v3(d2), nil
 		}
 		type node struct{ p, d1, d2 vec3 }
+		m.t = append(m.t, w.lo)
 		var refine func(a, b float64, pa, pb node, depth int) error
 		refine = func(a, b float64, pa, pb node, depth int) error {
 			var probes [3]node
@@ -409,6 +443,7 @@ func (w worldPath) sample(eps, scale float64, center vec3, used *int, lim PathLi
 				return refine(mid, b, probes[1], pb, depth+1)
 			}
 			m.err = math.Max(m.err, dev*scale)
+			m.t = append(m.t, b)
 			return put(pb.p, pb.d1, pb.d2)
 		}
 		p, d1, d2, err := eval(w.lo)
@@ -420,10 +455,17 @@ func (w worldPath) sample(eps, scale float64, center vec3, used *int, lim PathLi
 			return nil, err
 		}
 		prev, ta := first, w.lo
-		for j := 1; j <= 64; j++ {
+		starts := 64
+		if len(w.knots) > 1 {
+			starts = len(w.knots) - 1
+		}
+		for j := 1; j <= starts; j++ {
 			tb := w.lo + (w.hi-w.lo)*float64(j)/64
+			if len(w.knots) > 1 {
+				tb = w.knots[j]
+			}
 			var next node
-			if j == 64 && w.closed {
+			if j == starts && w.closed {
 				next = first
 			} else {
 				p, d1, d2, err := eval(tb)
@@ -439,7 +481,7 @@ func (w worldPath) sample(eps, scale float64, center vec3, used *int, lim PathLi
 		}
 		if w.closed {
 			// The last sample is the first again.
-			m.p, m.tan, m.kappa = m.p[:len(m.p)-1], m.tan[:len(m.tan)-1], m.kappa[:len(m.kappa)-1]
+			m.p, m.tan, m.kappa, m.t = m.p[:len(m.p)-1], m.tan[:len(m.tan)-1], m.kappa[:len(m.kappa)-1], m.t[:len(m.t)-1]
 			*used--
 		}
 	}

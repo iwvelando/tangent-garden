@@ -22,16 +22,33 @@ import (
 // for the worker to transfer. A refusal is { error, field,
 // sources }, sources being what each source offered once read. Nothing is
 // retained between calls.
+//
+// With a second argument it builds nothing and answers one question about a
+// flight, as JSON: "fit" how far its interval can run and what opens a close
+// pass (physical.FitFlight), "stretches" the longest intervals of its run
+// that fit (physical.FlightStretches), "post" where one more post helps most
+// (physical.SuggestPost).
 func registerPathSolid() {
 	js.Global().Set("tangentGardenPathSolid", js.FuncOf(func(this js.Value, args []js.Value) any {
-		if len(args) != 1 {
+		if len(args) != 1 && len(args) != 2 {
 			return `{"error":"enter path settings"}`
 		}
 		debug.SetMemoryLimit(physical.MemoryBudget)
 		q, err := physical.ParsePathSolidRequest([]byte(args[0].String()))
 		var s *physical.PathSolid
-		if err == nil {
+		var answer any
+		switch {
+		case err != nil:
+		case len(args) == 1:
 			s, err = physical.BuildPathSolid(q, physical.DefaultPathLimits)
+		case args[1].String() == "fit":
+			answer, err = physical.FitFlight(q, physical.DefaultPathLimits)
+		case args[1].String() == "stretches":
+			answer, err = physical.FlightStretches(q, physical.DefaultPathLimits)
+		case args[1].String() == "post":
+			answer, err = physical.SuggestPost(q, physical.DefaultPathLimits)
+		default:
+			err = errors.New("ask for the fit, the stretches or a post")
 		}
 		if err != nil {
 			// A refusal after the sources were read also says what each
@@ -46,6 +63,13 @@ func registerPathSolid() {
 				reply["sources"] = refused.Sources
 			}
 			b, _ := json.Marshal(reply)
+			return string(b)
+		}
+		if len(args) == 2 {
+			b, err := json.Marshal(answer)
+			if err != nil {
+				return `{"error":"nonfinite flight report"}`
+			}
 			return string(b)
 		}
 		var mem runtime.MemStats

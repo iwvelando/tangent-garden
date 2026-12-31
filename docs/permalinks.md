@@ -123,18 +123,20 @@ A 2D `threeBody` may also carry `zoetrope`, the drum that plays one period of it
 
 Go checks the drum again, and whether the history loops. Whether the view flickers and where the drum stands are never saved. Links made before it carry no `zoetrope` and open the study alone.
 
-A 3D or 4D link may carry `physical`, the Make physical settings for its curve, weave or a dual pair's framework ([spatial study](spatial-study.md#make-physical), [tesseracts](tesseracts.md#make-physical), [dual pairs](tesseracts.md#make-a-dual-pair-physical)), once the workshop has been opened or when the study is one of the catalog's frameworks. These are:
+A 3D or 4D link may carry `physical`, the Make physical settings for its curve, weave or a dual pair's framework ([spatial study](spatial-study.md#make-physical), [tesseracts](tesseracts.md#make-physical), [dual pairs](tesseracts.md#make-a-dual-pair-physical)), once the workshop has been opened or when the study is one of the catalog's frameworks or printed flights. These are:
 
 - `version` (1) and `open` (true while the workshop is open, so the link reopens it over the study);
 - `policy` (`auto`, `union` or `sweep`);
 - `size` (10–300), `diameter` (0.4–20), `clearance` (0.1–20) and `tolerance` (0.002–0.5), in millimeters;
 - `grid` (0.05–2; absent for the automatic step);
-- `base` (`thickness` 0.4–20, `sink` 0–20, `margin` 0–50; absent without a base);
+- `base` (`thickness` 0.4–20, `sink` 0–20, `margin` 0–50, and `feet`, true for a disk under only what it holds; absent without a base);
+- `flight`, a vector field's interval and tilt: `start` and `end` within ±10⁹ in the field's time, and `tilt`, two angles within ±360°; ignored for any other source;
+- `posts`, at most 24, each a `member` ID of at most 64 characters, a time `t` within ±10⁹ and a `diameter` of 0.4–20; used by a flight on a base, kept otherwise;
 - `omit`, at most 64 member IDs of at most 64 characters each, left out of the sculpture;
 - `framework`, a dual pair's framework settings: `members` (`cell`, `primal`, `dual` or `both`), `crossings` (`refuse` or `join`) and `rest` (`study` or `hull`); absent until a framework's workshop has opened, and ignored for any other source;
 - `profile`, every printer value, as the lace's.
 
-The source is never in `physical`: the recipient's workshop freezes it from the link's own study. Go checks the exclusive bounds again when the solid is prepared: a diameter at most half the size, a path error at most a quarter of the diameter, a grid at most half the diameter, and a sink no deeper than the base or the tube. Links made before it carry no `physical` field and open the study alone. The workshop then starts from its defaults: 120 mm and a 4 mm tube for a curve, 160 mm and 2.5 mm for a weave, 120 mm and 3 mm for a framework. A framework's own settings start from the study: the selected cell's view, or the first whole configuration the object offers for a study showing the crystal, refusing crossings and resting on its widest flat side. Members the object does not offer (a whole 24-cell) start again from the study's view, keeping the other two, and a swept tube becomes automatic, since a framework's edges are joined. The prepared solid, the job and the file never enter a link.
+The source is never in `physical`: the recipient's workshop freezes it from the link's own study. Go checks the exclusive bounds again when the solid is prepared: a diameter at most half the size, a path error at most a quarter of the diameter, a grid at most half the diameter, and a sink no deeper than the base or the tube. Links made before it carry no `physical` field and open the study alone. The workshop then starts from its defaults: 120 mm and a 4 mm tube for a curve, 180 mm and 4 mm for a flight, over its whole run or to the first stop, 160 mm and 2.5 mm for a weave, 120 mm and 3 mm for a framework. A framework's own settings start from the study: the selected cell's view, or the first whole configuration the object offers for a study showing the crystal, refusing crossings and resting on its widest flat side. Members the object does not offer (a whole 24-cell) start again from the study's view, keeping the other two, and a swept tube becomes automatic, since a framework's edges are joined. The prepared solid, the job and the file never enter a link.
 
 A 4D link may carry `sectionPhysical`, the Make physical settings for a dual pair's one-plane section ([tesseracts](tesseracts.md#make-a-dual-pair-physical)), once the workshop has been opened. These are:
 

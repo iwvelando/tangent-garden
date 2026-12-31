@@ -447,7 +447,8 @@ test("links carry the settings, open or closed; older links open without them", 
 });
 
 // The gallery's 3D printable filter lists exactly the examples Make
-// physical is offered for: every curve given by a formula, every surface
+// physical is offered for: every curve given by a formula, every vector
+// field's trajectories, every surface
 // and level set, the light on every receiver, and every spatial three-body
 // history in 3D; every
 // stereographic weave, and every dual pair's one-plane section or shadow,
@@ -458,13 +459,19 @@ const printableCases = [
     notebook: "3d",
     module: "../web/spatial/presets",
     offered: (p: any) =>
-      ["torus", "parametric", "harmonic", "surface", "implicit"].includes(
-        p.config.format,
-      ) ||
+      [
+        "torus",
+        "parametric",
+        "harmonic",
+        "field",
+        "surface",
+        "implicit",
+      ].includes(p.config.format) ||
       (p.config.format === "rays" && p.config.rays.receiver.plane !== "none"),
     listed: [
       "Trefoil · (2, 3)",
       "A harmonic loom",
+      "Lorenz's two wings",
       "The tanglecube",
       "A sphere collapsing to one focus",
       "A deltoid of light beneath a monkey saddle",

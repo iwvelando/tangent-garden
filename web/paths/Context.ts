@@ -1,5 +1,6 @@
 import { createContext } from "react";
 import type { HistoryEntry } from "../threebody/print";
+import type { FlightRun } from "./flight";
 import type { PathPhysical, PathSource } from "./model";
 import type { FrameworkMembers } from "../tesseract/four-print";
 
@@ -18,6 +19,8 @@ export type PathWorkshopEntry = {
   // A three-body history: its bodies over the settings' interval, sampled
   // again whenever the settings change the tolerance.
   history?: HistoryEntry;
+  // A vector field's run: how far each trajectory of the source goes.
+  run?: FlightRun;
   // A dual pair's framework, from its object's descriptor
   // (tesseract/objects.ts, physical): the members offered, why a whole
   // configuration is not, and what the two configurations are called.
