@@ -1113,5 +1113,5 @@ func (s *PlanarSolid) basinChecks(q PlanarSolidRequest) []CheckItem {
 
 // drafted says whether a request is for a drawing alone.
 func (q *PlanarSolidRequest) drafted() bool {
-	return q.Visits != nil && q.Visits.Draft || q.Basins != nil && q.Basins.Draft
+	return q.Visits != nil && q.Visits.Draft || q.Basins != nil && q.Basins.Draft || q.Light != nil && q.Light.Draft
 }

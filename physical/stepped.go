@@ -16,7 +16,7 @@ package physical
 // spans its run, from the top below the run to the run's top, and is split
 // wherever a neighboring face needs a vertex on its edge. A terraced plan
 // (terrace.go) places its own crossings between bands and decides its own
-// saddles. Docs: docs/mathematics.md, Stepped contour reliefs.
+// saddles, and may give every tier a crossing of its own (ownSegments). Docs: docs/mathematics.md, Stepped contour reliefs.
 
 import (
 	"errors"
@@ -39,6 +39,9 @@ type stepSeg struct {
 // tierSegments traces the nested regions U_t of the field for every tier,
 // as directed segments with their runs, the region on their left.
 func (g *Grid) tierSegments(tier []int16, lim Limits) ([]complex128, []stepSeg, error) {
+	if g.terrace != nil && g.terrace.own != nil {
+		return g.ownSegments(tier, lim)
+	}
 	n, m := g.NX, g.NY
 	vid := make([]int32, 2*n*m)
 	for k := range vid {
@@ -169,6 +172,142 @@ func (g *Grid) tierSegments(tier []int16, lim Limits) ([]complex128, []stepSeg, 
 		}
 	}
 	if g.terrace != nil && *g.terrace.failed {
+		return nil, nil, errBand
+	}
+	dropStraightSegments(pts, segs)
+	return pts, segs, nil
+}
+
+// apartWalls is the least distance between two tiers' crossings of a grid edge, in
+// millimeters, that keeps them apart: closer ones share a vertex. It is far above what
+// dropStraightSegments may move a vertex, so that no two outlines come to cross, and far
+// below what anything shows.
+const apartWalls = 1e-3
+
+// ownSegments is tierSegments where every tier crosses a grid edge at a place of its own.
+// Along an edge the crossings keep the tiers' order, so within a cell the tiers' outlines
+// are chords of nested arcs of its boundary, which never cross. Walls that crowd within a
+// grid step stand apart, where one shared crossing would jump from one tier's level to
+// another's as an edge gained or lost a tier.
+func (g *Grid) ownSegments(tier []int16, lim Limits) ([]complex128, []stepSeg, error) {
+	n, m := g.NX, g.NY
+	var pts []complex128
+	// How many tiers a node stands on.
+	rank := func(k int) int32 {
+		if g.F[k] < 0 {
+			return int32(tier[k]) + 1
+		}
+		return 0
+	}
+	// The vertices of an edge from its first tier crossed, by edge.
+	type crossed struct {
+		first int32
+		at    []int32
+	}
+	edges := map[int]crossed{}
+	vertices := func(k, l, e int) crossed {
+		if c, ok := edges[e]; ok {
+			return c
+		}
+		p, q := g.At(k%n, k/n), g.At(l%n, l/n)
+		low, high := k, l
+		if rank(k) > rank(l) {
+			low, high = l, k
+		}
+		c := crossed{first: rank(low)}
+		last := math.Inf(-1) // along the edge from its lower end
+		for t := rank(low); t < rank(high); t++ {
+			s := g.terrace.own(k, l, int16(t))
+			if low == l {
+				s = 1 - s
+			}
+			if t > c.first && (s-last)*cmplx.Abs(q-p) < apartWalls {
+				c.at = append(c.at, c.at[len(c.at)-1])
+				continue
+			}
+			last = s
+			if low == l {
+				s = 1 - s
+			}
+			c.at = append(c.at, int32(len(pts)))
+			pts = append(pts, p+complex(s, 0)*(q-p))
+		}
+		edges[e] = c
+		return c
+	}
+	var segs []stepSeg
+	index := map[uint64]int32{}
+	add := func(a, b, t int32) {
+		key := uint64(uint32(a))<<32 | uint64(uint32(b))
+		i, ok := index[key]
+		if !ok {
+			i = int32(len(segs))
+			index[key] = i
+			segs = append(segs, stepSeg{a: a, b: b})
+		}
+		s := &segs[i]
+		if k := len(s.runs); k > 0 && s.runs[k-1].hi+1 == t {
+			s.runs[k-1].hi = t
+		} else {
+			s.runs = append(s.runs, stepRun{t, t})
+		}
+	}
+	for j := 0; j < m-1; j++ {
+		for i := 0; i < n-1; i++ {
+			k0, k1, k2, k3 := j*n+i, j*n+i+1, (j+1)*n+i+1, (j+1)*n+i
+			ranks := [4]int32{rank(k0), rank(k1), rank(k2), rank(k3)}
+			least, most := min(ranks[0], ranks[1], ranks[2], ranks[3]), max(ranks[0], ranks[1], ranks[2], ranks[3])
+			for t := least; t < most; t++ {
+				type crossing struct {
+					v    int32
+					exit bool
+				}
+				var xs [4]crossing
+				nx := 0
+				for q := range 4 {
+					a, b := ranks[q] > t, ranks[(q+1)%4] > t
+					if a == b {
+						continue
+					}
+					var c crossed
+					switch q {
+					case 0:
+						c = vertices(k0, k1, 2*k0)
+					case 1:
+						c = vertices(k1, k2, 2*k1+1)
+					case 2:
+						c = vertices(k3, k2, 2*k3)
+					case 3:
+						c = vertices(k0, k3, 2*k0+1)
+					}
+					xs[nx] = crossing{c.at[t-c.first], a}
+					nx++
+				}
+				if len(pts) > lim.Vertices {
+					return nil, nil, limitError{"number of contour vertices"}
+				}
+				switch nx {
+				case 2:
+					if xs[0].exit {
+						add(xs[0].v, xs[1].v, t)
+					} else {
+						add(xs[1].v, xs[0].v, t)
+					}
+				case 4:
+					turn := 3
+					if g.terrace.inside((g.At(i, j)+g.At(i+1, j+1))/2, int16(t)) {
+						turn = 1
+					}
+					for q := range 4 {
+						if xs[q].exit {
+							add(xs[q].v, xs[(q+turn)%4].v, t)
+						}
+					}
+				}
+			}
+		}
+	}
+	if *g.terrace.failed {
 		return nil, nil, errBand
 	}
 	dropStraightSegments(pts, segs)

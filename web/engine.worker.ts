@@ -84,6 +84,9 @@ declare const tangentGardenPlanarSolid: (
       // grid (#790).
       basins?: Float64Array;
       marks?: Uint8Array;
+      // The sections across a receiver's light, whose grid's nodes marks tells apart
+      // (#791).
+      light?: Float64Array;
       // The pre-colored package, when its landings take filaments (#770).
       project?: Uint8Array;
       // A line-density relief's sections and derived curve (#774).
@@ -1676,6 +1679,10 @@ self.onmessage = async ({
       if (raw.basins) {
         result.basins.sections = raw.basins;
         result.basins.marks = raw.marks;
+      }
+      if (raw.light) {
+        result.light.sections = raw.light;
+        result.light.marks = raw.marks;
       }
       if (raw.project) result.project = raw.project;
       if (raw.sections) {

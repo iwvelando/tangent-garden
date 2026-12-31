@@ -48,6 +48,9 @@ const (
 	// PlanarNewton is a polynomial under Newton's method, its basins' borders or the
 	// steps they take (basins.go).
 	PlanarNewton = "newton"
+	// PlanarReceiver is a ray study in space, the light on whose receiver is its only
+	// form (light.go).
+	PlanarReceiver = "receiver"
 	// PlanarPolylineKind is finite planar linework a consumer samples
 	// itself: polylines and whole circles, never filled regions.
 	PlanarPolylineKind = "polyline"
@@ -172,6 +175,9 @@ type PlanarSolidRequest struct {
 	// Basins stands a polynomial's plane by the borders of its Newton basins or by the
 	// steps to settle (#790): a polynomial's only form, and no other source's.
 	Basins *Basins `json:"basins,omitempty"`
+	// Light stands a receiver's plane by the light that lands on it (#791): a receiver's
+	// only form, and no other source's.
+	Light *Light `json:"light,omitempty"`
 	// Colors, with a climb cut into landings, saves the relief a second time
 	// with each landing's filament assigned, for Bambu Studio (#770). The
 	// portable package and its settings leave them out.
@@ -195,6 +201,7 @@ type PlanarSolidRequest struct {
 //   - Loom is a frozen loom as the notebook asks for it, with the line and parameter
 //     followed.
 //   - Newton is a frozen polynomial under Newton's method, with its cap and view.
+//   - Receiver is a frozen ray study: its surface, its light and its receiver.
 //   - Polylines and Circles are a polyline source, in its own units.
 //   - Name is what the source is called, for the package's title.
 //   - Provenance is the consumer's own record of the source, a JSON object
@@ -210,6 +217,7 @@ type PlanarSource struct {
 	Loop      *shorten.FrameRequest `json:"loop,omitempty"`
 	Loom      *engine.LoomRequest   `json:"loom,omitempty"`
 	Newton    *NewtonSource         `json:"newton,omitempty"`
+	Receiver  *ReceiverSource       `json:"receiver,omitempty"`
 	Polylines []PlanarPolyline      `json:"polylines,omitempty"`
 	Circles   []PlanarCircle        `json:"circles,omitempty"`
 	// Disjoint, for polylines, is the consumer's statement that its
@@ -371,6 +379,8 @@ type PlanarSolid struct {
 	VisitReport *VisitReport `json:"visits,omitempty"`
 	// BasinReport is a polynomial's (#790), likewise.
 	BasinReport *BasinReport `json:"basins,omitempty"`
+	// LightReport is a receiver's (#791), likewise.
+	LightReport *LightReport `json:"light,omitempty"`
 	// Colors are a terraced climb's filaments (#770); a stepped contour's are
 	// in its own report.
 	Colors *ColorsReport `json:"colors,omitempty"`
@@ -465,11 +475,12 @@ func (q *PlanarSolidRequest) validate() error {
 		PlanarLoom:         {RoleThreads},
 		PlanarAttractor:    {},
 		PlanarNewton:       {},
+		PlanarReceiver:     {},
 		PlanarPolylineKind: {RoleLines},
 	}
 	allowed, ok := roles[src.Kind]
 	if !ok {
-		return bad("source.kind", "Choose a curve, an engraving, a garden, a loop, a field, a pursuit, a flow, a loom, an iterated map, Newton basins or polylines.")
+		return bad("source.kind", "Choose a curve, an engraving, a garden, a loop, a field, a pursuit, a flow, a loom, an iterated map, Newton basins, a receiver or polylines.")
 	}
 	if len(src.Name) > 120 {
 		return bad("source.name", "The source's name must be at most 120 bytes.")
@@ -551,6 +562,13 @@ func (q *PlanarSolidRequest) validate() error {
 		if q.Basins == nil {
 			return bad("basins", "Choose how high the basins stand.")
 		}
+	case PlanarReceiver:
+		if src.Receiver == nil {
+			return bad("source.receiver", "Enter the study whose light the receiver collects.")
+		}
+		if q.Light == nil {
+			return bad("light", "Choose how high the light stands.")
+		}
 	case PlanarPolylineKind:
 		if len(src.Polylines)+len(src.Circles) == 0 {
 			return bad("source.polylines", "Enter at least one polyline or circle.")
@@ -570,6 +588,9 @@ func (q *PlanarSolidRequest) validate() error {
 	}
 	if src.Kind != PlanarNewton && src.Newton != nil {
 		return bad("source.newton", "Only Newton basins have roots.")
+	}
+	if src.Kind != PlanarReceiver && src.Receiver != nil {
+		return bad("source.receiver", "Only a receiver collects light.")
 	}
 	if q.Panel != nil {
 		if err := q.Panel.validate(q); err != nil {
@@ -610,6 +631,11 @@ func (q *PlanarSolidRequest) validate() error {
 	}
 	if q.Basins != nil {
 		if err := q.Basins.validate(q); err != nil {
+			return err
+		}
+	}
+	if q.Light != nil {
+		if err := q.Light.validate(q); err != nil {
 			return err
 		}
 	}
@@ -1569,6 +1595,9 @@ func BuildPlanarSolidTelling(q PlanarSolidRequest, lim Limits, tell func(Stage))
 	}
 	if q.Basins != nil || q.Source.Kind == PlanarNewton {
 		return buildBasins(q, lim, tell)
+	}
+	if q.Light != nil || q.Source.Kind == PlanarReceiver {
+		return buildLight(q, lim, tell)
 	}
 	return buildPlanarSolid(q, lim, planarOptions{tell: tell})
 }

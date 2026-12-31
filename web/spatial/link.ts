@@ -99,6 +99,11 @@ import {
 } from "../recursive-solid/model";
 import { oloidStudyLink, type OloidStudy } from "../oloid/model";
 import { defaultOloidPhysical } from "../oloid/physical";
+import {
+  openingRelief,
+  reliefLink,
+  type ReliefPhysical,
+} from "../relief/model";
 
 // The manual camera: orbit angles in radians, zoom, and pan, about the
 // bounds the study itself determines.
@@ -176,6 +181,10 @@ export type SpatialStudy = {
   // opened, unless the study is one of the catalog's presets, and from
   // links made before it.
   surfacePhysical?: SurfacePhysical;
+  // Make physical's settings for the light on the study's receiver, and whether its
+  // workshop is open over it; absent until it is first opened, and from links made before
+  // it.
+  lightPhysical?: ReliefPhysical;
 };
 export const defaultAnimation: SpatialAnimation = {
   mode: "reveal",
@@ -808,6 +817,7 @@ export function spatialStudy(value: unknown): SpatialStudy {
         "oloid",
         "physical",
         "surfacePhysical",
+        "lightPhysical",
       ].includes(key)
     )
       throw new LinkError(key, `${key} is not a known field.`);
@@ -1018,6 +1028,9 @@ export function spatialStudy(value: unknown): SpatialStudy {
         "surfacePhysical",
       ),
     }),
+    ...(raw.lightPhysical !== undefined && {
+      lightPhysical: reliefLink(raw.lightPhysical, "lightPhysical"),
+    }),
     // A story is kept however the study has changed since; it applies only
     // while the study is its recipe (story.ts's storyContext).
     ...(raw.story !== undefined && {
@@ -1043,6 +1056,7 @@ linkedGroups("3d", spatialStudy, {
     const source = studySurface(study.config);
     return defaultSurfacePhysical(source ?? ({ kind: "patch" } as never));
   },
+  lightPhysical: (p: ReliefPhysical) => openingRelief("receiver", p),
   "threeBody.physical": (_: unknown, study) =>
     defaultHistoryPhysical(
       spaceConfigurations[study.threeBody!.configuration].print,

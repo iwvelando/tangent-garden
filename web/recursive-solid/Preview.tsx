@@ -218,6 +218,7 @@ export function RecursiveSolidPreview({
       oloid: __,
       physical,
       surfacePhysical,
+      lightPhysical,
       ...base
     } = entry.study;
     const closed = <T extends { open?: boolean }>(p: T) => {
@@ -228,6 +229,7 @@ export function RecursiveSolidPreview({
       ...base,
       ...(physical && { physical: closed(physical) }),
       ...(surfacePhysical && { surfacePhysical: closed(surfacePhysical) }),
+      ...(lightPhysical && { lightPhysical: closed(lightPhysical) }),
       recursiveSolid,
     } as SpatialStudy;
   };

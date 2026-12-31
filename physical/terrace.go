@@ -289,10 +289,37 @@ func bandGrid(g *Grid, p Plan, h float64, bandAt func(x complex128) (int, bool))
 		return 0, true
 	}
 	var failed bool
+	// reach is where the band first reaches the target along the edge from k to l, whose
+	// ends lie either side of it: found by bisection on the sampled field, within the clip
+	// by convexity.
+	reach := func(k, l, target int, falls bool) float64 {
+		a, b := g.At(k%g.NX, k/g.NX), g.At(l%g.NX, l/g.NX)
+		// past reports whether the point t along the edge has reached
+		// the target band; it holds at the higher band's end.
+		past := func(t float64) bool {
+			bt, ok := bandAt(a + complex(t, 0)*(b-a))
+			if !ok {
+				failed = true
+			}
+			return bt >= target
+		}
+		t0, t1 := 0.0, 1.0
+		if falls {
+			t0, t1 = 1, 0
+		}
+		for range 48 {
+			mid := (t0 + t1) / 2
+			if past(mid) {
+				t1 = mid
+			} else {
+				t0 = mid
+			}
+		}
+		return math.Min(math.Max((t0+t1)/2, snap), 1-snap)
+	}
 	g.terrace = &terraceEdges{
-		// Between two bands inside the clip, the crossing lies where the
-		// band first reaches their middle: found by bisection on the
-		// sampled field along the edge, within the clip by convexity.
+		// Between two bands inside the clip, the one crossing lies where the
+		// band first reaches their middle.
 		cross: func(k, l int) (float64, bool) {
 			bk, ok := band(k)
 			if !ok {
@@ -303,30 +330,17 @@ func bandGrid(g *Grid, p Plan, h float64, bandAt func(x complex128) (int, bool))
 				return 0, false
 			}
 			lo, hi := min(bk, bl), max(bk, bl)
-			target := lo + (hi-lo+1)/2
-			a, b := g.At(k%g.NX, k/g.NX), g.At(l%g.NX, l/g.NX)
-			// past reports whether the point t along the edge has reached
-			// the target band; it holds at the higher band's end.
-			past := func(t float64) bool {
-				bt, ok := bandAt(a + complex(t, 0)*(b-a))
-				if !ok {
-					failed = true
-				}
-				return bt >= target
+			return reach(k, l, lo+(hi-lo+1)/2, bk > bl), true
+		},
+		reach: func(k, l, target int) (float64, bool) {
+			bk, ok := band(k)
+			if !ok {
+				return 0, false
 			}
-			t0, t1 := 0.0, 1.0
-			if bk > bl {
-				t0, t1 = 1, 0
+			if _, ok := band(l); !ok {
+				return 0, false
 			}
-			for range 48 {
-				mid := (t0 + t1) / 2
-				if past(mid) {
-					t1 = mid
-				} else {
-					t0 = mid
-				}
-			}
-			return math.Min(math.Max((t0+t1)/2, snap), 1-snap), true
+			return reach(k, l, target, bk >= target), true
 		},
 		// A saddle cell's center decides whether its inside corners join.
 		inside: func(x complex128, t int16) bool {
@@ -349,8 +363,15 @@ func bandGrid(g *Grid, p Plan, h float64, bandAt func(x complex128) (int, bool))
 // vertex on the edge from node k to node l (t from k) where the bands
 // differ inside the clip, or declines; inside decides a saddle cell by
 // whether its center lies in the region of tier t or above.
+//
+// Reach is where the edge from node k to node l, whose ends lie either side of it, first
+// reaches a band. Own, when it is set, places tier t's crossing of the edge from node k to node l by
+// itself, where cross gives one place to all the tiers an edge passes: walls closer than a
+// grid step then keep apart, each on its own level (ownSegments).
 type terraceEdges struct {
 	cross  func(k, l int) (float64, bool)
+	own    func(k, l int, t int16) float64
+	reach  func(k, l, band int) (float64, bool)
 	inside func(x complex128, t int16) bool
 	failed *bool
 }

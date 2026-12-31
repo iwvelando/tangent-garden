@@ -3,6 +3,9 @@
 import { newtonSwatches, rootColor } from "../newton/palette";
 import type { OutcomeMap } from "../paths/viewer";
 import { markCycle, type BasinReport } from "./basins";
+import { markDark, markUnresolved, type LightReport } from "./light";
+import { mix } from "../plaque-view";
+import type { PlotPalette } from "../palette";
 
 // Where a start ends, in the ink the study draws it in: its root's, or a cycle's or an
 // undecided start's own.
@@ -20,6 +23,28 @@ export function outcomeMap(r: BasinReport, dark: boolean): OutcomeMap {
   const inks = Array.from({ length: 256 }, (_, m) => outcomeInk(m, dark));
   r.marks!.forEach((m, k) => {
     texels.set(inks[m], 4 * k);
+    texels[4 * k + 3] = 255;
+  });
+  return { texels, side, step, off };
+}
+
+const rgb = (hex: string) =>
+  [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+// Where a receiver's light is dark or unresolved, over a surface whose own ink tells its
+// height (#791). The lit places keep that ink.
+export const darkInk = (p: PlotPalette) => mix(p.incident, p.bg, 0.5);
+export const unresolvedInk = (p: PlotPalette) => p.probeTangent;
+export function lightMap(r: LightReport, p: PlotPalette): OutcomeMap {
+  const { side, step, off } = r.map;
+  const texels = new Uint8Array(4 * side * side);
+  const dark = rgb(darkInk(p)),
+    unresolved = rgb(unresolvedInk(p));
+  r.marks!.forEach((m, k) => {
+    const ink =
+      m === markDark ? dark : m === markUnresolved ? unresolved : undefined;
+    if (!ink) return;
+    texels.set(ink, 4 * k);
     texels[4 * k + 3] = 255;
   });
   return { texels, side, step, off };

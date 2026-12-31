@@ -264,6 +264,7 @@ export function OloidPreview({
       recursiveSolid: __,
       physical,
       surfacePhysical,
+      lightPhysical,
       ...base
     } = entry.study;
     const closed = <T extends { open?: boolean }>(p: T) => {
@@ -274,6 +275,7 @@ export function OloidPreview({
       ...base,
       ...(physical && { physical: closed(physical) }),
       ...(surfacePhysical && { surfacePhysical: closed(surfacePhysical) }),
+      ...(lightPhysical && { lightPhysical: closed(lightPhysical) }),
       oloid,
     } as SpatialStudy;
   };

@@ -96,6 +96,7 @@ import { historyHelp } from "../web/relief/history";
 import { chaseHelp } from "../web/relief/pursuit";
 import { flowHelp } from "../web/relief/streamline";
 import { basinHelp } from "../web/relief/basins";
+import { lightHelp } from "../web/relief/light";
 import { visitHelp } from "../web/relief/visits";
 import { diptychHelp } from "../web/relief/diptych";
 import { climbHelp } from "../web/relief/climb";
@@ -295,6 +296,13 @@ test("every help a setting reveals keeps to the same limits", () => {
     );
   for (const [k, help] of Object.entries(terraces))
     add(`relief basins terraces of ${k}`, help);
+  // A receiver's light (#791): its settings beside another, and those in rows of their own.
+  for (const [k, help] of Object.entries(lightHelp))
+    add(
+      `relief light ${k}`,
+      help,
+      k !== "disk" && k !== "grid" && k !== "back",
+    );
   for (const k of ["time", "speed"] as const)
     add(`relief flow ${k}`, flowHelp.reading[k]);
   // A loom's two panels (#784): what a height tells, then the rises, the scale and

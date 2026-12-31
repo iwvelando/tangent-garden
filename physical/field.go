@@ -168,7 +168,8 @@ var BowlLimits = Limits{
 }
 
 // DensityLimits are the ceilings a line-density relief builds under (#774), and an
-// iterated map's visits (#789) or Newton basins (#790): a height field, whose nodes hold one number each.
+// iterated map's visits (#789), Newton basins (#790) or a receiver's light (#791): a height
+// field, whose nodes hold one number each.
 var DensityLimits = Limits{
 	Strokes:     DefaultLimits.Strokes,
 	Nodes:       16_000_000,
@@ -181,11 +182,11 @@ var DensityLimits = Limits{
 }
 
 // PlanarLimits is the ceilings a planar request builds under in the app: a
-// line-density relief's, which a map's visits and Newton basins share, a turning curve's, which a pursuit's arms and a
-// vector field's lines are built as, a
+// line-density relief's, which a map's visits, Newton basins and a receiver's light share,
+// a turning curve's, which a pursuit's arms and a vector field's lines are built as, a
 // loop's history's, or DefaultLimits.
 func PlanarLimits(q PlanarSolidRequest) Limits {
-	if q.Density != nil || q.Visits != nil || q.Basins != nil {
+	if q.Density != nil || q.Visits != nil || q.Basins != nil || q.Light != nil {
 		return DensityLimits
 	}
 	if q.Climb != nil && (q.Climb.Turns != "" || q.Source.Kind == PlanarPursuit || q.Source.Kind == PlanarFlow || q.Source.Kind == PlanarLoom) {

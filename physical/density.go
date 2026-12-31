@@ -228,6 +228,32 @@ func (g *densityGrid) between(x complex128) float64 {
 	return (1-v)*((1-u)*g.rho[k]+u*g.rho[k+1]) + v*((1-u)*g.rho[k+g.n]+u*g.rho[k+g.n+1])
 }
 
+// smooth is the field at a point by a cubic through the nodes about its cell
+// (Catmull–Rom), kept within the cell's corners' range. Between straight-line cells a
+// level's outline bends at every grid line, which shows on a wall as bands; here it bends
+// evenly. A cell whose corners all lie on one side of a level still does throughout.
+func (g *densityGrid) smooth(x complex128) float64 {
+	x -= g.off
+	mid := float64(g.n-1) / 2
+	u, v := real(x)/g.step+mid, imag(x)/g.step+mid
+	i, j := max(0, min(g.n-2, int(u))), max(0, min(g.n-2, int(v)))
+	u, v = math.Max(0, math.Min(1, u-float64(i))), math.Max(0, math.Min(1, v-float64(j)))
+	weights := func(t float64) [4]float64 {
+		return [4]float64{((2-t)*t - 1) * t / 2, ((3*t-5)*t*t + 2) / 2, ((4-3*t)*t + 1) * t / 2, (t - 1) * t * t / 2}
+	}
+	a, b := weights(u), weights(v)
+	sum := 0.0
+	for dj, w := range b {
+		row := max(0, min(g.n-1, j+dj-1)) * g.n
+		for di, c := range a {
+			sum += w * c * g.rho[row+max(0, min(g.n-1, i+di-1))]
+		}
+	}
+	k := j*g.n + i
+	c0, c1, c2, c3 := g.rho[k], g.rho[k+1], g.rho[k+g.n], g.rho[k+g.n+1]
+	return math.Max(min(c0, c1, c2, c3), math.Min(max(c0, c1, c2, c3), sum))
+}
+
 // sampleDensity evaluates the field, exactly, at every node within radius of
 // the plaque's middle, on a grid of n nodes a side that stands off it by off.
 // Each line visits only the nodes its kernel reaches, row by row.
