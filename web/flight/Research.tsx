@@ -137,8 +137,8 @@ const request = (s: State) => {
   } as unknown as PathSolidRequest;
 };
 const views: Record<string, Turn> = {
-  Front: { yaw: 0.85, pitch: 0.12, zoom: 1.5 },
-  "Along a wing": { yaw: 2.4, pitch: 0.12, zoom: 1.5 },
+  Front: { yaw: 2.25, pitch: 0.12, zoom: 1.5 },
+  "Edge on": { yaw: 0.85, pitch: 0.12, zoom: 1.5 },
   Above: { yaw: 0, pitch: 1.5, zoom: 1.3 },
 };
 type RGB = [number, number, number];
