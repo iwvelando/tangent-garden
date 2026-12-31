@@ -19,6 +19,7 @@ import { defaultLoom } from "../web/loom/model";
 import { openingDiptych } from "../web/relief/diptych";
 import { contourSettings, escapeRelief } from "../web/relief/fractal";
 import { defaultMount } from "../web/relief/keyhole";
+import { receivesLight } from "../web/relief/formats";
 import { defaultRelief } from "../web/relief/model";
 import { defaultSectionPhysical } from "../web/sections/model";
 import {
@@ -66,6 +67,7 @@ const cassini = presets.findIndex(
   (p) => p.title === "Cassini ovals & the lemniscate",
 );
 const surface = spatialPresets.findIndex((p) => studySurface(p.config));
+const lit = spatialPresets.findIndex((p) => receivesLight(p.config));
 const contour = contourSettings(
   escapeRelief(defaultEscape, "Set").draft as never,
 );
@@ -242,6 +244,23 @@ const groups: [
     "3d",
     (surfacePhysical) => ({ ...spatialPreset(surface), surfacePhysical }),
     defaultSurfacePhysical(studySurface(spatialPresets[surface].config)!),
+  ],
+  [
+    "lightPhysical",
+    "3d",
+    (lightPhysical) => ({ ...spatialPreset(lit), lightPhysical }),
+    {
+      ...defaultRelief("receiver"),
+      light: {
+        high: 9,
+        blur: 2,
+        transfer: "log",
+        contrast: 0.5,
+        full: 12,
+        levels: 6,
+        terraces: 4,
+      },
+    },
   ],
   [
     "threeBody.physical",

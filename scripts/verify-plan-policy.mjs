@@ -291,6 +291,20 @@ export const workshopSettings = {
         'settings={() => { const p = settledMoment(study.physical ?? defaultRelief("newton")); const moment = film?.progress; return moment ? { ...p, basins: { ...(p.basins ?? openingBasins), moment }, } : p;',
       ],
     },
+    "web/spatial/link.ts": {
+      at: [
+        'raw.lightPhysical !== undefined && { lightPhysical: reliefLink(raw.lightPhysical, "lightPhysical")',
+        'lightPhysical: (p: ReliefPhysical) => openingRelief("receiver", p),',
+      ],
+    },
+    "web/spatial/SpatialApp.tsx": {
+      names: ["openLight"],
+      at: [
+        'const openLight = ( study: SpatialStudy, via: "keyboard" | "pointer", name = "Light on a receiver", ) => { const source = receiverRelief(study.config, name); if (!source) return; const { lightPhysical: settings, ...beneath } = structuredClone(study); reliefWorkshop.begin({ source, settings: settings ?? defaultRelief("receiver"),',
+        'else if (incoming.lightPhysical?.open && receivesLight(incoming.config)) openLight(incoming, "keyboard");',
+        "if (receivesLight(config)) openLight( asDrawn(snapshot()),",
+      ],
+    },
     "web/recursive/Preview.tsx": {
       names: ["withRelief"],
       at: [

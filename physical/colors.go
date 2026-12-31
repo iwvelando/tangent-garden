@@ -175,6 +175,9 @@ func (q *PlanarSolidRequest) validateColors() error {
 	if q.Basins != nil && q.Basins.Terraces > 0 {
 		return q.Colors.validate(q.Basins.Terraces, "landing", q.Design.Openwork())
 	}
+	if q.Light != nil && q.Light.Terraces > 0 {
+		return q.Colors.validate(q.Light.Terraces, "landing", q.Design.Openwork())
+	}
 	if q.Climb == nil || q.Climb.Levels == 0 {
 		return &FieldError{Field: "colors", Message: "Only landings take filaments of their own: cut the climb into terraces, or turn filaments off."}
 	}

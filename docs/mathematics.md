@@ -1915,7 +1915,7 @@ with `n(b)` the visits in bin `b`, `A` the study's cell in square millimeters on
 
 An island of a terrace, or a pit in one, takes the level around it where it is smaller than a spot as wide as the printer's finest wall. Only what lies inside the border is measured and counted, so an island the border cuts to a speck goes too. Islands go from the lowest terrace up, then pits from the highest down, so the terraces still lie one inside another. The report counts them and their share of the plaque: 29 islands, 17 pits and 0.06% for **Clifford attractor** as it opens with five terraces.
 
-**The solid.** Smooth, it is [line density's](#line-density-reliefs) merged grid (`fieldSolid`), with a step of a sixth of the blur, at most 0.5 mm. Folds as fine as the blur leave few triangles to merge, so on a wide plaque the step grows until they all fit, up to a quarter of the blur. Terraced, it is a [stepped solid](#stepped-contour-reliefs) whose edges are found on the field between nodes. The smooth grid stands off the plaque's middle as line density's does. A bin is as many steps wide as fit in a sixth of the blur, an odd number, so a wide blur costs no more than a narrow one.
+**The solid.** Smooth, it is [line density's](#line-density-reliefs) merged grid (`fieldSolid`), with a step of a sixth of the blur, at most 0.5 mm. Folds as fine as the blur leave few triangles to merge, so on a wide plaque the step grows until they all fit, up to a quarter of the blur. Terraced, it is a [stepped solid](#stepped-contour-reliefs) whose edges are found on the field between nodes. Each terrace's wall runs along its own level, halfway to the nearest one below it that stands, even where a grid step crosses several. Walls within a micrometer of each other join. At the border every terrace ends on its circle. The smooth grid stands off the plaque's middle as line density's does. A bin is as many steps wide as fit in a sixth of the blur, an odd number, so a wide blur costs no more than a narrow one.
 
 **The field itself.** `countVisits` returns a `VisitField`: whole counts with their bins' size and order, the disk and scale that place them in the study's plane, `x` to the right and `y` up, and `Holds`, which says which bins the plaque holds. It has no blur, logarithm or height in it.
 
@@ -1978,6 +1978,58 @@ Each step is worth the same height. Beside a border `ν` grows without bound, in
 | High rise, terraces, nodes and triangles | As [visits'](#visits-in-relief). |
 
 **Time and memory,** in a desktop browser: three roots at 120 mm take 1.2 s and 31 MiB as borders, or 1.5 s and 106 MiB as steps. Eight roots, whose borders are the longest to trace, take 10 s and 55 MiB there. At 300 mm they take 13 s and 455 MiB as steps, or 52 s and 274 MiB as borders, with progress shown and **Cancel** at hand. A moved slider redraws in about 60 ms of engine time.
+
+### Light in relief
+
+A ray study's [receiver](#spatial-receiver-planes-and-irradiance) stands high where more light lands on its plane (`physical/light.go`, the request's `light`, source `receiver`). The light is the receiver's own flux model. The camera, the drawing's shades and its colors never enter.
+
+**What lands.** `engine3.Request.Deposit` spreads the study's light as its receiver does: each cell of the surface carries the flux its midpoint receives, spread evenly over the two triangles its corners' rays land on, by exact area. Over the study's own window, bins and refinement it gives the receiver's own bins and totals to rounding. For a relief the bins are squares fixed to the plaque in millimeters, whose size the grid step and the blur decide. Light past the rim is collected as far as the blur reaches inside it.
+
+**Two refinements, apart.**
+
+- **Bins** follow the grid step. Splitting the same cells into bins half as wide only divides what each held.
+- **Cells** split in four, up to `levels` times, where their corners land more than two bins or half the blur apart, or where only some of them land. Each cell is taken to its last level before the next, so none waits in memory and no budget runs out.
+
+Either changes the error, never what a height means. For the deltoid at a 2 mm blur, halving the grid step, or splitting a coarser study's cells two levels deeper, moves no place tried by more than 1% of the rise.
+
+**Irradiance.** A radial kernel `K(r) ∝ (1 − r²/h²)²` for `r < h` shares each bin's flux out over the grid's nodes within the blur `h`, by shares that add up to 1, so none is lost. The irradiance `E` is told as the study tells it: in multiples of the beam for parallel light, and in steradians per unit area for a lamp of unit intensity.
+
+**Height**, with `F` the floor and `H` the high rise, taken once:
+
+- `linear`: `z = F + H·min(1, E/E₁)`;
+- `log`: `z = F + H·min(1, log(1 + E/u) / log(1 + E₁/u))`. Well below the **contrast** `u`, twice the light stands twice as high. Well above it, each doubling adds the same height.
+
+**Full height's light** `E₁` is chosen, or what all but the brightest hundredth of the plaque stays under. A caustic's irradiance grows without bound at its cusps, and those would flatten the rest. Brighter places are cut off level, and the report gives their share. A contrast left automatic is a tenth of `E₁`. An automatic `E₁` depends on the part of the plane shown; a chosen one means the same height in every crop.
+
+**Orientation.** The plaque's right is the plane's first axis `e₁` and its up the second, `e₂`, as the tilt leaves them, so it rises toward the normal `m = e₁ × e₂` and the picture is right handed. Seen from the other side (`back`) its right is `−e₁`, it rises toward `−m`, and the picture is mirrored. The report gives the plaque's center and all three axes in the study's space.
+
+**The disk** is the one that touches the window's four sides, inside a 3 mm border, or any other in the plane's coordinates, inside the window or not.
+
+**Three things that are not light on the plaque** are told apart:
+
+- **Dark.** No light lands within the blur. It is a measured 0: every ray was followed.
+- **Unresolved.** Most of the light there comes from cells that still land more than half the blur across at the last level, so its place is known no better than that. The drawing marks it, and a note gives its share of the light. More levels or a wider blur resolve it.
+- **Lost.** Light that lands nowhere has no place to mark. The report gives it by cause: rays that miss the plane or run along it, total reflection, and cells cut by the edge of the light or a pole of the surface. Light that lands on the plane past the plaque is counted too. All of these and the light on the plaque add up to all the light sent on.
+
+**Terraces** (`terraces`) take the **nearest** of so many even levels, the higher on a tie, each on a whole layer, as [visits'](#visits-in-relief) do. They only cut up a height, and nobody asked for them as level sets. Specks are cleared and terraces end at the border as visits' do. A caustic's edge may cross every terrace within the blur, so its walls crowd. Between the grid's nodes they read the height by a cubic, kept within the values about it, which draws a smooth fold as a smooth wall: on the dome's ring, whose walls are circles, they stray by under a tenth of a grid step RMS.
+
+**The solid** is [visits'](#visits-in-relief), smooth and terraced, with a grid step of a sixth of the blur.
+
+**The field itself.** `collectLight` returns a `LightField`: the flux in each bin and the part of it from wide cells, with the bins' size and order, the disk and scale, the plaque's axes in the study's space, and the totals. It has no blur, transfer or height in it. A bin's irradiance is `flux·(Scale/Bin)²`.
+
+**Checks.** Beside the mesh's and the printer's own: a lone thread of light is 0.98 `h` wide at half its strength, which must be at least the finest wall; the step is at most `h/4`; and notes tell how closely the light is placed, what was lost, the terraces that stand and what was too small to print.
+
+**Limits and their reasons.**
+
+| Limit | Why |
+| --- | --- |
+| The study's own: 12–240 samples each way, positions within ±10⁵ | The [receiver's](#spatial-receiver-planes-and-irradiance). |
+| 0–16 levels | Work that never ends. Cells stop by themselves once their light lands finely, but those about a pole or an edge of the light never do, and each level doubles their number. The dome takes about 0.3 s natively at 8 levels, 6.6 s at 16, and would take hours by 30. A crop of the deltoid 1,000 times closer needs 13. |
+| Blur 0.2–300 mm | Under 0.2 the finest grid step, 0.05 mm, no longer reaches the `h/4` its check needs. 300 is the widest plaque: any wider and the whole relief is one dome. |
+| Contrast and full height above 0, at most 10¹² | A study 10⁵ across may gather all its light into one bin. |
+| High rise, terraces, nodes and triangles | As [visits'](#visits-in-relief). |
+
+**Time and memory,** in a desktop browser: the deltoid at 120 mm takes 1.8 s and 65 MiB, and the ring 1.4 s and 58 MiB. At 300 mm the deltoid takes 5 s and 144 MiB at a 1 mm blur, or 69 s and 452 MiB at the finest, 0.2 mm, with progress shown and **Cancel** at hand. A moved slider redraws in 55–75 ms of engine time, or 0.3–0.4 s when a much wider blur collects the light again.
 
 ### A hidden keyhole seat
 

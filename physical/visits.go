@@ -204,12 +204,18 @@ func binSteps(blur, step float64) int {
 	return 2*int(max(0, (math.Floor(blur/6/step*(1+1e-9))-1)/2)) + 1
 }
 
-// spread is the field at the nodes of a square grid of n nodes a side about the
-// plaque's center: every visit, worth unit, shared out over the nodes within blur of
-// its bin's middle by the kernel (1 − r²/blur²)², and divided by a node's area. The
-// shares add up to 1. The bins are a whole odd number of steps wide.
+// spread is the visits' density at the nodes of a square grid of n nodes a side about
+// the plaque's center, every visit worth unit.
 func (f *VisitField) spread(blur, step float64, n int, unit float64) *densityGrid {
-	g := &densityGrid{n: n, step: step, rho: make([]float64, n*n), off: f.Off}
+	return spreadBins(func(b int) float64 { return float64(f.Counts[b]) }, f.Side, f.Bin, f.Off, blur, step, n, unit)
+}
+
+// spreadBins is the field at the nodes of a square grid of n nodes a side about the
+// plaque's center: what each bin holds, times unit, shared out over the nodes within blur
+// of its middle by the kernel (1 − r²/blur²)², and divided by a node's area. The shares
+// add up to 1. The bins, side of them a side, are a whole odd number of steps wide.
+func spreadBins(held func(b int) float64, side int, bin float64, off complex128, blur, step float64, n int, unit float64) *densityGrid {
+	g := &densityGrid{n: n, step: step, rho: make([]float64, n*n), off: off}
 	type share struct {
 		i, j int
 		w    float64
@@ -228,16 +234,17 @@ func (f *VisitField) spread(blur, step float64, n int, unit float64) *densityGri
 	for k := range kernel {
 		kernel[k].w *= unit / total / (step * step)
 	}
-	q := int(math.Round(f.Bin / step))
-	m, mid := (f.Side-1)/2, (n-1)/2
-	for b, count := range f.Counts {
-		if count == 0 {
+	q := int(math.Round(bin / step))
+	m, mid := (side-1)/2, (n-1)/2
+	for b := range side * side {
+		v := held(b)
+		if v == 0 {
 			continue
 		}
-		i0, j0 := mid+(b%f.Side-m)*q, mid+(b/f.Side-m)*q
+		i0, j0 := mid+(b%side-m)*q, mid+(b/side-m)*q
 		for _, s := range kernel {
 			if i, j := i0+s.i, j0+s.j; i >= 0 && j >= 0 && i < n && j < n {
-				g.rho[j*n+i] += float64(count) * s.w
+				g.rho[j*n+i] += v * s.w
 			}
 		}
 	}
@@ -425,6 +432,11 @@ func (d *Visits) share(v, full float64) float64 {
 	if u == 0 {
 		u = 1
 	}
+	return logShare(v, u, full)
+}
+
+// logShare is log(1 + v/u) / log(1 + full/u), from 0 to 1.
+func logShare(v, u, full float64) float64 {
 	if v <= 0 {
 		return 0
 	}
@@ -773,9 +785,32 @@ func (s *PlanarSolid) terraces(share func(x complex128) float64, levels *climbLe
 	if len(some.tops) == 0 {
 		return nil, emptied
 	}
+	// Each terrace's wall runs along its own level, however closely they crowd: where it is
+	// as near as the one below it that stands.
+	from := func(t int16) int {
+		below := 0
+		if t > 0 {
+			below = asked[t-1]
+		}
+		return below + (asked[t]-below+1)/2
+	}
+	grid.terrace.own = func(k, l int, t int16) float64 {
+		if s, ok := grid.terrace.reach(k, l, from(t)); ok {
+			return s
+		}
+		// One end lies past the border, where every terrace ends on its circle.
+		p, q := grid.At(k%grid.NX, k/grid.NX), grid.At(l%grid.NX, l/grid.NX)
+		d := q - p
+		a, b, c := dot(d, d), dot(p, d), dot(p, p)-clip*clip
+		root := math.Sqrt(math.Max(0, b*b-a*c))
+		if c < 0 {
+			root = -root // from inside, the way out is ahead
+		}
+		return math.Min(math.Max((-b-root)/a, snap), 1-snap)
+	}
 	if empty != nil {
 		inside := grid.terrace.inside
-		grid.terrace.inside = func(x complex128, t int16) bool { return inside(x, int16(asked[t]-1)) }
+		grid.terrace.inside = func(x complex128, t int16) bool { return inside(x, int16(from(t)-1)) }
 		// The crossings read the bands as they were asked for, from the tiers given.
 		tier = slices.Clone(tier)
 		for k := range tier {

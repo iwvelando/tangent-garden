@@ -448,7 +448,8 @@ test("links carry the settings, open or closed; older links open without them", 
 
 // The gallery's 3D printable filter lists exactly the examples Make
 // physical is offered for: every curve given by a formula, every surface
-// and level set, and every spatial three-body history in 3D; every
+// and level set, the light on every receiver, and every spatial three-body
+// history in 3D; every
 // stereographic weave, and every dual pair's one-plane section or shadow,
 // in 4D. A listed example shows the entry; another shows none, never a
 // disabled one.
@@ -459,14 +460,16 @@ const printableCases = [
     offered: (p: any) =>
       ["torus", "parametric", "harmonic", "surface", "implicit"].includes(
         p.config.format,
-      ),
+      ) ||
+      (p.config.format === "rays" && p.config.rays.receiver.plane !== "none"),
     listed: [
       "Trefoil · (2, 3)",
       "A harmonic loom",
       "The tanglecube",
       "A sphere collapsing to one focus",
+      "A deltoid of light beneath a monkey saddle",
     ],
-    unlisted: "A deltoid of light beneath a monkey saddle",
+    unlisted: "A lamp in water over air",
   },
   {
     notebook: "4d",

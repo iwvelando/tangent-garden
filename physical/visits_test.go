@@ -613,9 +613,23 @@ func TestVisitsOverEmptyTerraces(t *testing.T) {
 			continue
 		}
 		walls++
-		off = math.Max(off, math.Abs(g.between(x)*15-(float64(lo+(hi-lo+1)/2)-.5)))
+		// A crossing keeps a hundredth of a step from a node, along which the surface may
+		// rise by several terraces.
+		x -= g.off
+		i, j := int(math.Floor(real(x)/g.step+float64(g.n-1)/2)), int(math.Floor(imag(x)/g.step+float64(g.n-1)/2))
+		x += g.off
+		least, most := math.Inf(1), math.Inf(-1)
+		for dj := -1; dj <= 2; dj++ {
+			for di := -1; di <= 2; di++ {
+				v := 15 * g.rho[(j+dj)*g.n+i+di]
+				least, most = math.Min(least, v), math.Max(most, v)
+			}
+		}
+		if d := math.Abs(g.between(x)*15 - (float64(lo+(hi-lo+1)/2) - .5)); d > .001+.011*(most-least) {
+			off = math.Max(off, d)
+		}
 	}
-	if walls < 1000 || off > .05 { // a crossing keeps a hundredth of a step from a node
+	if walls < 1000 || off > 0 {
 		t.Fatalf("%d walls, off by up to %g terraces", walls, off)
 	}
 }

@@ -249,6 +249,10 @@ import type { NamedView } from "../named-views";
 import { LinkNotice, ShareLink } from "../ShareLink";
 import { PathWorkshopContext } from "../paths/Context";
 import { SurfaceWorkshopContext } from "../surfaces/Context";
+import { ReliefWorkshopContext } from "../relief/Context";
+import { receivesLight } from "../relief/formats";
+import { receiverRelief } from "../relief/light";
+import { defaultRelief, type ReliefPhysical } from "../relief/model";
 import {
   defaultSurfacePhysical,
   studySurface,
@@ -394,6 +398,11 @@ export default function SpatialApp({
   // (surfaces/model.ts).
   const [surfacePhysical, setSurfacePhysical] = useState<
     SurfacePhysical | undefined
+  >();
+  // Make physical's settings for the light on the receiver, kept with the study once its
+  // workshop has opened (relief/light.ts).
+  const [lightPhysical, setLightPhysical] = useState<
+    ReliefPhysical | undefined
   >();
   // The event the strip shows, for a story with several: transient, never
   // in a link, and decided by the level when a study opens (story.ts's
@@ -548,6 +557,7 @@ export default function SpatialApp({
   const oloidOwner = useContext(OloidContext);
   const pathWorkshop = useContext(PathWorkshopContext);
   const surfaceWorkshop = useContext(SurfaceWorkshopContext);
+  const reliefWorkshop = useContext(ReliefWorkshopContext);
   const physicalEntry = useRef<HTMLButtonElement>(null),
     physicalWrap = useRef<HTMLSpanElement>(null),
     physicalQuiet = useQuietFocus(physicalWrap);
@@ -692,6 +702,10 @@ export default function SpatialApp({
         study.surfacePhysical &&
           (({ open: _, ...settings }) => settings)(study.surfacePhysical),
       );
+      setLightPhysical(
+        study.lightPhysical &&
+          (({ open: _, ...settings }) => settings)(study.lightPhysical),
+      );
     }
     setShownEvent(undefined);
     setConfig(study.config);
@@ -719,6 +733,8 @@ export default function SpatialApp({
       if (incoming.physical?.open) openPhysical(incoming, "keyboard");
       else if (incoming.surfacePhysical?.open && studySurface(incoming.config))
         openSurface(incoming, "keyboard");
+      else if (incoming.lightPhysical?.open && receivesLight(incoming.config))
+        openLight(incoming, "keyboard");
       else if (incoming.threeBody)
         threeBodyOwner.begin({
           study: incoming,
@@ -824,6 +840,53 @@ export default function SpatialApp({
       },
     });
   };
+  // Make physical opens over a receiver with its light frozen as it is drawn, partway
+  // through a motion too: a link of it opens the study as it was printed. Returning keeps
+  // the settings with the study, which stays as it was.
+  const openLight = (
+    study: SpatialStudy,
+    via: "keyboard" | "pointer",
+    name = "Light on a receiver",
+  ) => {
+    const source = receiverRelief(study.config, name);
+    if (!source) return;
+    const { lightPhysical: settings, ...beneath } = structuredClone(study);
+    reliefWorkshop.begin({
+      source,
+      settings: settings ?? defaultRelief("receiver"),
+      keep: setLightPhysical,
+      link: (s) => ({ ...beneath, lightPhysical: s }),
+      via,
+      restoreFocus: (returnVia) => {
+        if (returnVia === "pointer") physicalQuiet.onPointerDown();
+        else physicalQuiet.onKeyDownCapture();
+        physicalQuiet.quiet();
+        physicalEntry.current?.focus({ preventScroll: true });
+      },
+    });
+  };
+  // The study with its surface and light as they are drawn now.
+  const asDrawn = (study: SpatialStudy): SpatialStudy => {
+    const drawn = animation?.frame.config;
+    if (!drawn) return study;
+    const { refine, refineView } = study.config.rays.receiver;
+    return {
+      ...study,
+      config: {
+        ...study.config,
+        surface: drawn.surface,
+        rays: {
+          ...drawn.rays,
+          // Playback spreads its light more coarsely than the study asks.
+          receiver: {
+            ...drawn.rays.receiver,
+            ...(refine !== undefined && { refine }),
+            ...(refineView !== undefined && { refineView }),
+          },
+        },
+      },
+    };
+  };
   const snapshot = (): SpatialStudy => ({
     config,
     layers,
@@ -839,6 +902,7 @@ export default function SpatialApp({
     ...(story && { story }),
     ...(physical && { physical }),
     ...(surfacePhysical && { surfacePhysical }),
+    ...(lightPhysical && { lightPhysical }),
     // As an ordinary phrase, a family's phrase is recorded only while it
     // is the chosen motion.
     ...(family && {
@@ -3747,7 +3811,9 @@ export default function SpatialApp({
           ]}
           onSave={save}
         />
-        {(spatialPathSource(config) || studySurface(config)) && (
+        {(spatialPathSource(config) ||
+          studySurface(config) ||
+          receivesLight(config)) && (
           <span
             ref={physicalWrap}
             className="paths-entry"
@@ -3761,7 +3827,13 @@ export default function SpatialApp({
               disabled={!ready}
               onClick={(e) => {
                 const via = e.detail === 0 ? "keyboard" : "pointer";
-                if (studySurface(config))
+                if (receivesLight(config))
+                  openLight(
+                    asDrawn(snapshot()),
+                    via,
+                    preset !== "" ? spatialPresets[+preset].name : undefined,
+                  );
+                else if (studySurface(config))
                   openSurface(
                     snapshot(),
                     via,

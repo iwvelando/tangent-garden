@@ -159,6 +159,8 @@ A 3D link may carry `surfacePhysical`, the Make physical settings for its surfac
 
 The surface is never in `surfacePhysical`: the recipient's workshop freezes it from the link's own study. Go checks again when the solid is prepared: a thickness at most half the size, a sink no deeper than the base, a mesher grid of at most 262,144 cells, and a solid only of a closed surface. A level set is always filled, whatever `treatment` says. Links made before it carry none and open the study alone; the workshop then starts from its defaults, a 2 mm centered shell for a patch or the filled solid for a level set, 100 mm across. The prepared solid, the job and the file never enter a link.
 
+A 3D link may carry `lightPhysical`, the Make physical settings for the [light on its receiver](usage.md#where-light-gathers), once the workshop has been opened. They are a 2D relief's `physical` settings, `open` included, with a group of their own, `light`: `high` (0–2,000 mm); `blur` (0.2–300 mm); `transfer` (`linear` or `log`); optionally `contrast` and `full`, the light of a logarithm's contrast and at full height (0–10¹², in the study's unit), absent for automatic; `levels`, a whole number (0–16); optionally `back`, true for the receiver's other side; and `terraces` and `colors` as visits have them. `disk` is in the receiver plane's coordinates. The light is never in it: the recipient's workshop collects it again from the link's own study. A link copied over a paused motion carries the surface and light as they were drawn, so it opens at that moment. Links made before it carry none and open the study alone.
+
 Limits apply independently:
 
 | Budget | Limit |

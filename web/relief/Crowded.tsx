@@ -49,7 +49,12 @@ export function useDraft(
     if (
       !client ||
       busy.current ||
-      !(request?.density || request?.visits || request?.basins)
+      !(
+        request?.density ||
+        request?.visits ||
+        request?.basins ||
+        request?.light
+      )
     )
       return;
     busy.current = true;
@@ -61,6 +66,7 @@ export function useDraft(
         }),
         ...(request.visits && { visits: { ...request.visits, draft: true } }),
         ...(request.basins && { basins: { ...request.basins, draft: true } }),
+        ...(request.light && { light: { ...request.light, draft: true } }),
       });
       if (worker.current !== client) return;
       setDraft({ key, solid: result });

@@ -3212,6 +3212,7 @@ const settingsModules = [
   "web/relief/fractal.ts",
   "web/relief/history.ts",
   "web/relief/keyhole.ts",
+  "web/relief/light.ts",
   "web/relief/model.ts",
   "web/relief/pursuit.ts",
   "web/relief/risers.ts",

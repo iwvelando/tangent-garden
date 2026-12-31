@@ -2,7 +2,7 @@
 // triangles under a low light, where its slopes show, and one line followed
 // from the curve to its center of curvature or its contact with the caustic
 // (#772). A line-density relief is seen the same way, with a section across it
-// (#774, Crowded.tsx), as are an iterated map's visits (#789, VisitView.tsx) and Newton basins (#790, BasinView.tsx), an engraving that rises in order with one member
+// (#774, Crowded.tsx), as are an iterated map's visits (#789, VisitView.tsx) and Newton basins (#790, BasinView.tsx) and a receiver's light (#791, LightView.tsx), an engraving that rises in order with one member
 // followed instead (#775), and a packing that rises by generation with one
 // circle (#777). A pursuit that climbs in time is followed by its clock, every
 // pursuer at once (#786), and so are a vector field's lines, seed by seed (#787). The
@@ -81,7 +81,8 @@ import {
   type TurnReport,
 } from "./turns";
 import { basinAlong, basinSection } from "./basins";
-import { outcomeMap } from "./outcomes";
+import { lightAlong, lightSection } from "./light";
+import { lightMap, outcomeMap } from "./outcomes";
 import { placeAlong, visitSection } from "./visits";
 import type { PlanarSolid } from "./model";
 import "../paths/paths.css";
@@ -102,6 +103,7 @@ export type TiltedSolid = Pick<
   | "density"
   | "visits"
   | "basins"
+  | "light"
   | "colors"
   | "radius"
 >;
@@ -145,8 +147,8 @@ export function useTilted(home = opening) {
   // The layer a pre-colored print is stopped at (#770), counted from 1; 0 is
   // the whole print.
   const [layer, setLayer] = useState(0);
-  // The way a line-density relief's section runs (#774), or a map's visits' (#789) or Newton basins' (#790),
-  // in degrees.
+  // The way a line-density relief's section runs (#774), or a map's visits' (#789),
+  // Newton basins' (#790) or a receiver's light's (#791), in degrees.
   const [section, setSection] = useState(90);
   return {
     home,
@@ -283,10 +285,10 @@ export function TiltedRelief({
   // Its width in pixels, which the dots' size is a share of.
   const [wide, setWide] = useState(0);
   const { turn, setTurn, light } = tilt;
-  // One or the other: lines that climb, or a height field. A map's visits (#789) or Newton basins (#790) are
-  // the field, or the climb once they are cut into terraces.
-  const { climb, density, visits, basins } = solid;
-  const field = density ?? (climb ? undefined : (visits ?? basins));
+  // One or the other: lines that climb, or a height field. A map's visits (#789), Newton
+  // basins (#790) or a receiver's light (#791) are the field, or the climb once they are cut into terraces.
+  const { climb, density, visits, basins, light: lit } = solid;
+  const field = density ?? (climb ? undefined : (visits ?? basins ?? lit));
   const p = plotPalette(dark, scheme);
   const blend = climb ? drawnBlend(climb, tilt) : 1;
   const landing = shownLanding(climb, tilt.landing);
@@ -386,12 +388,19 @@ export function TiltedRelief({
       },
     );
   }, [solid, dark, scheme]);
-  // Newton basins tint their surface by where its starts end.
+  // Newton basins tint their surface by where its starts end, and a receiver's light by
+  // where it is dark or unresolved.
   useEffect(() => {
     viewer.current?.outcomes(
-      basins?.marks && !colors ? outcomeMap(basins, dark) : undefined,
+      colors
+        ? undefined
+        : basins?.marks
+          ? outcomeMap(basins, dark)
+          : lit?.marks
+            ? lightMap(lit, plotPalette(dark, scheme))
+            : undefined,
     );
-  }, [solid, dark]);
+  }, [solid, dark, scheme]);
   const redraw = useRef(draw);
   redraw.current = draw;
   useEffect(draw);
@@ -412,8 +421,10 @@ export function TiltedRelief({
     () =>
       basins
         ? basinSection(basins, tilt.section)
-        : visits && visitSection(visits, tilt.section),
-    [visits, basins, tilt.section],
+        : lit
+          ? lightSection(lit, tilt.section)
+          : visits && visitSection(visits, tilt.section),
+    [visits, basins, lit, tilt.section],
   );
   const followed = useMemo(
     () =>
@@ -472,7 +483,9 @@ export function TiltedRelief({
       };
       const place = basins
         ? basinAlong(basinSection(basins, tilt.section), tilt.place)
-        : placeAlong(visitSection(visits!, tilt.section), tilt.place);
+        : lit
+          ? lightAlong(lightSection(lit, tilt.section), tilt.place)
+          : placeAlong(visitSection(visits!, tilt.section), tilt.place);
       return [
         crossed.map((p, i) => `${i ? "L" : "M"}${spot(p)}`).join(""),
         "",
@@ -633,11 +646,12 @@ export function TiltedRelief({
         className="paths-canvas"
         role="img"
         aria-busy={busy}
-        data-blur={density?.blur ?? visits?.blur ?? basins?.blur}
+        data-blur={density?.blur ?? visits?.blur ?? basins?.blur ?? lit?.blur}
         data-width={basins?.width}
         data-reading={basins?.reading}
-        data-full={basins?.reading === "steps" ? basins.full : undefined}
-        data-contrast={visits?.contrast}
+        data-full={basins?.reading === "steps" ? basins.full : lit?.full}
+        data-transfer={lit?.transfer}
+        data-contrast={visits?.contrast ?? lit?.contrast}
         aria-label={`${named ? `${named}: t` : "T"}he ${
           stale
             ? "relief last prepared, tilted, before the settings changed"

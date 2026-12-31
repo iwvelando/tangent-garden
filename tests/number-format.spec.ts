@@ -224,6 +224,10 @@ test("display sites delegate formatting; exclusions are exact machine-output or 
     "fourier-fit.ts": [
       "return Math.min(fittedOffset, Number((across / 16).toPrecision(2)));",
     ],
+    // The light a slider's place asks for.
+    "relief/LightView.tsx": [
+      "const lightAt = (x: number) => Number((10 ** x).toPrecision(2));",
+    ],
     // The contrast a slider's place asks for.
     "relief/VisitView.tsx": [
       "const contrastAt = (x: number) => Number((10 ** x).toPrecision(2));",

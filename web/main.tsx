@@ -4670,7 +4670,13 @@ function Notebook() {
                     }
                   >
                     <ReliefWorkshop
-                      key={shared["2d"]?.id ?? "local"}
+                      key={
+                        shared[
+                          reliefWorkshop.source.kind === "receiver"
+                            ? "3d"
+                            : "2d"
+                        ]?.id ?? "local"
+                      }
                       entry={reliefWorkshop}
                       onReturn={(settings, source, via) => {
                         reliefWorkshop.keep(settings, source);
