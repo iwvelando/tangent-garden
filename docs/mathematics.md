@@ -1934,6 +1934,51 @@ An island of a terrace, or a pit in one, takes the level around it where it is s
 | 1–1,000 terraces | As a climb's landings. Each needs a layer of its own, which refuses far fewer on a low rise. |
 | 16,000,000 nodes, 3,000,000 triangles | Memory, as line density's. |
 
+### Newton basins in relief
+
+A polynomial's [Newton basins](#newton-basins) stand by one of two readings (`physical/basins.go`, the request's `basins`, source `newton`): where the outcomes meet, or how many steps it takes to settle. Neither is computed from the other. The outcomes themselves are colors in the drawing, never heights.
+
+**What is classified.** The study's own roots, iterations and view, by its own certified evaluator. The starts lie on a square lattice fixed to the plaque in millimeters, at most 0.25 mm apart in a prepared solid. No pixel, palette or budget enters. An absent disk is the one centered with the study's view that touches the top and bottom of its 1000 by 760 frame, inside a 3 mm border.
+
+**Borders** (`reading: "borders"`). Basins are open and disjoint, so on any segment between two starts certified for different outcomes lies a point that belongs to neither. Each pair of neighboring starts, along a row or a column, with different outcomes gives one such point, found by halving the segment until it is known within 0.02 mm. The height is a function of the distance `d` to the nearest one alone:
+
+`z = F + H·(1 − d²/r²)²` for `d < r`, else `F`, with `r = (w/2)/√(1 − √½)`,
+
+so a border on its own is a ridge the chosen width `w` across at half its height. Neither the count of steps nor a root's number enters.
+
+- **What the points claim.** Every one lies within 0.02 mm of a true border. A filament of a basin narrower than the lattice can be missed. Closer samples find more of a fractal border and lose none of it.
+- **A cycle** that is not a root is an outcome, certified as a root is, so its basin has a border. It is counted and colored apart, never as a root.
+- **An undecided or unresolved start, or one where the derivative vanishes,** is no outcome. It has no border with its neighbors. Where a single one lies between two different outcomes, along a symmetry line say, the border between those is still certain, and is found through it. A wider gap has no border, since nothing says where it lies.
+
+**Steps** (`reading: "steps"`). The [smoothed count](#newton-basins) `ν` that the study shades by, 0 at a root, averaged over the starts within the blur `h` that have one, by the kernel `(1 − r²/h²)²`:
+
+`z = F + H·clamp((ν̄ − ν₀)/(ν₁ − ν₀), 0, 1)`.
+
+Each step is worth the same height. Beside a border `ν` grows without bound, in spikes finer than a nozzle, and the average keeps their ridge. For z³ − 1 at a 3 mm blur, halving the grid step from 0.2 mm moves no place tried by more than 2% of the rise.
+
+- **The floor's steps** `ν₀` are the whole number below the least average on the plaque, or a chosen count. **Full height's** `ν₁` are what 99% of the plaque needs, or a chosen count. The slowest hundredth is cut off level: for z³ − 1 at a 1 mm blur it reaches 23 steps where the rest stays under 14.6. The report gives the shares under the floor and past full height.
+- **No count.** A cycle's basin, and starts without a verdict, have none. A place where they hold more than half the kernel's weight stands at full height, since a cycle never settles and an undecided start outlasts its cap, or on the floor (`unsettled`). The report gives their share, and which. Elsewhere they are left out of the average.
+
+**Terraces** (`terraces`) cut either into so many even levels over the floor, each on a whole layer. A ridge's take the **nearest** level, as a climb's [landings](#landings) do. A step terrace instead holds the places that take **more steps than the one below it stands for, and no more than its own**. Whole counts are level sets with a meaning: `⌈ν⌉` is the number of steps that brings a start within the count's measure of its root. Left automatic, full height is raised until each terrace stands for a whole number of steps. Specks are cleared and terraces end at the border as [visits'](#visits-in-relief) do. At the edge of a place without a count one wall stands, not every terrace between.
+
+**The solid** is [visits'](#visits-in-relief), smooth and terraced, with a grid step of a sixth of the ridge's width or the blur.
+
+**The field itself.** `classifyBasins` returns a `BasinField`: each sample's class, root and step count, `NaN` where there is none, with the lattice, disk and scale that place it, `x` to the right and `y` up. `Mark` tells an outcome from no verdict, and `Trace` finds the border points, each with the outcomes on either side. It has no width, blur or height in it.
+
+**Checks.** Beside the mesh's and the printer's own: a ridge's width, or 0.98 `h` for a lone thread of slow starts, is at least the finest wall; the step is at most a quarter of the width or blur; and notes tell where the starts end, the terraces that stand and what was too small to print.
+
+**Limits and their reasons.**
+
+| Limit | Why |
+| --- | --- |
+| 2–8 roots within ±4, 1–2,048 iterations, float64's precision floor | The evaluator's own ([Newton basin limits](#newton-basin-limits-and-their-reasons)). |
+| A disk centered within ±4, of radius at most 8 | The half width of the widest view the study admits. Starts past ±12, which it cannot show either, are left undecided. |
+| Ridge and blur 0.2–300 mm | Under 0.2 the finest grid step, 0.05 mm, no longer reaches the quarter its check needs. 300 is the widest plaque. |
+| Floor and full height 0–2,048 steps | No start is followed further. |
+| High rise, terraces, nodes and triangles | As [visits'](#visits-in-relief). |
+
+**Time and memory,** in a desktop browser: three roots at 120 mm take 1.2 s and 31 MiB as borders, or 1.5 s and 106 MiB as steps. Eight roots, whose borders are the longest to trace, take 10 s and 55 MiB there. At 300 mm they take 13 s and 455 MiB as steps, or 52 s and 274 MiB as borders, with progress shown and **Cancel** at hand. A moved slider redraws in about 60 ms of engine time.
+
 ### A hidden keyhole seat
 
 A relief or a backed lace disk may hang from one headed nail or screw through a keyhole cut into its flat back (`physical/keyhole.go`, the request's `mount`). The relief is pressed over the head at the seat's round **entry**, lowered so the shank slides up a narrower **throat**, and the **lip** either side of the throat holds the head. Printed art up, with the back on the bed, it needs no support. The opening rises straight from the bed, and the **chamber** stands on the lip. The chamber's roof is one bridge across its width.

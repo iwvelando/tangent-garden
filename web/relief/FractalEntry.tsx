@@ -1,5 +1,5 @@
-// Make physical for a finite fractal, in the recursive geometry and
-// Mandelbrot and Julia headers, as the garden's entry is: the workshop
+// Make physical for a finite fractal or Newton basins, in the recursive geometry,
+// Mandelbrot and Julia and Newton headers, as the garden's entry is: the workshop
 // opens over the study with the source frozen from it, returning keeps
 // the settings with the study, and a link saved with the workshop open
 // opens it again.
@@ -14,6 +14,7 @@ export function FractalReliefEntry({
   keep,
   link,
   reopen,
+  via = "keyboard",
   disabled,
 }: {
   // The source as the study stands now.
@@ -24,6 +25,8 @@ export function FractalReliefEntry({
   link: (settings: ReliefPhysical, source: ReliefSource) => object;
   // Whether the study opened from a link saved with the workshop open.
   reopen: boolean;
+  // How that study was opened: by a tap, when it is an example's.
+  via?: "keyboard" | "pointer";
   disabled: boolean;
 }) {
   const owner = useContext(ReliefWorkshopContext);
@@ -45,7 +48,7 @@ export function FractalReliefEntry({
       },
     });
   useEffect(() => {
-    if (reopen) open("keyboard");
+    if (reopen) open(via);
   }, []);
   return (
     <span

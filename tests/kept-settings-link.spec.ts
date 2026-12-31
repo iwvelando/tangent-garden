@@ -5,6 +5,7 @@ import { defaultOloid } from "../web/oloid/model";
 import { defaultOloidPhysical } from "../web/oloid/physical";
 import { defaultPathPhysical } from "../web/paths/model";
 import { planarStudy, presetStudy } from "../web/planar-link";
+import { defaultNewton } from "../web/newton/study";
 import { presets } from "../web/presets";
 import {
   defaultMenger,
@@ -118,6 +119,27 @@ const groups: [
         contrast: 3,
         full: 40,
         iterates: 500_000,
+        terraces: 4,
+      },
+    },
+  ],
+  [
+    "newton.physical",
+    "2d",
+    (physical) => ({
+      ...presetStudy(0),
+      newton: { ...defaultNewton, physical },
+    }),
+    {
+      ...defaultRelief("newton"),
+      basins: {
+        reading: "steps",
+        high: 9,
+        width: 3,
+        blur: 2,
+        from: 1,
+        full: 12,
+        unsettled: "floor",
         terraces: 4,
       },
     },

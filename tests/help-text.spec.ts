@@ -95,6 +95,7 @@ import { fieldHelp } from "../web/relief/field";
 import { historyHelp } from "../web/relief/history";
 import { chaseHelp } from "../web/relief/pursuit";
 import { flowHelp } from "../web/relief/streamline";
+import { basinHelp } from "../web/relief/basins";
 import { visitHelp } from "../web/relief/visits";
 import { diptychHelp } from "../web/relief/diptych";
 import { climbHelp } from "../web/relief/climb";
@@ -284,6 +285,16 @@ test("every help a setting reveals keeps to the same limits", () => {
   // An iterated map's visits (#789), two to a row but for the disk and the grid.
   for (const [k, help] of Object.entries(visitHelp))
     add(`relief visits ${k}`, help, k !== "disk" && k !== "grid");
+  // Newton basins' (#790), likewise, but for those with a row of their own.
+  const { terraces, ...basins } = basinHelp;
+  for (const [k, help] of Object.entries(basins))
+    add(
+      `relief basins ${k}`,
+      help,
+      k !== "disk" && k !== "grid" && k !== "unsettled",
+    );
+  for (const [k, help] of Object.entries(terraces))
+    add(`relief basins terraces of ${k}`, help);
   for (const k of ["time", "speed"] as const)
     add(`relief flow ${k}`, flowHelp.reading[k]);
   // A loom's two panels (#784): what a height tells, then the rises, the scale and

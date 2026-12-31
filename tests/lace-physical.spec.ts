@@ -1151,8 +1151,14 @@ test("the gallery's 3D printable filter finds the laces and the braids, and Make
     presets.filter((p) => reliefFormats(p.config)).length +
     gardenPresets.filter((p) => !p.study.inversion || p.held).length;
   const { shortenPresets } = await import("../web/shorten/model");
+  // Every polynomial's basins, too (#790).
+  const { newtonPresets } = await import("../web/newton/study");
   const printable =
-    lacePresets.length + braids + reliefs + shortenPresets.length;
+    lacePresets.length +
+    braids +
+    reliefs +
+    shortenPresets.length +
+    newtonPresets.length;
   await expect(filter).toHaveText(`3D printable ${printable}`);
   await filter.click();
   await expect(filter).toHaveAttribute("aria-pressed", "true");

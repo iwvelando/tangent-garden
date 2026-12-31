@@ -80,6 +80,10 @@ declare const tangentGardenPlanarSolid: (
       loom?: Float64Array;
       // The sections across an iterated map's visits (#789).
       visits?: Float64Array;
+      // The sections across Newton basins, and the outcome at every node of their
+      // grid (#790).
+      basins?: Float64Array;
+      marks?: Uint8Array;
       // The pre-colored package, when its landings take filaments (#770).
       project?: Uint8Array;
       // A line-density relief's sections and derived curve (#774).
@@ -1669,6 +1673,10 @@ self.onmessage = async ({
       if (raw.flow) result.climb.flow.moments = raw.flow;
       if (raw.loom) result.climb.loom.track = raw.loom;
       if (raw.visits) result.visits.sections = raw.visits;
+      if (raw.basins) {
+        result.basins.sections = raw.basins;
+        result.basins.marks = raw.marks;
+      }
       if (raw.project) result.project = raw.project;
       if (raw.sections) {
         result.density.sections = raw.sections;

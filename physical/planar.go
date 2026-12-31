@@ -45,6 +45,9 @@ const (
 	// PlanarAttractor is one iterated map, as high as its orbit comes often to each
 	// place (visits.go).
 	PlanarAttractor = "attractor"
+	// PlanarNewton is a polynomial under Newton's method, its basins' borders or the
+	// steps they take (basins.go).
+	PlanarNewton = "newton"
 	// PlanarPolylineKind is finite planar linework a consumer samples
 	// itself: polylines and whole circles, never filled regions.
 	PlanarPolylineKind = "polyline"
@@ -166,6 +169,9 @@ type PlanarSolidRequest struct {
 	// Visits stands an iterated map's orbit by how often it comes to each place
 	// (#789): a map's only form, and no other source's.
 	Visits *Visits `json:"visits,omitempty"`
+	// Basins stands a polynomial's plane by the borders of its Newton basins or by the
+	// steps to settle (#790): a polynomial's only form, and no other source's.
+	Basins *Basins `json:"basins,omitempty"`
 	// Colors, with a climb cut into landings, saves the relief a second time
 	// with each landing's filament assigned, for Bambu Studio (#770). The
 	// portable package and its settings leave them out.
@@ -188,6 +194,7 @@ type PlanarSolidRequest struct {
 //     for it, without times.
 //   - Loom is a frozen loom as the notebook asks for it, with the line and parameter
 //     followed.
+//   - Newton is a frozen polynomial under Newton's method, with its cap and view.
 //   - Polylines and Circles are a polyline source, in its own units.
 //   - Name is what the source is called, for the package's title.
 //   - Provenance is the consumer's own record of the source, a JSON object
@@ -202,6 +209,7 @@ type PlanarSource struct {
 	Garden    json.RawMessage       `json:"garden,omitempty"`
 	Loop      *shorten.FrameRequest `json:"loop,omitempty"`
 	Loom      *engine.LoomRequest   `json:"loom,omitempty"`
+	Newton    *NewtonSource         `json:"newton,omitempty"`
 	Polylines []PlanarPolyline      `json:"polylines,omitempty"`
 	Circles   []PlanarCircle        `json:"circles,omitempty"`
 	// Disjoint, for polylines, is the consumer's statement that its
@@ -361,6 +369,8 @@ type PlanarSolid struct {
 	// VisitReport is an iterated map's (#789); cut into terraces it has a
 	// ClimbReport of its landings too.
 	VisitReport *VisitReport `json:"visits,omitempty"`
+	// BasinReport is a polynomial's (#790), likewise.
+	BasinReport *BasinReport `json:"basins,omitempty"`
 	// Colors are a terraced climb's filaments (#770); a stepped contour's are
 	// in its own report.
 	Colors *ColorsReport `json:"colors,omitempty"`
@@ -454,11 +464,12 @@ func (q *PlanarSolidRequest) validate() error {
 		PlanarFlow:         {RoleStreamlines},
 		PlanarLoom:         {RoleThreads},
 		PlanarAttractor:    {},
+		PlanarNewton:       {},
 		PlanarPolylineKind: {RoleLines},
 	}
 	allowed, ok := roles[src.Kind]
 	if !ok {
-		return bad("source.kind", "Choose a curve, an engraving, a garden, a loop, a field, a pursuit, a flow, a loom, an iterated map or polylines.")
+		return bad("source.kind", "Choose a curve, an engraving, a garden, a loop, a field, a pursuit, a flow, a loom, an iterated map, Newton basins or polylines.")
 	}
 	if len(src.Name) > 120 {
 		return bad("source.name", "The source's name must be at most 120 bytes.")
@@ -533,6 +544,13 @@ func (q *PlanarSolidRequest) validate() error {
 		if q.Visits == nil {
 			return bad("visits", "Choose how high the visits stand.")
 		}
+	case PlanarNewton:
+		if src.Newton == nil {
+			return bad("source.newton", "Enter the polynomial's roots.")
+		}
+		if q.Basins == nil {
+			return bad("basins", "Choose how high the basins stand.")
+		}
 	case PlanarPolylineKind:
 		if len(src.Polylines)+len(src.Circles) == 0 {
 			return bad("source.polylines", "Enter at least one polyline or circle.")
@@ -549,6 +567,9 @@ func (q *PlanarSolidRequest) validate() error {
 	}
 	if src.Kind != PlanarLoom && src.Loom != nil {
 		return bad("source.loom", "Only a loom has two planes.")
+	}
+	if src.Kind != PlanarNewton && src.Newton != nil {
+		return bad("source.newton", "Only Newton basins have roots.")
 	}
 	if q.Panel != nil {
 		if err := q.Panel.validate(q); err != nil {
@@ -584,6 +605,11 @@ func (q *PlanarSolidRequest) validate() error {
 	}
 	if q.Visits != nil {
 		if err := q.Visits.validate(q); err != nil {
+			return err
+		}
+	}
+	if q.Basins != nil {
+		if err := q.Basins.validate(q); err != nil {
 			return err
 		}
 	}
@@ -1540,6 +1566,9 @@ func BuildPlanarSolidTelling(q PlanarSolidRequest, lim Limits, tell func(Stage))
 	}
 	if q.Visits != nil || q.Source.Kind == PlanarAttractor {
 		return buildVisits(q, lim, tell)
+	}
+	if q.Basins != nil || q.Source.Kind == PlanarNewton {
+		return buildBasins(q, lim, tell)
 	}
 	return buildPlanarSolid(q, lim, planarOptions{tell: tell})
 }

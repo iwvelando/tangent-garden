@@ -473,6 +473,23 @@ The surface follows the settings as you change them, counting fewer visits than 
 
 **Part of the drawing** frames one fold. Visits that miss the plaque are counted apart.
 
+### Where basins meet
+
+[Newton basins](#newton-basins) offer **Make physical…** beside **Export image** ([definitions](mathematics.md#newton-basins-in-relief)). Open **Where Three Basins Meet**, or any Newton study of your own. The roots print as they are shown, so you can stop the motion partway first.
+
+Color tells which root each start reaches, in the study's own colors. Height tells one of two things, chosen under the drawing:
+
+- **Basin borders** raises a ridge wherever two basins meet, the same height everywhere. **Ridge width** is how wide a border stands at half its height. A narrow one follows finer braids, and a wide one fuses them.
+- **Steps to settle** raises a start by the steps it takes to reach its root. Roots lie in hollows, and the borders, where starts take longest, are the crests. **Full height** says how many steps reach the top; slower places are cut off level. **Blur radius** smooths the grain beside the borders.
+
+**Smooth** or **Terraced** suits both, and each keeps its own terraces and filaments. Under **Steps to settle**, a terrace stands for a number of steps, told under the drawing.
+
+A cycle that is not a root has a color of its own, and so has a start that was never decided. Neither has a count of steps. **Places that never settle** puts them at full height, or on the floor.
+
+**Turn the section** cuts across the plaque, and **Follow the section** walks along it. Under the drawing you read where the start at that place ends, the steps it takes or how far the nearest border is, and how high the surface stands. Move **Light from** to rake the ridges.
+
+The drawing follows the settings on a coarser lattice than the finished solid's. Only a prepared solid is checked and can be saved.
+
 ### A hidden keyhole
 
 **Back** chooses how the plaque meets the wall: **Flat** (the default) for adhesive, a frame or a table; **Hidden keyhole**, a slot cut into the back to hang it on a nail or screw, or two side by side ([definitions](mathematics.md#a-hidden-keyhole-seat)); or a [bonded hanger](#a-bonded-hanger), the same slot in a part of its own. Every relief with a floor offers it, a study's, a garden's or a fractal's, pre-colored or not, except face down. A lace disk with a floor offers it too ([Make a lace physical](#make-a-lace-physical)). The front keeps every height as composed.
@@ -990,7 +1007,7 @@ In 2D, the examples gallery's **Newton basins** family opens one plane over your
 
 **Motion.** **Play motion** moves each root along the dashed segment from where it stands to its ring, set by dragging the ring or by **End Re** and **End Im**, over **Duration** (1–60 seconds), once. A root whose end is where it stands does not move, and with none moving there is nothing to play. Pause, resume, seek and **Stop motion** share one clock; while you scrub, frames follow at the playback's resolution, and a paused frame, or one you stop scrubbing on, refines completely. A movie's frames are each computed in full, so it shows what playback's coarser frames hide; the slider's help links to its export settings. Editing a root ends the motion.
 
-**Sharing.** **Copy link** saves the roots, their ends, the orbit start, cap, palette, view and duration over your notebook's study, never the budget or the playback position. **Export image** saves a PNG of the basins at 1 to 4 times the page, computed afresh with every start final; **Export MP4 video** or **Export animated WebP** saves the motion, each frame computed at its own resolution (up to 1500 × 1140) within the view's budget. Both show the basins alone, without the handles or the orbit, and record the roots, view, cap, palette and evaluator version.
+**Sharing.** **Copy link** saves the roots, their ends, the orbit start, cap, palette, view, duration and [Make physical](#where-basins-meet)'s settings over your notebook's study, never the budget or the playback position. **Export image** saves a PNG of the basins at 1 to 4 times the page, computed afresh with every start final; **Export MP4 video** or **Export animated WebP** saves the motion, each frame computed at its own resolution (up to 1500 × 1140) within the view's budget. Both show the basins alone, without the handles or the orbit, and record the roots, view, cap, palette and evaluator version.
 
 ## Recursive geometry
 

@@ -2,7 +2,7 @@
 // triangles under a low light, where its slopes show, and one line followed
 // from the curve to its center of curvature or its contact with the caustic
 // (#772). A line-density relief is seen the same way, with a section across it
-// (#774, Crowded.tsx), as are an iterated map's visits (#789, VisitView.tsx), an engraving that rises in order with one member
+// (#774, Crowded.tsx), as are an iterated map's visits (#789, VisitView.tsx) and Newton basins (#790, BasinView.tsx), an engraving that rises in order with one member
 // followed instead (#775), and a packing that rises by generation with one
 // circle (#777). A pursuit that climbs in time is followed by its clock, every
 // pursuer at once (#786), and so are a vector field's lines, seed by seed (#787). The
@@ -80,6 +80,8 @@ import {
   turnTrack,
   type TurnReport,
 } from "./turns";
+import { basinAlong, basinSection } from "./basins";
+import { outcomeMap } from "./outcomes";
 import { placeAlong, visitSection } from "./visits";
 import type { PlanarSolid } from "./model";
 import "../paths/paths.css";
@@ -99,6 +101,7 @@ export type TiltedSolid = Pick<
   | "climb"
   | "density"
   | "visits"
+  | "basins"
   | "colors"
   | "radius"
 >;
@@ -142,8 +145,8 @@ export function useTilted(home = opening) {
   // The layer a pre-colored print is stopped at (#770), counted from 1; 0 is
   // the whole print.
   const [layer, setLayer] = useState(0);
-  // The way a line-density relief's section runs (#774), or a map's visits' (#789), in
-  // degrees.
+  // The way a line-density relief's section runs (#774), or a map's visits' (#789) or Newton basins' (#790),
+  // in degrees.
   const [section, setSection] = useState(90);
   return {
     home,
@@ -280,10 +283,10 @@ export function TiltedRelief({
   // Its width in pixels, which the dots' size is a share of.
   const [wide, setWide] = useState(0);
   const { turn, setTurn, light } = tilt;
-  // One or the other: lines that climb, or a height field. A map's visits (#789) are
+  // One or the other: lines that climb, or a height field. A map's visits (#789) or Newton basins (#790) are
   // the field, or the climb once they are cut into terraces.
-  const { climb, density, visits } = solid;
-  const field = density ?? (climb ? undefined : visits);
+  const { climb, density, visits, basins } = solid;
+  const field = density ?? (climb ? undefined : (visits ?? basins));
   const p = plotPalette(dark, scheme);
   const blend = climb ? drawnBlend(climb, tilt) : 1;
   const landing = shownLanding(climb, tilt.landing);
@@ -383,6 +386,12 @@ export function TiltedRelief({
       },
     );
   }, [solid, dark, scheme]);
+  // Newton basins tint their surface by where its starts end.
+  useEffect(() => {
+    viewer.current?.outcomes(
+      basins?.marks && !colors ? outcomeMap(basins, dark) : undefined,
+    );
+  }, [solid, dark]);
   const redraw = useRef(draw);
   redraw.current = draw;
   useEffect(draw);
@@ -400,8 +409,11 @@ export function TiltedRelief({
   // The followed line over the drawing, at the surface's own height, as the
   // viewer projects it: about the center of the solid's box.
   const crossed = useMemo(
-    () => visits && visitSection(visits, tilt.section),
-    [visits, tilt.section],
+    () =>
+      basins
+        ? basinSection(basins, tilt.section)
+        : visits && visitSection(visits, tilt.section),
+    [visits, basins, tilt.section],
   );
   const followed = useMemo(
     () =>
@@ -454,11 +466,13 @@ export function TiltedRelief({
     if (crossed) {
       // The surface along the section, and the place followed there.
       const a = (tilt.section * Math.PI) / 180;
-      const spot = ({ along, height }: (typeof crossed)[number]) => {
+      const spot = ({ along, height }: { along: number; height: number }) => {
         const u = (2 * along - 1) * solid.radius;
         return at(u * Math.cos(a), u * Math.sin(a), height);
       };
-      const place = placeAlong(crossed, tilt.place);
+      const place = basins
+        ? basinAlong(basinSection(basins, tilt.section), tilt.place)
+        : placeAlong(visitSection(visits!, tilt.section), tilt.place);
       return [
         crossed.map((p, i) => `${i ? "L" : "M"}${spot(p)}`).join(""),
         "",
@@ -619,7 +633,10 @@ export function TiltedRelief({
         className="paths-canvas"
         role="img"
         aria-busy={busy}
-        data-blur={density?.blur ?? visits?.blur}
+        data-blur={density?.blur ?? visits?.blur ?? basins?.blur}
+        data-width={basins?.width}
+        data-reading={basins?.reading}
+        data-full={basins?.reading === "steps" ? basins.full : undefined}
         data-contrast={visits?.contrast}
         aria-label={`${named ? `${named}: t` : "T"}he ${
           stale

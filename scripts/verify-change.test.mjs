@@ -598,10 +598,16 @@ test("a selected spec file or Go package missing from its report fails", async (
   const r2 = await runChange({
     ...harness(plan),
     run: fakeRun().run,
-    readGo: () => ({ ...goRecordOf(["go:engine/newton"]), native: {} }),
+    readGo: () => ({
+      ...goRecordOf(["go:engine/newton", "go:physical"]),
+      native: {},
+    }),
   });
   assert.equal(r2.failed, "test-go");
-  assert.deepEqual(r2.vanished, ["go:engine/newton (native)"]);
+  assert.deepEqual(r2.vanished, [
+    "go:engine/newton (native)",
+    "go:physical (native)",
+  ]);
   // Evidence that cannot be read fails its stage, and stops its peers.
   const r4 = await runChange({
     ...harness(plan),

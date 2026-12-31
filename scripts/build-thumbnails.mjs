@@ -476,10 +476,10 @@ async function drawNotebook(browser, port, notebook, out, recorded) {
           .getByRole("button", { name: "Return to study", exact: true })
           .click();
         await dialog.waitFor({ state: "hidden" });
-        // One whose loop evolves, or whose loom hangs, opens over its study, which
-        // closes in turn.
+        // One whose loop evolves, whose loom hangs or whose basins stand opens over
+        // its study, which closes in turn.
         const flow = page.getByRole("dialog", {
-          name: /^(Curves that smooth themselves|The complex loom)$/,
+          name: /^(Curves that smooth themselves|The complex loom|Newton basins)$/,
         });
         if (await flow.isVisible()) {
           await flow

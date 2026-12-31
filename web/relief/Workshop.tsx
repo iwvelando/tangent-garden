@@ -177,6 +177,17 @@ import {
   type Crowding,
 } from "./density";
 import { CrowdedControls, crowdedViews, useDraft } from "./Crowded";
+import { BasinControls, BasinFields, ReadingChoice } from "./BasinView";
+import { outcomeMap, tintPlaque } from "./outcomes";
+import {
+  basinHelp,
+  basinTops,
+  cutBasins,
+  openingCuts,
+  settledBasins,
+  type BasinReading,
+  type BasinSetting,
+} from "./basins";
 import { SurfaceChoice, VisitControls, VisitFields } from "./VisitView";
 import {
   settledVisits,
@@ -324,10 +335,12 @@ export function ReliefWorkshop({
   const flow = source.kind === "flow";
   // An iterated map, whose visits stand by how many there are (#789).
   const orbit = source.kind === "attractor";
+  // A polynomial, whose Newton basins stand by their borders or steps (#790).
+  const newton = source.kind === "newton";
   // A complex loom, whose two planes are a pair of panels (#784).
   const loom = source.kind === "loom" ? source : undefined;
   // The rest draw lines that may rise or crowd, or stand raised or cut.
-  const drawsLines = !loop && !implicit && !loom && !orbit;
+  const drawsLines = !loop && !implicit && !loom && !orbit && !newton;
   // One whose solver takes long keeps its worker, which keeps the loop it
   // followed: another form, size or color of it is then quick.
   const keeps = loop && !!source.loop.loop;
@@ -355,7 +368,11 @@ export function ReliefWorkshop({
               source,
               settledDiptych(
                 source,
-                settledVisits(source, s, defaultRelief(source.kind)),
+                settledVisits(
+                  source,
+                  settledBasins(source, s, defaultRelief(source.kind)),
+                  defaultRelief(source.kind),
+                ),
               ),
             ),
           ),
@@ -396,6 +413,10 @@ export function ReliefWorkshop({
   // And the terraces a map's visits last had, with their filaments (#789).
   const lastTerraces =
     useRef<Pick<VisitSetting, "terraces" | "colors">>(undefined);
+  // And those each reading of Newton basins last had (#790).
+  const lastCuts = useRef<
+    Partial<Record<BasinReading, Pick<BasinSetting, "terraces" | "colors">>>
+  >({});
   // The count of landings a smooth climb set aside, if any was chosen.
   const lastLevels = useRef<number | undefined>(undefined);
   // And its landings' filaments.
@@ -515,8 +536,8 @@ export function ReliefWorkshop({
   // Height where the lines crowd (#774): the settings in force, if they are.
   const crowding = crowdingOf(source, p);
   // Either is one surface, without lines, whose drawing follows the settings: this,
-  // and a map's visits (#789).
-  const lineless = !!crowding || orbit;
+  // a map's visits (#789) and Newton basins (#790).
+  const lineless = !!crowding || orbit || newton;
   const problem =
     (draft && fractalProblem(draft, p.treatment, p.floor)) ??
     reliefProblem(p, !!crowding, source) ??
@@ -680,7 +701,7 @@ export function ReliefWorkshop({
       lost = !tooLarge && !(e instanceof EngineError && e.field);
       setError({
         message: tooLarge
-          ? `Too large to prepare: ${message}. Choose a coarser grid step, a smaller plaque or ${draft?.kind === "recursive" ? "an earlier generation" : draft ? "fewer levels" : climbOf(source, p)?.levels ? "fewer landings" : births ? "one height" : loop ? "fewer outlines" : implicit ? "fewer levels" : loom ? "one line, or a smaller part of each plane" : orbit ? "a wider blur" : "fewer lines"}.`
+          ? `Too large to prepare: ${message}. Choose a coarser grid step, a smaller plaque or ${draft?.kind === "recursive" ? "an earlier generation" : draft ? "fewer levels" : climbOf(source, p)?.levels ? "fewer landings" : births ? "one height" : loop ? "fewer outlines" : implicit ? "fewer levels" : loom ? "one line, or a smaller part of each plane" : orbit || newton ? "a wider blur or ridge" : "fewer lines"}.`
           : message,
         field: e instanceof EngineError ? e.field : undefined,
         key: k,
@@ -801,7 +822,8 @@ export function ReliefWorkshop({
     lineless && !current && drafted ? drafted.solid : (s as PlanarSolid);
   const crowded = drawn && "density" in drawn ? drawn.density : undefined;
   const visits = drawn && "visits" in drawn ? drawn.visits : undefined;
-  const surface = crowded ?? visits;
+  const basins = drawn && "basins" in drawn ? drawn.basins : undefined;
+  const surface = crowded ?? visits ?? basins;
   const fresh = current || (!!surface && drafted?.key === key);
   // A draft on its way only lags; nothing is on its way while a field waits for
   // a value, Go has refused one, or another height is chosen.
@@ -825,7 +847,8 @@ export function ReliefWorkshop({
     !flatClimb &&
     !!flat &&
     (("density" in flat && !!flat.density) ||
-      ("visits" in flat && !!flat.visits));
+      ("visits" in flat && !!flat.visits) ||
+      ("basins" in flat && !!flat.basins));
   // A stepped relief's tops, or a pre-colored climb's landings, lowest first,
   // for the top view's inks.
   const steps = flat && "fractal" in flat ? flat.fractal.steps : undefined;
@@ -935,7 +958,9 @@ export function ReliefWorkshop({
               ? flowHelp.disk
               : orbit
                 ? visitHelp.disk
-                : reliefHelp.disk
+                : newton
+                  ? basinHelp.disk
+                  : reliefHelp.disk
         : undefined,
     );
   const profileField = (k: ProfileLength) =>
@@ -1040,6 +1065,23 @@ export function ReliefWorkshop({
         : undefined;
     tally(({ terraces: _, colors: __, ...v }) =>
       terraces ? terraced(v, lastTerraces.current) : v,
+    );
+  }
+  const settleBasins = (change: (b: BasinSetting) => BasinSetting) =>
+    update((s) => (s.basins ? { ...s, basins: change(s.basins) } : s));
+  // Each reading keeps the terraces it last had, but a count left unfinished: a ridge
+  // takes few, and steps many.
+  function cutPlane(terraces: boolean, reading = p.basins!.reading) {
+    const was = p.basins!;
+    if (terraces === (was.terraces !== undefined) && reading === was.reading)
+      return;
+    if (was.terraces !== undefined)
+      lastCuts.current[was.reading] = Number.isInteger(was.terraces)
+        ? { terraces: was.terraces, ...(was.colors && { colors: was.colors }) }
+        : undefined;
+    const cut = lastCuts.current[reading] ?? openingCuts[reading];
+    settleBasins((b) =>
+      cutBasins({ ...b, reading }, terraces ? cut : undefined),
     );
   }
   const crowd = (change: (d: Crowding) => Crowding) =>
@@ -1167,6 +1209,18 @@ export function ReliefWorkshop({
     },
     [s],
   );
+  // Where the starts of Newton basins end, over the surface from above (#790).
+  const tint = useMemo(() => {
+    const r = flat && "basins" in flat ? flat.basins : undefined;
+    if (!r?.marks || assigned) return undefined;
+    const map = outcomeMap(r, theme.dark);
+    return (
+      g: CanvasRenderingContext2D,
+      X: (x: number) => number,
+      Y: (y: number) => number,
+      k: number,
+    ) => tintPlaque(g, X, Y, k, map, flat!.radius);
+  }, [flat, assigned, theme.dark]);
   // A garden's circles the cutoff left out, faintly.
   const leftOutCircles = useCallback(
     (
@@ -1211,13 +1265,15 @@ export function ReliefWorkshop({
                   ? "The field's trajectories as the study stood when this opened. The same lines can stand by the time or by the speed along them."
                   : orbit
                     ? "The study's orbit as it stood when this opened, high where it comes often. The drawing follows the settings; prepare the solid to check and save it."
-                    : loom
-                      ? "The loom's lines and their images as they stood when this opened, one panel for each plane. Matching lines stand at matching heights."
-                      : implicit
-                        ? "The study's field as it stood when this opened. Each level stands at a height that comes from its value."
-                        : source.kind === "engraving"
-                          ? `Each of the engraving's ${source.studies.length} members becomes lines of the plaque, drawn as the 3MF file holds it; no member is left out.`
-                          : "The study's curves become lines of the plaque, drawn as the 3MF file holds it.";
+                    : newton
+                      ? "The study's roots as they stood when this opened. The surface rises where their basins meet, or where starts take longest to settle. Colors tell which root each start reaches."
+                      : loom
+                        ? "The loom's lines and their images as they stood when this opened, one panel for each plane. Matching lines stand at matching heights."
+                        : implicit
+                          ? "The study's field as it stood when this opened. Each level stands at a height that comes from its value."
+                          : source.kind === "engraving"
+                            ? `Each of the engraving's ${source.studies.length} members becomes lines of the plaque, drawn as the 3MF file holds it; no member is left out.`
+                            : "The study's curves become lines of the plaque, drawn as the 3MF file holds it.";
 
   return (
     <dialog
@@ -1399,7 +1455,7 @@ export function ReliefWorkshop({
                         "design.floor",
                         p.floor,
                         (s, v) => ({ ...s, floor: v }),
-                        orbit
+                        orbit || newton
                           ? visitHelp.floor
                           : crowding
                             ? crowdingHelp.floor
@@ -1456,6 +1512,33 @@ export function ReliefWorkshop({
                         }
                         name={(k) => label(`visits.${k}`)!}
                         onChange={tally}
+                      />
+                    )}
+                    {newton && p.basins && (
+                      <BasinFields
+                        setting={p.basins}
+                        floor={p.floor}
+                        value={(k) =>
+                          length(
+                            `basins.${k}`,
+                            p.basins![k],
+                            (s, v) => {
+                              if (!s.basins) return s;
+                              const { [k]: _, ...rest } = s.basins;
+                              return {
+                                ...s,
+                                basins:
+                                  (k === "from" || k === "full") &&
+                                  Number.isNaN(v)
+                                    ? (rest as BasinSetting)
+                                    : { ...s.basins, [k]: v },
+                              };
+                            },
+                            basinHelp[k],
+                          )
+                        }
+                        name={(k) => label(`basins.${k}`)!}
+                        onChange={settleBasins}
                       />
                     )}
                     {loom && hung && (
@@ -2090,8 +2173,10 @@ export function ReliefWorkshop({
                               {p.disk
                                 ? "A disk of the study's plane, in its units."
                                 : drawn?.automatic
-                                  ? `The whole drawing: center (${readout(drawn.disk.x, 4)}, ${readout(drawn.disk.y, 4)}), radius ${readout(drawn.disk.radius, 4)}.`
-                                  : "Empty: the whole drawing."}
+                                  ? `${newton ? "The study's view" : "The whole drawing"}: center (${readout(drawn.disk.x, 4)}, ${readout(drawn.disk.y, 4)}), radius ${readout(drawn.disk.radius, 4)}.`
+                                  : newton
+                                    ? "Empty: the study's view."
+                                    : "Empty: the whole drawing."}
                             </p>
                           </details>
                         )}
@@ -2229,11 +2314,13 @@ export function ReliefWorkshop({
                         "grid",
                         p.grid,
                         optional("grid"),
-                        orbit
-                          ? visitHelp.grid
-                          : crowding
-                            ? crowdingHelp.grid
-                            : reliefHelp.grid,
+                        newton
+                          ? basinHelp.grid
+                          : orbit
+                            ? visitHelp.grid
+                            : crowding
+                              ? crowdingHelp.grid
+                              : reliefHelp.grid,
                       ),
                     ])}
                     <div className="animation-buttons">
@@ -2349,7 +2436,8 @@ export function ReliefWorkshop({
                   </section>
                   {s &&
                     (("density" in s && s.density) ||
-                    ("visits" in s && s.visits) ? (
+                    ("visits" in s && s.visits) ||
+                    ("basins" in s && s.basins) ? (
                       <SurfaceReport
                         solid={s as PlanarSolid}
                         prepared={prepared!}
@@ -2472,7 +2560,7 @@ export function ReliefWorkshop({
                             ? fieldMarks
                             : climb?.loom
                               ? marks
-                              : leftOutCircles
+                              : (tint ?? leftOutCircles)
                         }
                         dark={theme.dark}
                         scheme={theme.scheme}
@@ -2557,7 +2645,11 @@ export function ReliefWorkshop({
                     </div>
                   )}
                   {surface && !behind && !sideways && !detail && (
-                    <div className={orbit ? "keyhole-toggles" : undefined}>
+                    <div
+                      className={
+                        orbit || newton ? "keyhole-toggles" : undefined
+                      }
+                    >
                       <div
                         className="keyhole-faces"
                         role="group"
@@ -2580,6 +2672,23 @@ export function ReliefWorkshop({
                           terraced={p.visits.terraces !== undefined}
                           onChoose={cut}
                         />
+                      )}
+                      {newton && p.basins && (
+                        <>
+                          <ReadingChoice
+                            reading={p.basins.reading}
+                            onChoose={(reading) =>
+                              cutPlane(
+                                p.basins!.terraces !== undefined,
+                                reading,
+                              )
+                            }
+                          />
+                          <SurfaceChoice
+                            terraced={p.basins.terraces !== undefined}
+                            onChoose={(on) => cutPlane(on)}
+                          />
+                        </>
                       )}
                     </div>
                   )}
@@ -2813,6 +2922,17 @@ export function ReliefWorkshop({
                       dark={theme.dark}
                       scheme={theme.scheme}
                     />
+                  ) : basins && p.basins && !detail ? (
+                    <BasinControls
+                      solid={drawn}
+                      tilt={tilt}
+                      setting={p.basins}
+                      onChange={(change) =>
+                        settleBasins((b) => ({ ...b, ...change }))
+                      }
+                      dark={theme.dark}
+                      scheme={theme.scheme}
+                    />
                   ) : tilted ? (
                     <TiltedControls
                       solid={s as PlanarSolid}
@@ -2944,7 +3064,8 @@ function memberTops(s: PlanarSolid) {
   return `Members stand by their values, from ${memberName(s, first)} at ${readout(first.top)} mm to ${readout(last.value)} at ${readout(last.top)} mm${c.landings ? `, on ${plural(c.landings.length, "landing")}` : ""}.${gone ? ` ${count(gone)} of them ${gone === 1 ? "draws" : "draw"} nothing, and ${gone === 1 ? "its step stays" : "their steps stay"} empty.` : ""}${low.length ? ` The ${low.length > 1 ? low.join(" and the ") : low[0]}${which} at ${readout(c.low)} mm.` : ""} The floor's top is at ${readout(s.levels.Rest)} mm.`;
 }
 
-// The report of a line-density relief (#774) or a map's visits (#789): a surface with
+// The report of a line-density relief (#774), a map's visits (#789) or Newton basins
+// (#790): a surface with
 // no lines of its own to count, clip or keep apart.
 function SurfaceReport({
   solid: s,
@@ -2956,7 +3077,8 @@ function SurfaceReport({
   stale: boolean;
 }) {
   const r = s.density,
-    visits = s.visits;
+    visits = s.visits,
+    basins = s.basins;
   const size = [0, 1, 2].map((k) => s.mesh.max[k] - s.mesh.min[k]);
   return (
     <section
@@ -2976,7 +3098,14 @@ function SurfaceReport({
         {plural(s.mesh.components, "body", "bodies")}.{" "}
         {visits
           ? visitTops(visits, s.levels.Rest, s.top!, s.climb?.landings?.length)
-          : `The surface rises from the floor's top at ${readout(s.levels.Rest)} mm to ${readout(s.top!, 5)} mm, highest where ${plural(r!.drawn, "construction line")} ${r!.drawn === 1 ? "runs" : "crowd"}.`}
+          : basins
+            ? basinTops(
+                basins,
+                s.levels.Rest,
+                s.top!,
+                s.climb?.landings?.length,
+              )
+            : `The surface rises from the floor's top at ${readout(s.levels.Rest)} mm to ${readout(s.top!, 5)} mm, highest where ${plural(r!.drawn, "construction line")} ${r!.drawn === 1 ? "runs" : "crowd"}.`}
       </p>
       {s.colors && <ColorPlan colors={s.colors} what="landing" />}
       <PlaqueChecks
@@ -3003,7 +3132,9 @@ function SurfaceReport({
         <p className="note">
           {visits
             ? `${plural(visits.counted, "visit")} counted in bins ${readout(visits.bin, 3)} mm wide`
-            : `${plural(r!.lines, "line")} integrated`}
+            : basins
+              ? `${plural(basins.samples, "start")} followed, ${readout(basins.spacing, 2)} mm apart${basins.borders ? `, ${plural(basins.borders, "border point")} found` : ""}`
+              : `${plural(r!.lines, "line")} integrated`}
           , {count(s.stats.nodes)} field nodes, {count(s.stats.vertices)}{" "}
           vertices, {count(s.stats.triangles)} triangles,{" "}
           {count(s.stats.pairTests)} triangle-pair tests. Prepared in{" "}

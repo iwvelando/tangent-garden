@@ -236,13 +236,20 @@ test("an isolated calculation reaches its area, its spec and the catalogs", () =
   assert.ok(plan.capabilities.some((c) => c.name === "area recursive"));
 });
 
-test("an isolated Go calculation runs its package and every browser spec", () => {
-  // engine/newton is imported only by cmd/wasm, so its own tests are the
-  // only Go tests that build it; the engine reaches every page.
+test("a Go calculation few use runs their packages and every browser spec", () => {
+  // engine/newton is imported only by cmd/wasm and physical (#790), so their
+  // tests and its own build it; the engine reaches every page.
   const plan = planOf([m("engine/newton/newton.go")]);
   assert.equal(plan.full, null);
-  has(plan, "go:engine/newton", "check:wasm", "check:vet", "check:build");
-  assert.equal(count(plan, "go"), 1);
+  has(
+    plan,
+    "go:engine/newton",
+    "go:physical",
+    "check:wasm",
+    "check:vet",
+    "check:build",
+  );
+  assert.equal(count(plan, "go"), 2);
   assert.equal(count(plan, "chromium"), plan.inventory.chromium);
   assert.equal(count(plan, "webkit"), plan.inventory.webkit);
   assert.ok(obligations(plan).includes("numerical"));
@@ -3195,6 +3202,7 @@ const settingsModules = [
   "web/lace/eye.ts",
   "web/lace/grade.ts",
   "web/lace/physical.ts",
+  "web/relief/basins.ts",
   "web/relief/births.ts",
   "web/relief/climb.ts",
   "web/relief/colors.ts",

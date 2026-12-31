@@ -46,7 +46,11 @@ export function useDraft(
   const follow = async () => {
     const client = worker.current;
     const { request, key } = asked.current;
-    if (!client || busy.current || !(request?.density || request?.visits))
+    if (
+      !client ||
+      busy.current ||
+      !(request?.density || request?.visits || request?.basins)
+    )
       return;
     busy.current = true;
     try {
@@ -56,6 +60,7 @@ export function useDraft(
           density: { ...request.density, draft: true },
         }),
         ...(request.visits && { visits: { ...request.visits, draft: true } }),
+        ...(request.basins && { basins: { ...request.basins, draft: true } }),
       });
       if (worker.current !== client) return;
       setDraft({ key, solid: result });
