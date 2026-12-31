@@ -592,6 +592,24 @@ func TestBasinsInTerraces(t *testing.T) {
 	if z, _ := heightsOf(builtBasins(t, q).Solid)(0); z != 1.6 {
 		t.Fatalf("root 1 stands at %g", z)
 	}
+	// The section stands where the solid does, on the bare floor past the border too, and
+	// islands too small to print are gone.
+	r := s.BasinReport
+	n, floor := len(r.Sections)/visitTurns/basinValues, 0
+	for i := range n {
+		x := complex(60*(2*float64(i)/float64(n-1)-1), 0)
+		if math.Abs(real(x)) > 57.5 && math.Abs(real(x)) < 60 {
+			if z, _ := at(x); z != 1.6 || r.Sections[basinValues*i+3] != z {
+				t.Fatalf("at %v: %g high, told %g", x, z, r.Sections[basinValues*i+3])
+			}
+			floor++
+		}
+	}
+	fine := *q.Basins
+	fine.Blur, q.Basins, q.Disk = 1, &fine, nil
+	if r := builtBasins(t, q).BasinReport; floor < 4 || r.Removed < 5 || r.Filled < 5 || !(r.Changed > 0) || r.Changed > .02 {
+		t.Fatalf("%d places past the border; %d islands, %d pits, %g of the plaque", floor, r.Removed, r.Filled, r.Changed)
+	}
 	ridge := basinsRequest(rootsAt(-1, 1), Basins{Reading: ReadBorders, High: 4, Width: 6, Terraces: 2})
 	s = builtBasins(t, ridge)
 	top := heightsOf(s.Solid)
@@ -608,6 +626,36 @@ func TestBasinsInTerraces(t *testing.T) {
 		if z, _ := top(x); math.Abs(z-(1.6+2*math.Floor(share*2+.5))) > 1e-9 {
 			t.Fatalf("%g mm from the border: %g high, a share of %g", real(x), z, share)
 		}
+	}
+}
+
+// Where no place needs full height's steps the solid ends lower, and says so.
+func TestBasinsUnderFullHeight(t *testing.T) {
+	s := builtBasins(t, basinsRequest(rootsAt(unityRoots(3)...), Basins{Reading: ReadSteps, High: 6, Blur: 2, Full: 60}))
+	if want := 1.6 + 6*s.BasinReport.Peak/60; math.Abs(s.Top-want) > 1e-9 || s.Top > 5 || math.Abs(s.Mesh.Max[2]-want) > .02 {
+		t.Fatalf("the top is told at %g, stands at %g, want %g", s.Top, s.Mesh.Max[2], want)
+	}
+}
+
+// Starts past the evaluator's own range are followed no further, and told as undecided.
+func TestBasinsPastTheEvaluatorsRange(t *testing.T) {
+	q := basinsRequest(rootsAt(unityRoots(3)...), Basins{Reading: ReadSteps, High: 6, Blur: 2})
+	q.Disk = &PlanarDisk{X: 4, Radius: 8}
+	o, err := q.Basins.field(&q, 60, 57, .5, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	past := 0
+	for k, c := range o.field.Class {
+		x, _ := o.field.place(o.field.At(k%o.field.Side, k/o.field.Side))
+		if far := x > 12; far != (c == newton.Pending) {
+			t.Fatalf("at x = %g: %v", x, c)
+		} else if far {
+			past++
+		}
+	}
+	if s := builtBasins(t, q); past == 0 || !(s.BasinReport.Undecided > 0) {
+		t.Fatalf("%d starts past the range, %g told", past, s.BasinReport.Undecided)
 	}
 }
 
