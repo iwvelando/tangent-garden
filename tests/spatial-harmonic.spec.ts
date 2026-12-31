@@ -452,7 +452,8 @@ test("the chain moves between representative samples, as play, scrub and resume 
   page,
 }) => {
   await chainOnly(page);
-  await page.getByLabel("Duration (seconds)").fill("5");
+  // Long, so playback cannot end before a click on Pause (#963).
+  await page.getByLabel("Duration (seconds)").fill("120");
   await page
     .getByRole("button", { name: "Play animation", exact: true })
     .click();

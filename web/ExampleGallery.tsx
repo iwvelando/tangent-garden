@@ -436,7 +436,18 @@ export function ExampleGallery({
         className="gallery"
         aria-labelledby={`${currentId}-title`}
         onClose={() => {
+          // This waits for a frame, and the reader may have moved on by now
+          // (#976): a gallery opened again stays, and so does the focus.
+          if (dialog.current?.open) return;
           setOpen(false);
+          const at = document.activeElement;
+          if (
+            at &&
+            at !== document.body &&
+            at !== trigger.current &&
+            !dialog.current?.contains(at)
+          )
+            return;
           quiet.quiet();
           trigger.current?.focus();
         }}

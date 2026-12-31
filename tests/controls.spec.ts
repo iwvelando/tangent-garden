@@ -767,3 +767,30 @@ test("menus opened by a tap move focus quietly, and by keyboard with a ring", as
     await page.keyboard.press("Escape");
   }
 });
+
+// Closing gives the button focus at once, so a second Enter reopens the gallery
+// before the first closing's event arrives, which must not empty it (#976).
+test("the examples reopened by a second Enter keep their cards", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse notebook examples" }).click();
+  const gallery = page.getByRole("dialog", { name: "Notebook examples" });
+  await gallery.locator('[data-example="1"]').focus();
+  await gallery.evaluate(async (dialog) => {
+    const closed = new Promise((done) =>
+      dialog.addEventListener("close", done, { once: true }),
+    );
+    for (let press = 0; press < 2; press++)
+      (document.activeElement as HTMLElement).click();
+    await closed;
+    await new Promise((done) => requestAnimationFrame(done));
+  });
+  await expect(gallery).toBeVisible();
+  await expect(gallery.locator('[data-example="1"]')).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(gallery).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Browse notebook examples" }),
+  ).toBeFocused();
+});
