@@ -288,14 +288,20 @@ test("a logarithm brings its contrast, and terraces their filaments, on whole la
   await expect(field(d, "Contrast (light)")).toHaveValue("5");
 });
 
-test("a paused motion prints the plane it shows, and its link opens that one", async ({
+test("a paused motion prints the surface, light and plane it shows, and its link opens those", async ({
   page,
   context,
 }) => {
   test.setTimeout(120_000);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await watch(page);
-  await link(page, having());
+  const moving = having();
+  moving.animation.tracks = [
+    ...moving.animation.tracks,
+    { target: "surfaceC", from: "1.5", to: "1.4" },
+    { target: "n2", from: "1.5", to: "1.6" },
+  ];
+  await link(page, moving);
   await expect(entry(page)).toBeEnabled({ timeout: 30_000 });
   await page
     .getByRole("button", { name: /^Play\b/ })
@@ -311,17 +317,26 @@ test("a paused motion prints the plane it shows, and its link opens that one", a
     .click();
   const d = await enter(page);
   await prepared(d);
-  const at = (await requests(page))[0].source.receiver.rays.receiver.at;
+  const { surface, rays } = (await requests(page))[0].source.receiver;
+  const at = rays.receiver.at;
   expect(at).toBeLessThan(-1.9);
   expect(at).toBeGreaterThan(-2.05);
+  expect(surface.c).toBeLessThan(1.5);
+  expect(surface.c).toBeGreaterThan(1.4);
+  expect(rays.n2).toBeGreaterThan(1.5);
+  expect(rays.n2).toBeLessThan(1.6);
   const saved = await copied(page, d);
   expect(saved.config.rays.receiver).toMatchObject({ at, refine: 2 });
+  expect(saved.config.surface.c).toBe(surface.c);
+  expect(saved.config.rays.n2).toBe(rays.n2);
   expect(saved.lightPhysical!.open).toBe(true);
   // The study itself stays where it was.
   await d.getByRole("button", { name: "Return to study" }).click();
   await expect(d).toHaveCount(0);
   const kept = await copied(page, page);
   expect(kept.config.rays.receiver.at).toBe(-1.9);
+  expect(kept.config.surface.c).toBe(1.5);
+  expect(kept.config.rays.n2).toBe(1.5);
   expect(kept.lightPhysical).not.toHaveProperty("open");
 });
 
