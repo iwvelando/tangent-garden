@@ -437,6 +437,16 @@ export function ExampleGallery({
         aria-labelledby={`${currentId}-title`}
         onClose={() => {
           setOpen(false);
+          // This waits for a frame, so on a busy page the reader may have moved
+          // on by now, and keeps the focus (#976).
+          const at = document.activeElement;
+          if (
+            at &&
+            at !== document.body &&
+            at !== trigger.current &&
+            !dialog.current?.contains(at)
+          )
+            return;
           quiet.quiet();
           trigger.current?.focus();
         }}

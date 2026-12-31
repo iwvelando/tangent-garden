@@ -98,7 +98,9 @@ for (const camera of ["hold", "current", "follow", "fit"])
     await page
       .getByLabel("Animation camera", { exact: true })
       .selectOption(camera);
-    await page.getByLabel("Duration (seconds)").fill("5");
+    // Long, so playback cannot end before a click on Pause or Stop, which waits
+    // for several slow frames on CI (#963).
+    await page.getByLabel("Duration (seconds)").fill("120");
     const base = await config(page);
     await page.locator("#spatial-artwork").focus();
     await page.keyboard.press("+");

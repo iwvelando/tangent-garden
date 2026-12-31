@@ -1978,6 +1978,39 @@ for (const [width, height] of [
     expect(ring.x + ring.width + 5).toBeLessThanOrEqual(box.x + box.width);
   });
 
+// The dialog's close event waits for a frame, which a page drawing a heavy study
+// can hold back until the reader has moved on (#976). Focus returns to the button
+// only if nobody has taken it since: Safari doesn't give it back by itself, the
+// button having had no focus from the click.
+test("closing the examples gives focus back, but never takes it from where the reader went", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const browse = page.getByRole("button", { name: "Browse notebook examples" });
+  const gallery = page.getByRole("dialog", { name: "Notebook examples" });
+  for (const leave of [false, true]) {
+    await browse.click();
+    await expect(gallery).toBeVisible();
+    await gallery.evaluate(async (dialog, leave) => {
+      const closed = new Promise((done) =>
+        dialog.addEventListener("close", done, { once: true }),
+      );
+      dialog.querySelector<HTMLElement>('[data-example="1"]')!.click();
+      if (leave)
+        document
+          .querySelector<HTMLElement>('button[aria-label="Color scheme"]')!
+          .focus();
+      await closed;
+      await new Promise((done) => requestAnimationFrame(done));
+    }, leave);
+    await expect(
+      leave
+        ? page.getByRole("button", { name: "Color scheme", exact: true })
+        : browse,
+    ).toBeFocused();
+  }
+});
+
 test("journey pointer and keyboard navigation restore focus without Safari rings", async ({
   page,
 }) => {
