@@ -329,10 +329,11 @@ type apartInput struct {
 	origin     [2]float64
 }
 
-// MaxSeparate is the most strands printed separately: routes and fits
-// are evidenced for the three bodies of an orbit, and the search tries
-// every order.
-const MaxSeparate = 3
+// MaxSeparate is the most strands printed separately: with the disk, as many
+// pieces as the workshop's drawing can pose along their routes (web/paths/
+// viewer.ts, motion). The search itself goes further: eight wound strands took
+// 4 s, and its distance tests are counted against a ceiling of their own.
+const MaxSeparate = 15
 
 // checkTogether refuses more strands than MaxSeparate, and a group that names fewer than two members, a
 // member the print does not keep, or a member already in a group.

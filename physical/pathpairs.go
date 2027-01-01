@@ -1,6 +1,10 @@
 package physical
 
-import "math"
+import (
+	"cmp"
+	"math"
+	"slices"
+)
 
 // segmentDistance is the least distance between segments p1q1 and p2q2
 // and the closest points on each (Ericson, Real-Time Collision Detection,
@@ -190,6 +194,11 @@ func scanPairsUntil(ms []*member, reach, sep float64, lim PathLimits, stop func(
 		}
 	}
 	return out, nil
+}
+
+// nearestFirst puts the nearest pairs first.
+func nearestFirst(pairs []nearPair) {
+	slices.SortFunc(pairs, func(a, b nearPair) int { return cmp.Compare(a.d, b.d) })
 }
 
 // markers keeps up to 64 of the pairs that fail a bound, at least spread

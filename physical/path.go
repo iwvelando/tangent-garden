@@ -74,7 +74,7 @@ type PathSolidRequest struct {
 // a spatial study's base curve (kind "spatial", one member), a
 // stereographic weave's complete circles (kind "weave", one member each),
 // a vector field's integrated trajectories (kind "flight", one member per
-// seed), or world-space polylines another source sampled (kind "polyline", one
+// seed), a spatial pursuit's paths (kind "chase", one member per pursuer), or world-space polylines another source sampled (kind "polyline", one
 // member each). Omit leaves out the members with these IDs; an ID the
 // source does not have leaves out nothing. Provenance is the consumer's
 // own record of what the source holds and how it was sampled: a JSON
@@ -88,6 +88,9 @@ type PathSource struct {
 	// Flight is a vector field's trajectories over an interval, replayed
 	// from this request whenever it is built.
 	Flight *engine3.FlightRequest `json:"flight,omitempty"`
+	// Chase is a spatial pursuit's paths over an interval, replayed as a
+	// flight is.
+	Chase *ChaseSource `json:"chase,omitempty"`
 	// Framework is a 4D dual pair's projected framework.
 	Framework *FrameworkSource `json:"framework,omitempty"`
 	// Family is one curve at each of a shape parameter's values (kind
@@ -200,14 +203,18 @@ type MemberReport struct {
 	Component int  `json:"component"`
 }
 
-// ComponentReport is one piece of the mesh and what it holds.
+// ComponentReport is one piece of the mesh and what it holds. Joint marks the
+// part made of several paths' last turns, where they meet: it holds no member
+// of its own.
 type ComponentReport struct {
 	Members []int   `json:"members"`
 	Base    bool    `json:"base"`
 	Volume  float64 `json:"volume"`
+	Joint   bool    `json:"joint,omitempty"`
 }
 
-// FlightReport is one replayed trajectory: its seed, numbered from 1, the
+// FlightReport is one replayed trajectory, or one pursuer's path: its seed, or
+// its place in the chase, numbered from 1, the
 // interval printed, how the whole run ended and whether the interval reaches
 // that, and the solver's own error in millimeters. Parts is the time past
 // which that error passes the path error, the interval's end if it never
@@ -290,8 +297,11 @@ type PathSolid struct {
 	Framework *FrameworkReport `json:"framework,omitempty"`
 	// Family is what a family source became.
 	Family *FamilyReport `json:"family,omitempty"`
-	// Flights are a field's trajectories as they were replayed, one per
-	// member, and Stand how they stand on the disk, an estimate.
+	// Chase is what a pursuit's paths became.
+	Chase *PathChase `json:"chase,omitempty"`
+	// Flights are a field's trajectories, or a chase's paths, as they were
+	// replayed, one per member, and Stand how they stand on the disk, an
+	// estimate.
 	Flights []FlightReport `json:"flights,omitempty"`
 	Stand   *StandReport   `json:"stand,omitempty"`
 	members []*member

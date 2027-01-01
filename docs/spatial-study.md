@@ -109,6 +109,8 @@ Each pursuer runs straight at the next, the last at the first, at its own speed.
 
 **A crown chasing six shadows** gives every pursuer on an alternating high/low hexagon its own tangent ribbon. Each path casts a separate shadow onto the horizontal floor. Play reveals the six ribbons and their shadows together; **Face-on views beside the drawing** shows all six projected spirals directly.
 
+**A whirlpool of eight pursuers** starts four high and four low on a circle. They come level, then wind together in one plane. It is made to be [printed](#make-a-chase-physical).
+
 ## Surfaces and their centers of curvature
 
 A surface bends by different amounts in different directions. At each point the most and least it bends are its principal curvatures κ₁ and κ₂, and their centers lie on the normal line, at distances 1/κ₁ and 1/κ₂. As the point moves, those centers sweep two focal sheets. Choose **Spatial definition · Surface patch** and a surface. Its normal lines, offset and focal sheets are drawn in their own layers, with the first focal sheet in rust and the second in slate. A surface is not a curve, so the curve constructions give way to its own controls.
@@ -435,7 +437,7 @@ The examples gallery's **Rolling solids** family opens the oloid over your study
 
 ## Make physical
 
-**Make physical…**, beside the exports, opens a workshop over the study for a torus knot, a parametric curve or a harmonic curve, for a [vector field's trajectories](#make-a-flight-physical), for a [finite engraving's members](#make-an-engraving-physical), for a [surface or level set](#make-a-surface-physical), over [three bodies in space](#three-bodies-in-space) for their paths, over the [Menger construction](#make-a-recursive-solid-physical), and over the [rolling oloid](#make-the-oloid-physical). The study stays beneath it unchanged, and **Return to study** goes back to it. The workshop prints base curves only: constructions, layers and the camera stay in the notebook. The curve is frozen as the workshop opens. A pursuit is not offered. In the examples gallery, **3D printable** lists every example whose curve, surface or level set Make physical accepts; the report says whether it validates and what it needs. ([Definitions and checks](mathematics.md#printable-spatial-paths).)
+**Make physical…**, beside the exports, opens a workshop over the study for a torus knot, a parametric curve or a harmonic curve, for a [vector field's trajectories](#make-a-flight-physical), for a [pursuit's paths](#make-a-chase-physical), for a [finite engraving's members](#make-an-engraving-physical), for a [surface or level set](#make-a-surface-physical), over [three bodies in space](#three-bodies-in-space) for their paths, over the [Menger construction](#make-a-recursive-solid-physical), and over the [rolling oloid](#make-the-oloid-physical). The study stays beneath it unchanged, and **Return to study** goes back to it. The workshop prints base curves only: constructions, layers and the camera stay in the notebook. The curve is frozen as the workshop opens. In the examples gallery, **3D printable** lists every example whose curve, surface or level set Make physical accepts; the report says whether it validates and what it needs. ([Definitions and checks](mathematics.md#printable-spatial-paths).)
 
 - **The sculpture.**
   - The curve becomes a tube of the chosen **Tube diameter**, scaled as one so its largest extent is the **Size**.
@@ -466,6 +468,19 @@ Over a vector field, **Make physical…** prints its trajectories. Start with **
 - **Seeds to print** keeps or leaves out whole trajectories. Two that start close together fuse if both are printed.
 - **Standing.** The disk reaches only under what it holds; turn off **Only under what it holds** to extend it under the whole piece. **Add a post** stands a rod where it stiffens the flight most, and you can move it by its time. **How it stands** estimates the sag and never stops a print.
 - **Accuracy.** The report gives the tube's distance from the replayed path, and apart from it the solver's own error. Past a certain time a chaotic path is one of many, and the report says from when.
+
+### Make a chase physical
+
+Over a pursuit, **Make physical…** prints every pursuer's path as a tube of its own, in the color the notebook draws it. Start with **A whirlpool of eight pursuers**: four paths come down and four go up, and the four that start low are its legs. ([Definitions and limits](mathematics.md#printed-chases).)
+
+- **The chase.** **Start** and **End** cut an interval from it, at most to where it stopped. If you paused the drawing partway, one click ends the print there. **Tilt** turns the piece to stand differently.
+- **Where paths end together.** Join them there into one piece, or keep every path apart. Only that common end is joined: two paths that cross earlier still fail, and are marked. Kept apart, paths that would fuse are offered the changes that each settle it: an earlier end, joining them, a thinner tube, a larger size or a pursuer left out.
+- **How they ended.** The report says whether the paths share a point, converge without reaching one, end together only in part, or stop short of each other.
+- **Following a path.** **Follow** one pursuer and the others turn pale. Move **Moment** back to see where everyone was at one time, all the way to their starts, and how near the closest two were. Choose two pursuers in the report to look between them.
+- **Pursuers to print** keeps or leaves out whole paths. The chase is still run with everyone, so the others stay as they are.
+- **Standing.** The disk, its posts and **How it stands** work as for a [flight](#make-a-flight-physical). Paths joined at the middle hold one another up.
+- **Printing them separately.** Paths kept apart that all reach the disk can print alone and glue into it, such as the whirlpool's four legs. The report gives the order and the motion, or says that none seats them.
+- **Colors and filaments.** Each path is a named part of the file, in chase order, and so is the small joint where they meet. The colors on the page are not in it: assign filaments in the slicer.
 
 ### Make an engraving physical
 

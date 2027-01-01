@@ -274,3 +274,19 @@
 .paths-follow select {
   max-width: 16rem;
 }
+/* A chase: the moment followed back to everyone's start, its readout on a line
+   of its own so that the slider keeps its width (ChasePanel.tsx). */
+.paths-moment .note {
+  margin: 0.15rem 0 0;
+  font-variant-numeric: tabular-nums;
+}
+/* Beside a turned phone's drawing the slider takes a line of its own. */
+.paths-moment .paths-assembly {
+  flex-wrap: wrap;
+}
+.paths-moment .paths-assembly input {
+  flex: 1 1 8rem;
+}
+.paths-mark.now {
+  stroke-width: 1.5;
+}

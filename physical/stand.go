@@ -236,29 +236,41 @@ func (c *chain) time(m *member, i int) float64 {
 	return math.Max(m.t[0], math.Min(m.t[len(m.t)-1], short))
 }
 
-// bend solves the chain with the posts' stiffness at their nodes: the most
-// its own weight moves a node, and the most one newton does, at its softest
-// node in its softest direction. The matrix is block tridiagonal, so one
-// pass each way gives every node's own block of the inverse.
-func (c *chain) bend(props map[int]mat6) (sag, push float64, ok bool) {
+// rest is what eliminated nodes leave their neighbor: stiffness and force.
+type rest struct {
+	k mat6
+	f [6]float64
+}
+
+func (a *rest) add(b *rest) {
+	a.k.add(&b.k)
+	for i := range a.f {
+		a.f[i] += b.f[i]
+	}
+}
+
+// at is node i's own block, with any post's stiffness there.
+func (c *chain) at(i int, props map[int]mat6) mat6 {
+	d := c.diag[i]
+	if k, found := props[i]; found {
+		d.add(&k)
+	}
+	return d
+}
+
+// held is whether anything holds the chain: the disk or a post.
+func (c *chain) held(props map[int]mat6) bool {
+	return len(props) > 0 || slices.Contains(c.hold, true)
+}
+
+// sweep eliminates the chain's nodes toward its last one, or back toward its
+// first, and returns what each node gains from those before it. tip is what the
+// last node already has from the chains joined to it there.
+func (c *chain) sweep(back bool, props map[int]mat6, tip *rest) ([]rest, bool) {
 	n := len(c.p)
-	if len(props) == 0 && !slices.Contains(c.hold, true) {
-		return 0, 0, false
-	}
-	at := func(i int) mat6 {
-		d := c.diag[i]
-		if k, found := props[i]; found {
-			d.add(&k)
-		}
-		return d
-	}
 	// carry eliminates one node into its neighbor: its remaining block and
 	// force d, f, and the block b from it to the neighbor. It returns what
 	// the neighbor gains.
-	type rest struct {
-		k mat6
-		f [6]float64
-	}
 	carry := func(d mat6, f [6]float64, b *mat6) (rest, bool) {
 		rhs := make([]float64, 42)
 		for i := range 6 {
@@ -285,42 +297,70 @@ func (c *chain) bend(props map[int]mat6) (sag, push float64, ok bool) {
 		}
 		return out, true
 	}
-	sweep := func(back bool) ([]rest, bool) {
-		gain := make([]rest, n)
-		for k := range n - 1 {
-			i, j := k, k+1
-			if back {
-				i, j = n-1-k, n-2-k
-			}
-			if c.hold[i] || c.hold[j] {
-				continue
-			}
-			d, f := at(i), gain[i].f
-			d.add(&gain[i].k)
-			f[2] -= c.load[i]
-			var b mat6
-			if back {
-				for r := range 6 {
-					for q := range 6 {
-						b[6*r+q] = c.next[j][6*q+r]
-					}
-				}
-			} else {
-				b = c.next[i]
-			}
-			g, ok := carry(d, f, &b)
-			if !ok {
-				// Nothing holds the piece on this side: it adds nothing but
-				// its force, which the other pass still finds by its own
-				// elimination. A free end's own beam moves rigidly.
-				return nil, false
-			}
-			gain[j] = g
-		}
-		return gain, true
+	gain := make([]rest, n)
+	if back && tip != nil {
+		gain[n-1] = *tip
 	}
-	left, ok1 := sweep(false)
-	right, ok2 := sweep(true)
+	for k := range n - 1 {
+		i, j := k, k+1
+		if back {
+			i, j = n-1-k, n-2-k
+		}
+		if c.hold[i] || c.hold[j] {
+			continue
+		}
+		d, f := c.at(i, props), gain[i].f
+		d.add(&gain[i].k)
+		f[2] -= c.load[i]
+		var b mat6
+		if back {
+			for r := range 6 {
+				for q := range 6 {
+					b[6*r+q] = c.next[j][6*q+r]
+				}
+			}
+		} else {
+			b = c.next[i]
+		}
+		g, ok := carry(d, f, &b)
+		if !ok {
+			// Nothing holds the piece on this side: it adds nothing but
+			// its force, which the other pass still finds by its own
+			// elimination. A free end's own beam moves rigidly.
+			return nil, false
+		}
+		gain[j] = g
+	}
+	return gain, true
+}
+
+// lean is the whole chain as its last node feels it: the stiffness and the force
+// that everything before it leaves there.
+func (c *chain) lean(props map[int]mat6) (rest, bool) {
+	gain, ok := c.sweep(false, props, nil)
+	if !ok {
+		return rest{}, false
+	}
+	n := len(c.p) - 1
+	out := gain[n]
+	d := c.at(n, props)
+	out.k.add(&d)
+	out.f[2] -= c.load[n]
+	return out, true
+}
+
+// bend solves the chain with the posts' stiffness at their nodes, and tip's at
+// its last where other chains are joined to it: the most its own weight moves a
+// node, and the most one newton does, at its softest node in its softest
+// direction. The matrix is block tridiagonal, so one pass each way gives every
+// node's own block of the inverse.
+func (c *chain) bend(props map[int]mat6, tip *rest) (sag, push float64, ok bool) {
+	n := len(c.p)
+	if tip == nil && !c.held(props) {
+		return 0, 0, false
+	}
+	left, ok1 := c.sweep(false, props, nil)
+	right, ok2 := c.sweep(true, props, tip)
 	if !ok1 || !ok2 {
 		return 0, 0, false
 	}
@@ -328,7 +368,7 @@ func (c *chain) bend(props map[int]mat6) (sag, push float64, ok bool) {
 		if c.hold[i] {
 			continue
 		}
-		d, f := at(i), left[i].f
+		d, f := c.at(i, props), left[i].f
 		d.add(&left[i].k)
 		d.add(&right[i].k)
 		for k := range 6 {
@@ -371,14 +411,79 @@ func greatest3(m [6]float64) float64 {
 type stand struct {
 	chains []*chain
 	top, r float64
+	// group holds the chains rigidly joined at their last nodes, itself
+	// included, for each chain.
+	group [][]int
 }
 
-func newStand(ms []*member, r float64, on seat) *stand {
+// newStand is the members' beams. ends are the pairs joined at their last
+// ends: what joins them is taken as rigid and no size at all.
+func newStand(ms []*member, r float64, on seat, ends [][2]int) *stand {
 	st := &stand{top: on.top, r: r}
-	for _, m := range ms {
+	for k, m := range ms {
 		st.chains = append(st.chains, newChain(m, r, on))
+		st.group = append(st.group, []int{k})
+	}
+	for _, e := range ends {
+		if slices.Contains(st.group[e[0]], e[1]) {
+			continue
+		}
+		both := slices.Concat(st.group[e[0]], st.group[e[1]])
+		slices.Sort(both)
+		for _, k := range both {
+			st.group[k] = both
+		}
 	}
 	return st
+}
+
+// bends solves the chains joined to chain k, with the given chains and posts:
+// each one's sag and push by its index, and whether anything holds them.
+func (st *stand) bends(k int, chains []*chain, posts []standingPost) (sag, push map[int]float64, ok bool) {
+	of := st.group[k]
+	sag, push = map[int]float64{}, map[int]float64{}
+	if len(of) == 1 {
+		sag[k], push[k], ok = chains[k].bend(st.props(k, posts), nil)
+		return sag, push, ok
+	}
+	last := func(c *chain) int { return len(c.p) - 1 }
+	props := map[int]map[int]mat6{}
+	gripped := false
+	for _, i := range of {
+		props[i] = st.props(i, posts)
+		ok = ok || chains[i].held(props[i])
+		gripped = gripped || chains[i].hold[last(chains[i])]
+	}
+	if !ok {
+		return sag, push, false
+	}
+	leans := map[int]rest{}
+	for _, i := range of {
+		if gripped && !chains[i].hold[last(chains[i])] {
+			// One end in the disk holds them all.
+			c := *chains[i]
+			c.hold = slices.Clone(c.hold)
+			c.hold[last(&c)] = true
+			chains = slices.Clone(chains)
+			chains[i] = &c
+		}
+		if leans[i], ok = chains[i].lean(props[i]); !ok {
+			return sag, push, false
+		}
+	}
+	for _, i := range of {
+		var tip rest
+		for _, j := range of {
+			if j != i {
+				l := leans[j]
+				tip.add(&l)
+			}
+		}
+		if sag[i], push[i], ok = chains[i].bend(props[i], &tip); !ok {
+			return sag, push, false
+		}
+	}
+	return sag, push, true
 }
 
 // props are member k's posts as stiffness at its nodes.
@@ -397,14 +502,20 @@ func (st *stand) props(k int, posts []standingPost) map[int]mat6 {
 
 func (st *stand) report(posts []standingPost) *StandReport {
 	out := &StandReport{Posts: len(posts), Loose: []int{}}
-	for k, c := range st.chains {
-		sag, push, ok := c.bend(st.props(k, posts))
-		if !ok {
-			out.Loose = append(out.Loose, k)
+	for k := range st.chains {
+		if st.group[k][0] != k {
 			continue
 		}
-		out.Sag, out.Push = math.Max(out.Sag, sag), math.Max(out.Push, push)
+		sag, push, ok := st.bends(k, st.chains, posts)
+		if !ok {
+			out.Loose = append(out.Loose, st.group[k]...)
+			continue
+		}
+		for _, i := range st.group[k] {
+			out.Sag, out.Push = math.Max(out.Sag, sag[i]), math.Max(out.Push, push[i])
+		}
 	}
+	slices.Sort(out.Loose)
 	return out
 }
 
@@ -439,7 +550,7 @@ func (s *StandReport) item(ms []*member, r float64, fused bool) CheckItem {
 		if len(s.Loose) > 1 {
 			ci.Detail = fmt.Sprintf("%d curves stand on nothing: neither the disk nor a post holds them", len(s.Loose))
 		}
-		ci.Hint = "Add a post under it, tilt the flight, or print it as a loose piece."
+		ci.Hint = "Add a post under it, tilt the piece, or print it as a loose piece."
 	}
 	return ci
 }
@@ -470,17 +581,26 @@ func SuggestPost(q PathSolidRequest, lim PathLimits) (*PostSuggestion, error) {
 	if err != nil {
 		return nil, err
 	}
-	st := newStand(ms, r, seatOf(ms, q))
+	ends, err := q.endsJoined(ms, lim)
+	if err != nil {
+		return nil, err
+	}
+	st := newStand(ms, r, seatOf(ms, q), ends)
 	was := st.report(now)
 	out := &PostSuggestion{Before: was.Push}
 	only := -1
 	if len(was.Loose) > 0 {
 		out.Before, only = 0, was.Loose[0]
 	}
-	// Each strand's own stiffness is unchanged by a post under another.
+	// A strand's stiffness is unchanged by a post under one it is not joined to.
 	each := make([]float64, len(ms))
-	for k, ch := range st.chains {
-		_, each[k], _ = ch.bend(st.props(k, now))
+	for k := range st.chains {
+		if st.group[k][0] == k {
+			_, push, _ := st.bends(k, st.chains, now)
+			for i, v := range push {
+				each[i] = v
+			}
+		}
 	}
 	// pushed is the softest place with the posts standing: the smaller disk
 	// grows to reach a post, and may then grip a strand it did not.
@@ -489,19 +609,34 @@ func SuggestPost(q PathSolidRequest, lim PathLimits) (*PostSuggestion, error) {
 		if q.Base.Feet {
 			on = seatOf(ms, tried)
 		}
+		chains := slices.Clone(st.chains)
+		moved := make([]bool, len(chains))
+		moved[k] = true
 		for j, ch := range st.chains {
-			now := *ch
 			if q.Base.Feet {
-				now.hold = ch.grip(ms[j], on)
+				c := *ch
+				c.hold = ch.grip(ms[j], on)
+				chains[j], moved[j] = &c, moved[j] || !slices.Equal(c.hold, ch.hold)
 			}
-			push := each[j]
-			if j == k || !slices.Equal(now.hold, ch.hold) {
-				var ok bool
-				if _, push, ok = now.bend(st.props(j, posts)); !ok && j == k {
+		}
+		for j, of := range st.group {
+			if of[0] != j {
+				continue
+			}
+			own := slices.Contains(of, k)
+			if slices.ContainsFunc(of, func(i int) bool { return moved[i] }) {
+				_, push, ok := st.bends(j, chains, posts)
+				if !ok && own {
 					return 0, false
 				}
+				for _, i := range of {
+					out = math.Max(out, push[i])
+				}
+				continue
 			}
-			out = math.Max(out, push)
+			for _, i := range of {
+				out = math.Max(out, each[i])
+			}
 		}
 		return out, true
 	}

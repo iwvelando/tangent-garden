@@ -356,7 +356,7 @@ const printSheet = (
   },
 });
 
-// The printed flights (#793): a tube sunk half its width into a disk under only
+// The printed flights (#793) and chases (#795): a tube sunk half its width into a disk under only
 // what it holds, a millimeter of disk left below.
 const flown = (
   settings: Pick<PathPhysical, "size" | "diameter" | "flight" | "posts">,
@@ -7343,6 +7343,46 @@ export const spatialPresets: {
       size: 160,
       diameter: 7,
       flight: { start: 0, end: 2 * Math.PI, tilt: [0, 0] },
+    }),
+  },
+  // Eight equal pursuers on a zigzag crown, four of them low. An eighth of a turn
+  // with a reflection carries each to the next, so their heights fall off as the
+  // seventh power of their distance to the axis, nearly, and they wind together in
+  // one plane: the low four are the legs of what the others fall into.
+  {
+    name: "A whirlpool of eight pursuers",
+    detail:
+      "Four fall and four climb, each running at the next until all eight wind together: made to be printed",
+    view: printView(0.35, -1, 0.95),
+    config: {
+      ...base,
+      format: "pursuit",
+      construction: "none",
+      allPaths: true,
+      samples: 1600,
+      lines: 24,
+      pursuit: {
+        pursuers: [
+          [1, 0],
+          [Math.SQRT1_2, Math.SQRT1_2],
+          [0, 1],
+          [-Math.SQRT1_2, Math.SQRT1_2],
+          [-1, 0],
+          [-Math.SQRT1_2, -Math.SQRT1_2],
+          [0, -1],
+          [Math.SQRT1_2, -Math.SQRT1_2],
+        ].map(([x, y], k) => ({ x, y, z: k % 2 ? -1.2 : 1.2, speed: 1 })),
+        capture: 0.005,
+        min: 0,
+        max: 3.3,
+      },
+    },
+    layers: { polygons: false },
+    flight: revealInPlace,
+    physical: flown({
+      size: 180,
+      diameter: 5,
+      flight: { start: 0, end: 3.216455, tilt: [0, 0], meet: "join" },
     }),
   },
 ];

@@ -524,9 +524,13 @@ func (rs *routeSearch) assemble(pieces []routePiece) Assembly {
 	// order returns removals emptying left, or the smallest set of pieces
 	// it got stuck at.
 	var order func(left uint32) ([]AssemblyStep, uint32)
+	dead := map[uint32]uint32{}
 	order = func(left uint32) ([]AssemblyStep, uint32) {
 		if left == 0 {
 			return nil, 0
+		}
+		if at, ok := dead[left]; ok {
+			return nil, at
 		}
 		stuck := left
 		for i := range pieces {
@@ -545,6 +549,7 @@ func (rs *routeSearch) assemble(pieces []routePiece) Assembly {
 				stuck = at
 			}
 		}
+		dead[left] = stuck
 		return nil, stuck
 	}
 	removed, stuck := order(1<<len(pieces) - 1)

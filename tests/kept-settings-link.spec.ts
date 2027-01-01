@@ -68,6 +68,9 @@ const cassini = presets.findIndex(
 );
 const surface = spatialPresets.findIndex((p) => studySurface(p.config));
 const flown = spatialPresets.findIndex((p) => p.name === "Two Wings of Chaos");
+const chased = spatialPresets.findIndex(
+  (p) => p.name === "A whirlpool of eight pursuers",
+);
 const engraved = spatialPresets.findIndex((p) => p.name === "A knot remembers");
 const lit = spatialPresets.findIndex((p) => receivesLight(p.config));
 const contour = contourSettings(
@@ -247,6 +250,17 @@ const groups: [
     "3d",
     (physical) => ({ ...spatialPreset(flown), physical }),
     spatialPresets[flown].physical!,
+  ],
+  // A printed chase's interval and disk, its paths apart and separate (#795).
+  [
+    "physical",
+    "3d",
+    (physical) => ({ ...spatialPreset(chased), physical }),
+    {
+      ...spatialPresets[chased].physical!,
+      flight: { ...spatialPresets[chased].physical!.flight!, meet: "apart" },
+      separate: { fit: 0.15, end: 0.2 },
+    },
   ],
   // A printed engraving's members, ties and disk (#796).
   [

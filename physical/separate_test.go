@@ -439,13 +439,17 @@ func TestSeparateRefusals(t *testing.T) {
 			q.Separate.Together = [][]string{{"body/1", "body/2"}, {"body/2", "body/3"}}
 		}},
 		{"separate", func(q *PathSolidRequest) {
-			pl := q.Sources[0].Polylines
-			extra := pl[0]
-			extra.ID, extra.Points = "body/4", nil
-			for _, p := range pl[0].Points {
-				extra.Points = append(extra.Points, [3]float64{p[0] + 50, p[1], p[2]})
+			// One more than the drawing can pose with the disk.
+			pl := slices.Clone(q.Sources[0].Polylines)
+			for k := len(pl); k <= MaxSeparate; k++ {
+				extra := pl[0]
+				extra.ID, extra.Points = fmt.Sprintf("body/%d", k+1), nil
+				for _, p := range pl[0].Points {
+					extra.Points = append(extra.Points, [3]float64{p[0] + 50*float64(k), p[1], p[2]})
+				}
+				pl = append(pl, extra)
 			}
-			q.Sources[0].Polylines = append(slices.Clone(pl), extra)
+			q.Sources[0].Polylines = pl
 		}},
 	}
 	for _, c := range cases {

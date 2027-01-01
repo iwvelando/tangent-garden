@@ -744,8 +744,11 @@ func levelsText(names []string) string {
 
 func listed(names []string) string {
 	n := len(names)
-	if n < 2 {
-		return fmt.Sprint(names)
+	if n == 0 {
+		return ""
+	}
+	if n == 1 {
+		return names[0]
 	}
 	out := names[0]
 	for _, s := range names[1 : n-1] {

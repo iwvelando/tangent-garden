@@ -57,6 +57,8 @@ type worldPath struct {
 	knots []float64
 	// flight is an integrated member's own, for its solver's error.
 	flight *engine3.Flight
+	// chase is a pursuer's own, shared by every path of it.
+	chase *engine3.Chase
 	// A framework's member: its plan and index among its members.
 	frame *frameworkPlan
 	index int
@@ -192,7 +194,7 @@ func worldPaths(q PathSolidRequest, used *int, lim PathLimits) ([]worldPath, []P
 		case src.Kind == "flight" && src.Flight != nil:
 			flights, err := src.Flight.Flights(func(k int) bool { return !slices.Contains(src.Omit, flightID(k)) })
 			if err != nil {
-				return nil, nil, flightError(i, err)
+				return nil, nil, replayError(i, "flight", err)
 			}
 			// The seeds left out are offered all the same.
 			for k := range src.Flight.Field.Seeds {
@@ -203,6 +205,11 @@ func worldPaths(q PathSolidRequest, used *int, lim PathLimits) ([]worldPath, []P
 					}
 				}
 				paths = append(paths, w)
+			}
+		case src.Kind == "chase" && src.Chase != nil:
+			var err error
+			if paths, err = chasePaths(i, src); err != nil {
+				return nil, nil, err
 			}
 		case src.Kind == "weave" && src.Weave != nil:
 			circles, cut, err := engine4.WeaveCircles(*src.Weave)
@@ -233,7 +240,7 @@ func worldPaths(q PathSolidRequest, used *int, lim PathLimits) ([]worldPath, []P
 				return nil, nil, limitError{"centerline samples"}
 			}
 		default:
-			return nil, nil, &FieldError{prefix + ".kind", "A source is a spatial study's curve, a vector field's trajectories, a stereographic weave, polylines, a 4D framework or a family of curves."}
+			return nil, nil, &FieldError{prefix + ".kind", "A source is a spatial study's curve, a vector field's trajectories, a pursuit's paths, a stereographic weave, polylines, a 4D framework or a family of curves."}
 		}
 		report := PathSourceReport{Kind: src.Kind, Members: []string{}, Labels: []string{}, Omitted: []string{}, Clipped: clipped, Family: slots}
 		omit := map[string]bool{}
@@ -592,10 +599,16 @@ func (m *member) segment(i int) (vec3, vec3) {
 }
 
 // minRadius is the least sampled radius of curvature.
-func (m *member) minRadius() float64 {
+func (m *member) minRadius() float64 { return m.minRadiusBut(nil) }
+
+// minRadiusBut is minRadius, without the samples that end one of the chords
+// named.
+func (m *member) minRadiusBut(chords map[int]bool) float64 {
 	k := 0.
-	for _, v := range m.kappa {
-		k = math.Max(k, v)
+	for i, v := range m.kappa {
+		if !chords[i] && !(i > 0 && chords[i-1]) {
+			k = math.Max(k, v)
+		}
 	}
 	return 1 / k
 }

@@ -82,6 +82,55 @@ func TimeWithin(t float64, digits int, up bool) string {
 	return text
 }
 
+// printedInterval is the interval asked for of a run from min to max, all of it
+// where both ends are 0, once its ends and the tilt are checked.
+func printedInterval(lo, hi, min, max float64, tilt [2]float64) (float64, float64, error) {
+	if lo == 0 && hi == 0 {
+		lo, hi = min, max
+	}
+	if !finite(lo) || lo < min || lo >= max {
+		return 0, 0, fieldErr("start", "Start must be at least the run's own start, t = %s, and before its end.", TimeWithin(min, 8, true))
+	}
+	if !finite(hi) || hi <= lo {
+		return 0, 0, fieldErr("end", "End must come after the start.")
+	}
+	if hi > max {
+		return 0, 0, fieldErr("end", "End must be at most the run's own end, t = %s.", TimeWithin(max, 8, false))
+	}
+	for i, d := range tilt {
+		if !finite(d) || math.Abs(d) > 360 {
+			return 0, 0, fieldErr(fmt.Sprintf("tilt.%d", i), "Tilt must be within ±360°.")
+		}
+	}
+	return lo, hi, nil
+}
+
+// compare measures the solver's own error: the largest distance between the
+// path a and a finer solution b up to top, at 4,097 equal times of the interval
+// and at the given ones.
+func (f *Flight) compare(a, b func(t float64) (Vec3, bool), top float64, steps []float64) bool {
+	apart := func(t float64) bool {
+		p, oka := a(t)
+		q, okb := b(t)
+		if oka && okb {
+			f.Solver = math.Max(f.Solver, p.sub(q).norm())
+		}
+		return oka && okb
+	}
+	for i := 0; i <= 4096; i++ {
+		if t := math.Min(top, f.Lo+(f.Hi-f.Lo)*float64(i)/4096); t >= f.Lo && !apart(t) {
+			return false
+		}
+		f.drift = append(f.drift, f.Solver)
+	}
+	for _, t := range steps {
+		if t >= f.Lo && t <= top && !apart(t) {
+			return false
+		}
+	}
+	return true
+}
+
 // stopped says where a trajectory ended, for a refusal.
 func stopped(reason string) string {
 	switch reason {
@@ -110,24 +159,9 @@ func (q FlightRequest) Flights(keep func(seed int) bool) ([]Flight, error) {
 	if err != nil {
 		return nil, err
 	}
-	lo, hi := q.Start, q.End
-	if lo == 0 && hi == 0 {
-		lo, hi = q.Field.Min, q.Field.Max
-	}
-	latest := func(t float64) string { return TimeWithin(t, 8, false) }
-	if !finite(lo) || lo < q.Field.Min || lo >= q.Field.Max {
-		return nil, fieldErr("start", "Start must be at least the run's own start, t = %s, and before its end.", TimeWithin(q.Field.Min, 8, true))
-	}
-	if !finite(hi) || hi <= lo {
-		return nil, fieldErr("end", "End must come after the start.")
-	}
-	if hi > q.Field.Max {
-		return nil, fieldErr("end", "End must be at most the run's own end, t = %s.", latest(q.Field.Max))
-	}
-	for i, d := range q.Tilt {
-		if !finite(d) || math.Abs(d) > 360 {
-			return nil, fieldErr(fmt.Sprintf("tilt.%d", i), "Tilt must be within ±360°.")
-		}
+	lo, hi, err := printedInterval(q.Start, q.End, q.Field.Min, q.Field.Max, q.Tilt)
+	if err != nil {
+		return nil, err
 	}
 	tilt := flightTilt(q.Tilt)
 	var out []Flight
@@ -140,7 +174,7 @@ func (q FlightRequest) Flights(keep func(seed int) bool) ([]Flight, error) {
 		}
 		r := newTrajectory(field.system(), seed, q.Field.Min, q.Field.Max, q.Field.Escape, fieldTolerance)
 		if hi > r.End {
-			return nil, fieldErr("end", "Seed %d stopped at t = %s, %s. End there or sooner, or leave the seed out.", k+1, latest(r.End), stopped(r.reason))
+			return nil, fieldErr("end", "Seed %d stopped at t = %s, %s. End there or sooner, or leave the seed out.", k+1, TimeWithin(r.End, 8, false), stopped(r.reason))
 		}
 		at := r.evaluation(field, q.Field.Max-q.Field.Min)
 		f := Flight{Seed: k, Lo: lo, Hi: hi, Final: hi == r.End, Known: hi, Stop: TrajectoryEnd{Time: r.End, Reason: r.reason, Steps: max(0, r.Steps())}}
@@ -159,30 +193,8 @@ func (q FlightRequest) Flights(keep func(seed int) bool) ([]Flight, error) {
 		if finer.reason == "exhausted" {
 			f.Known = math.Max(lo, math.Min(hi, finer.End))
 		}
-		top := math.Min(hi, finer.End)
-		apart := func(t float64) error {
-			a, oka := r.at(t)
-			b, okb := finer.at(t)
-			if !oka || !okb {
-				return fmt.Errorf("seed %d has no state at t = %s", k+1, latest(t))
-			}
-			f.Solver = math.Max(f.Solver, a.sub(b).norm())
-			return nil
-		}
-		for i := 0; i <= 4096; i++ {
-			if t := math.Min(top, lo+(hi-lo)*float64(i)/4096); t >= lo {
-				if err := apart(t); err != nil {
-					return nil, err
-				}
-			}
-			f.drift = append(f.drift, f.Solver)
-		}
-		for _, t := range r.Ts {
-			if t >= lo && t <= top {
-				if err := apart(t); err != nil {
-					return nil, err
-				}
-			}
+		if !f.compare(r.at, finer.at, math.Min(hi, finer.End), r.Ts) {
+			return nil, fmt.Errorf("seed %d has no state where its solutions are compared", k+1)
 		}
 		f.Knots = []float64{lo}
 		for i := 8; i < len(r.Ts); i += 8 {

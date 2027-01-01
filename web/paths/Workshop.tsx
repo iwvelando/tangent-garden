@@ -41,10 +41,19 @@ import { useTheme } from "../useTheme";
 import type { PathWorkshopEntry } from "./Context";
 import { assemblyAbove, assemblyMotions, assemblySteps } from "./assembly";
 import {
+  chaseHelp,
+  chaseLabel,
+  chaseMoment,
+  pursuerId,
+  pursuerInk,
+} from "./chase";
+import { ChaseGaps, ChaseMomentField } from "./ChasePanel";
+import {
   flightBase,
   flightHelp,
   flightLabel,
   seedId,
+  seedLabel,
   withDiameter,
   withRemedy,
   withStretch,
@@ -115,6 +124,8 @@ const openingFamily: Turn = { yaw: 0.5, pitch: 0.6, zoom: 1 };
 // A flight opens from lower down and to the left, where both of the Lorenz
 // piece's wings face the reader.
 const openingRun: Turn = { yaw: -0.8, pitch: 0.45, zoom: 1 };
+// A chase opens a little above its summit, every path apart from the next.
+const openingPursuit: Turn = { yaw: 0.5, pitch: 0.6, zoom: 1 };
 const statusText: Record<CheckItem["status"], string> = {
   pass: "Passes",
   fail: "Fails",
@@ -188,12 +199,22 @@ export function PathWorkshop({
   const framework = entry.framework;
   // A vector field's trajectories, replayed over an interval of their run.
   const run = entry.run;
-  const home = run ? openingRun : entry.family ? openingFamily : opening;
+  // A pursuit's paths are a run too, replayed whole, that may meet at its end.
+  const chase = run?.chase;
+  const pathId = chase ? pursuerId : seedId;
+  const home = chase
+    ? openingPursuit
+    : run
+      ? openingRun
+      : entry.family
+        ? openingFamily
+        : opening;
   // A braid's height is time, and a flight stands on its disk: both are drawn
   // standing, as they print.
   const upright = history?.dimension === 2 || !!run || !!entry.family;
   // A field's label: the path settings', then the history's.
   const labelOf = (field: string) =>
+    (chase && chaseLabel(field)) ||
     (run && flightLabel(field)) ||
     (entry.family && familyLabel(field, entry.family)) ||
     (history && field === "sources.0.omit"
@@ -210,6 +231,9 @@ export function PathWorkshop({
   // two neighbors looked between, whose gap is marked at seen. Never saved.
   const [focus, setFocus] = useState<string[]>([]);
   const [seen, setSeen] = useState<FamilyGap>();
+  // How far along its interval a chase is followed: 1 is its end, where nobody
+  // is marked. Never saved.
+  const [moment, setMoment] = useState(1);
   const [prepared, setPrepared] = useState<Prepared>();
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState("");
@@ -606,10 +630,21 @@ export function PathWorkshop({
     axes[1],
     palette.probe,
   ];
-  const inkOf = (component: number) =>
-    solid?.components[component]?.base
-      ? palette.line
-      : inks[component % inks.length];
+  // A chase's paths keep the inks the notebook draws them in, whoever is left
+  // out: drawing alone, which no file carries.
+  const pathInk = (id: string) =>
+    pursuerInk(
+      Number(id.split("/")[1]) - 1,
+      run!.ends.length,
+      theme.dark,
+      theme.scheme,
+    );
+  const inkOf = (component: number) => {
+    const part = solid?.components[component];
+    if (part?.base || part?.joint) return palette.line;
+    const path = chase && solid?.members.find((m) => m.component === component);
+    return path ? pathInk(path.id) : inks[component % inks.length];
+  };
   // With members followed, their pieces in the first inks and the rest pale.
   const followed = focus.map((id) => componentOf(solid, id));
   const followInks = [palette.derived, palette.base];
@@ -618,8 +653,8 @@ export function PathWorkshop({
   ) as [number, number, number];
   const drawnInk = (component: number) => {
     if (!followed.length) return rgb(inkOf(component));
-    const ink = followInks[followed.indexOf(component)];
-    return ink ? rgb(ink) : pale;
+    const at = followed.indexOf(component);
+    return at < 0 ? pale : rgb(chase ? inkOf(component) : followInks[at]);
   };
   const subject = useMemo(
     () =>
@@ -707,14 +742,34 @@ export function PathWorkshop({
           },
         ]
       : [];
-    return [...solid.markers, ...made, ...gap].map((m) => {
+    // Everyone at the moment followed, in their own inks.
+    const now =
+      solid.chase && moment < 1
+        ? chaseMoment(solid.chase, moment, solid.settings.diameter)
+            .places.map((at, i) => ({
+              kind: "now",
+              at,
+              members: [i, i],
+              detail: solid.members[i].label,
+              ink: pathInk(solid.members[i].id),
+            }))
+            .filter(
+              (_, i) => !focus.length || focus.includes(solid.members[i].id),
+            )
+        : [];
+    return [
+      ...solid.markers.map((m) => ({ ...m, ink: undefined })),
+      ...made.map((m) => ({ ...m, ink: undefined })),
+      ...gap.map((m) => ({ ...m, ink: undefined })),
+      ...now,
+    ].map((m) => {
       const p = [0, 1, 2].map((k) => m.at[k] - c[k]);
       const dot = (a: number[]) => a[0] * p[0] + a[1] * p[1] + a[2] * p[2];
       const x = (dot(b.right) * s) / Math.max(aspect, 1),
         y = dot(b.up) * s * Math.min(aspect, 1);
       return { ...m, x: ((x + 1) / 2) * 100, y: ((1 - y) / 2) * 100 };
     });
-  }, [solid, turn, upright, seen]);
+  }, [solid, turn, upright, seen, moment, focus, theme.dark, theme.scheme]);
 
   // The detail's region over the drawing, its frame raised for an assembly
   // drawn above it.
@@ -791,8 +846,8 @@ export function PathWorkshop({
       }
     : run
       ? {
-          members: run.ends.map((_, i) => seedId(i)),
-          labels: run.ends.map((_, i) => `Seed ${i + 1}`),
+          members: run.ends.map((_, i) => pathId(i)),
+          labels: run.ends.map((_, i) => seedLabel(pathId(i))),
           clipped: [] as string[],
         }
       : family
@@ -808,7 +863,9 @@ export function PathWorkshop({
   const printed = family
     ? familyLabel("sources.0.omit", family)!
     : run
-      ? "Seeds to print"
+      ? chase
+        ? "Pursuers to print"
+        : "Seeds to print"
       : history
         ? "Bodies to print"
         : "Pieces to print";
@@ -858,7 +915,9 @@ export function PathWorkshop({
         title={
           <>
             {run
-              ? "A printable flight"
+              ? chase
+                ? "A printable chase"
+                : "A printable flight"
               : entry.family
                 ? "A printable family"
                 : framework
@@ -907,7 +966,9 @@ export function PathWorkshop({
                     {entry.family
                       ? `Each ${entry.family.noun} of the engraving becomes a tube, all at one scale. The drawing is the solid the 3MF file holds, standing as it prints.`
                       : run
-                        ? "Each trajectory over the chosen interval becomes a tube, replayed from the field and its seed. The drawing is the solid the 3MF file holds."
+                        ? chase
+                          ? "Each pursuer's path becomes a tube of its own, in its color from the study, replayed from the whole chase. The drawing is the solid the 3MF file holds; its colors are not in the file."
+                          : "Each trajectory over the chosen interval becomes a tube, replayed from the field and its seed. The drawing is the solid the 3MF file holds."
                         : framework
                           ? "The study's shadow becomes a framework: each edge a straight tube, joined only where edges meet in four dimensions. The drawing is the solid the 3MF file holds, standing as it prints."
                           : !history
@@ -923,6 +984,7 @@ export function PathWorkshop({
                   {run && settings.flight && (
                     <FlightInterval
                       run={run}
+                      ended={solid?.chase}
                       settings={settings as FlightPhysical}
                       entry={
                         length as Parameters<typeof FlightInterval>[0]["entry"]
@@ -1176,7 +1238,9 @@ export function PathWorkshop({
                           family
                             ? familyHelp.members
                             : run
-                              ? flightHelp.seeds
+                              ? chase
+                                ? chaseHelp.pursuers
+                                : flightHelp.seeds
                               : history
                                 ? historyHelp.bodies
                                 : pathHelp.pieces
@@ -1192,7 +1256,9 @@ export function PathWorkshop({
                               family
                                 ? `${family.noun === "knot" ? "Knots" : "Curves"}`
                                 : run
-                                  ? "Seeds"
+                                  ? chase
+                                    ? "Pursuers"
+                                    : "Seeds"
                                   : history
                                     ? "Bodies"
                                     : "Rings"
@@ -1201,13 +1267,17 @@ export function PathWorkshop({
                             {offered.members.map((id, i) => {
                               const kept = !omitted.has(id);
                               const component = components.get(id);
+                              const still = chase && run.resting[i];
                               return (
                                 <li key={id}>
                                   <label className="check">
                                     <input
                                       type="checkbox"
                                       checked={kept && !cannot[i]?.missing}
-                                      disabled={!!cannot[i]?.missing}
+                                      disabled={
+                                        !!cannot[i]?.missing ||
+                                        (!!still && !kept)
+                                      }
                                       onChange={(e) => {
                                         const next = new Set(omitted);
                                         if (e.currentTarget.checked)
@@ -1219,13 +1289,15 @@ export function PathWorkshop({
                                     <span
                                       className="paths-swatch"
                                       style={{
-                                        background:
-                                          component !== undefined
+                                        background: chase
+                                          ? pathInk(id)
+                                          : component !== undefined
                                             ? inkOf(component)
                                             : "transparent",
                                       }}
                                     />
                                     {offered.labels[i]}
+                                    {still && ": never moves"}
                                     {cannot[i]?.missing &&
                                       `: ${cannot[i].missing}`}
                                     {cannot[i]?.repeat &&
@@ -1363,8 +1435,9 @@ export function PathWorkshop({
                             help={flightHelp.feet}
                           />
                         )}
-                        {run && (
+                        {run && !(chase && settings.separate) && (
                           <FlightPosts
+                            chase={!!chase}
                             settings={settings as FlightPhysical}
                             entry={
                               length as Parameters<
@@ -1378,17 +1451,24 @@ export function PathWorkshop({
                             onAdd={() => void ask("post")}
                           />
                         )}
-                        {history?.dimension === 2 && (
+                        {(history?.dimension === 2 ||
+                          (chase && settings.flight?.meet === "apart")) && (
                           <CheckSetting
-                            label="Print trajectories separately"
-                            topic="printing trajectories separately"
+                            label={
+                              chase
+                                ? "Print paths separately"
+                                : "Print trajectories separately"
+                            }
+                            topic={`printing ${chase ? "paths" : "trajectories"} separately`}
                             checked={!!settings.separate}
                             onChange={(on) =>
                               update(({ separate: _, ...s }) =>
                                 on ? { ...s, separate: defaultSeparate() } : s,
                               )
                             }
-                            help={pathHelp.separate}
+                            help={
+                              chase ? chaseHelp.separate : pathHelp.separate
+                            }
                           />
                         )}
                         {settings.separate && (
@@ -1417,7 +1497,9 @@ export function PathWorkshop({
                               <p className="note">
                                 {settings.separate.together
                                   .map((id) =>
-                                    bodyLabel(Number(id.split("/")[1]) - 1),
+                                    chase
+                                      ? seedLabel(id)
+                                      : bodyLabel(Number(id.split("/")[1]) - 1),
                                   )
                                   .join(" and ")}{" "}
                                 print together on one foot.{" "}
@@ -1623,11 +1705,13 @@ export function PathWorkshop({
                         ? "Each piece is its own object, standing on its foot as it prints; supports are the slicer's."
                         : family
                           ? `The file is the solid drawn, each separate ${family.noun} a part named by its number and value. Supports are the slicer's.`
-                          : run
-                            ? "The file is the solid drawn, with the field, its seeds and every setting. Supports are the slicer's."
-                            : framework
-                              ? "The file is the solid drawn, with its settings and its provenance: the joints where edges meet in four dimensions and, apart from them, any made for printing. Supports are the slicer's."
-                              : "The file is the solid drawn, with its settings; orientation and supports are the slicer's."}
+                          : chase
+                            ? "The file is the solid drawn, each pursuer's path and their joint a named part, with the chase and every setting. Filaments and supports are the slicer's."
+                            : run
+                              ? "The file is the solid drawn, with the field, its seeds and every setting. Supports are the slicer's."
+                              : framework
+                                ? "The file is the solid drawn, with its settings and its provenance: the joints where edges meet in four dimensions and, apart from them, any made for printing. Supports are the slicer's."
+                                : "The file is the solid drawn, with its settings; orientation and supports are the slicer's."}
                     </p>
                   </section>
                   {solid && (
@@ -1653,7 +1737,7 @@ export function PathWorkshop({
                         ;{" "}
                         {history
                           ? `${plural(solid.members.length, "path")} at ${readout(solid.scale, 4)} mm per length unit`
-                          : `${plural(solid.members.length, framework ? "edge" : (family?.noun ?? "curve"))} at ${readout(solid.scale, 4)} mm per unit of the study`}
+                          : `${plural(solid.members.length, framework ? "edge" : chase ? "path" : (family?.noun ?? "curve"))} at ${readout(solid.scale, 4)} mm per unit of the study`}
                         .
                         {solid.excluded.length > 0 &&
                           ` ${plural(solid.excluded.length, "ring")} the window clips ${solid.excluded.length === 1 ? "is" : "are"} left out.`}
@@ -1677,6 +1761,14 @@ export function PathWorkshop({
                         />
                       )}
                       {solid.flights && <FlightReport solid={solid} />}
+                      {solid.chase && (
+                        <ChaseGaps
+                          report={solid.chase}
+                          clearance={solid.settings.clearance}
+                          seen={seen?.ids ?? []}
+                          onLook={look}
+                        />
+                      )}
                       {entry.family && solid.family && (
                         <FamilyGaps
                           report={solid.family}
@@ -1762,7 +1854,9 @@ export function PathWorkshop({
                             : framework
                               ? "Edges"
                               : run
-                                ? "Trajectories"
+                                ? chase
+                                  ? "Paths"
+                                  : "Trajectories"
                                 : family?.noun === "knot"
                                   ? "Knots"
                                   : "Curves"}
@@ -1914,17 +2008,21 @@ export function PathWorkshop({
                         />
                       )}
                       {marks.map((m, i) => (
-                        <circle
+                        <ellipse
                           key={i}
                           cx={m.x}
                           cy={m.y}
-                          r={1.4}
+                          // The drawing is 4:3: a pursuer's own mark is round.
+                          rx={m.ink ? 1.05 : 1.4}
+                          ry={1.4}
                           className={`paths-mark ${m.kind}`}
                           style={{
-                            stroke:
-                              m.kind === "bend" ||
-                              m.kind === "made" ||
-                              m.kind === "seen"
+                            fill: m.ink,
+                            stroke: m.ink
+                              ? palette.probe
+                              : m.kind === "bend" ||
+                                  m.kind === "made" ||
+                                  m.kind === "seen"
                                 ? palette.probe
                                 : palette.incident,
                           }}
@@ -1953,11 +2051,22 @@ export function PathWorkshop({
                                 className="paths-swatch"
                                 style={{
                                   // Two that are joined are one piece's ink.
-                                  background:
-                                    followInks[followed.indexOf(followed[i])],
+                                  background: chase
+                                    ? pathInk(id)
+                                    : followInks[followed.indexOf(followed[i])],
                                 }}
                               />
                               {solid.members.find((m) => m.id === id)?.label}
+                            </li>
+                          ))
+                        ) : chase ? (
+                          solid.members.map((m) => (
+                            <li key={m.id}>
+                              <span
+                                className="paths-swatch"
+                                style={{ background: pathInk(m.id) }}
+                              />
+                              {m.label}
                             </li>
                           ))
                         ) : solid.members.length === 1 ? (
@@ -1986,6 +2095,19 @@ export function PathWorkshop({
                               : ""}
                           </li>
                         )}
+                        {solid.components.some((c) => c.joint) && (
+                          <li>
+                            <span
+                              className="paths-swatch"
+                              style={{
+                                background: focus.length
+                                  ? `rgb(${pale.map((v) => Math.round(255 * v)).join()})`
+                                  : palette.line,
+                              }}
+                            />
+                            Joint · where the paths end together
+                          </li>
+                        )}
                         {solid.components.some((c) => c.base) && (
                           <li>
                             <span
@@ -2001,7 +2123,7 @@ export function PathWorkshop({
                               : solid.family?.ties.length
                                 ? `${solid.baseRadius > 0 ? "Base and ties" : "Ties"} · the slicer joins them to the tubes`
                                 : settings.posts?.length && run
-                                  ? "Base and posts · the slicer joins them to the tube"
+                                  ? `Base and posts · the slicer joins them to the tube${chase ? "s" : ""}`
                                   : "Base · the slicer joins the tubes sunk into it"}
                           </li>
                         )}
@@ -2038,6 +2160,40 @@ export function PathWorkshop({
                       Reset view
                     </button>
                   </div>
+                  {chase && solid?.chase && solid.members.length > 1 && (
+                    <label className="paths-assembly paths-follow">
+                      <span>Follow</span>
+                      <select
+                        aria-label="Follow"
+                        value={focus.length > 1 ? "gap" : (focus[0] ?? "")}
+                        onChange={(e) => {
+                          const id = e.currentTarget.value;
+                          setSeen(undefined);
+                          setFocus(id ? [id] : []);
+                        }}
+                      >
+                        <option value="">Every pursuer</option>
+                        {focus.length > 1 && (
+                          <option value="gap">
+                            {focus.map(seedLabel).join(" and ")}
+                          </option>
+                        )}
+                        {solid.members.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {chase && solid?.chase && !separate && (
+                    <ChaseMomentField
+                      report={solid.chase}
+                      diameter={solid.settings.diameter}
+                      moment={moment}
+                      onMoment={setMoment}
+                    />
+                  )}
                   {family && solid?.family && pieces > 1 && (
                     <label className="paths-assembly paths-follow">
                       <span>Follow</span>

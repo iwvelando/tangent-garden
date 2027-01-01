@@ -373,7 +373,7 @@ function thumbnailFiles(dir: string, slugs: string[]) {
 
 for (const [path, dir, curves, count, titles] of [
   ["/", "2d", 88, 182, presets.map((p) => p.title)],
-  ["/?study=3d", "3d", 173, 189, spatialPresets.map((p) => p.name)],
+  ["/?study=3d", "3d", 174, 190, spatialPresets.map((p) => p.name)],
   ["/?study=4d", "4d", 45, 45, tesseractPresets.map((p) => p.name)],
 ] as const)
   test(`the ${dir.toUpperCase()} gallery shows every example with a current thumbnail`, async ({

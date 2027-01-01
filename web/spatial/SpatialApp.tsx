@@ -249,6 +249,7 @@ import type { NamedView } from "../named-views";
 import { LinkNotice, ShareLink } from "../ShareLink";
 import { PathWorkshopContext } from "../paths/Context";
 import { familyEntry, openingFamily } from "../paths/family";
+import { chaseRun, openingChase } from "../paths/chase";
 import { flightRun, openingFlight, revealedTo } from "../paths/flight";
 import { SurfaceWorkshopContext } from "../surfaces/Context";
 import { ReliefWorkshopContext } from "../relief/Context";
@@ -797,13 +798,19 @@ export default function SpatialApp({
     JSON.stringify(shown.config.field) === JSON.stringify(field)
       ? shown.result.field
       : undefined;
-  // The time a paused reveal of a field has drawn to.
+  const chaseOf = (pursuit: SpatialConfig["pursuit"]) =>
+    shown &&
+    shown.config.format === "pursuit" &&
+    JSON.stringify(shown.config.pursuit) === JSON.stringify(pursuit)
+      ? shown.result.pursuit
+      : undefined;
+  // The time a paused reveal of a field or a pursuit has drawn to.
   const drawnTo = () =>
-    config.format === "field" &&
+    (config.format === "field" || config.format === "pursuit") &&
     animation?.mode === "reveal" &&
     animation.progress > 0 &&
     animation.progress < 1
-      ? revealedTo(config.field, animation.progress)
+      ? revealedTo(config[config.format], animation.progress)
       : undefined;
   // Make physical opens over the study with its curve frozen as it is;
   // returning keeps the settings with the study.
@@ -819,7 +826,13 @@ export default function SpatialApp({
     const run =
       source.kind === "flight"
         ? flightRun(source.flight.field, runOf(source.flight.field), drawnTo())
-        : undefined;
+        : source.kind === "chase"
+          ? chaseRun(
+              source.chase.pursuit,
+              chaseOf(source.chase.pursuit),
+              drawnTo(),
+            )
+          : undefined;
     pathWorkshop.begin({
       notebook: "3d",
       study: beneath,
@@ -828,7 +841,9 @@ export default function SpatialApp({
       ...(run && { run }),
       ...(family && { family }),
       settings: run
-        ? openingFlight(settings, run)
+        ? run.chase
+          ? openingChase(settings, run)
+          : openingFlight(settings, run)
         : family
           ? openingFamily(settings, family)
           : (settings ?? defaultPathPhysical("spatial")),

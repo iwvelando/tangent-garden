@@ -88,11 +88,17 @@ func (p PursuitRequest) compile() (*spatialChase, error) {
 	if err := p.validate(); err != nil {
 		return nil, err
 	}
+	return p.chase(p.Max, chaseTolerance), nil
+}
+
+// chase integrates a checked request toward hi, each step's error within the
+// tolerance.
+func (p PursuitRequest) chase(hi, tolerance float64) *spatialChase {
 	y, speeds := make([]float64, 3*len(p.Pursuers)), make([]float64, len(p.Pursuers))
 	for i, q := range p.Pursuers {
 		y[3*i], y[3*i+1], y[3*i+2], speeds[i] = q.X, q.Y, q.Z, q.Speed
 	}
-	return &spatialChase{cyclic.Run(y, 3, speeds, p.Capture, p.Min, p.Max, chaseTolerance, maxChaseSteps)}, nil
+	return &spatialChase{cyclic.Run(y, 3, speeds, p.Capture, p.Min, hi, tolerance, maxChaseSteps)}
 }
 
 // positions returns every pursuer's position at t, or nil outside the chase.

@@ -30,7 +30,7 @@ func TestStandCantilever(t *testing.T) {
 	const L, r = 100., 1.5
 	c := newChain(line(vec3{}, vec3{L, 0, 0}), r, nowhere)
 	c.hold[0] = true
-	sag, push, ok := c.bend(nil)
+	sag, push, ok := c.bend(nil, nil)
 	I := math.Pi * r * r * r * r / 4
 	w := math.Pi * r * r * standDensity * gravity
 	if want := w * L * L * L * L / 8 / standModulus / I; !ok || math.Abs(sag/want-1) > 2e-3 {
@@ -42,12 +42,12 @@ func TestStandCantilever(t *testing.T) {
 	// Turned upright it no longer sags sideways: it shortens by wL²/2EA.
 	c = newChain(line(vec3{}, vec3{0, 0, L}), r, nowhere)
 	c.hold[0] = true
-	if sag, _, _ = c.bend(nil); math.Abs(sag/(standDensity*gravity*L*L/2/standModulus)-1) > 5e-3 {
+	if sag, _, _ = c.bend(nil, nil); math.Abs(sag/(standDensity*gravity*L*L/2/standModulus)-1) > 5e-3 {
 		t.Fatalf("upright it shortens %g mm", sag)
 	}
 	// Held nowhere, there is nothing to estimate.
 	c.hold[0] = false
-	if _, _, ok := c.bend(nil); ok {
+	if _, _, ok := c.bend(nil, nil); ok {
 		t.Fatal("a loose beam was given a sag")
 	}
 }
@@ -64,7 +64,7 @@ func TestStandQuarterRing(t *testing.T) {
 	}
 	ch := newChain(line(ps...), r, nowhere)
 	ch.hold[0] = true
-	_, push, _ := ch.bend(nil)
+	_, push, _ := ch.bend(nil, nil)
 	I := math.Pi * r * r * r * r / 4
 	GJ := standModulus / (2 * (1 + standPoisson)) * 2 * I
 	want := R*R*R/standModulus/I*math.Pi/4 + R*R*R/GJ*(3*math.Pi/4-2)
@@ -131,7 +131,7 @@ func TestStandNamesALooseStrand(t *testing.T) {
 		// A post under the strand the disk holds does nothing for the other; the
 		// one proposed goes under it.
 		ms := s.members
-		if r := newStand(ms, 2.5, seatOf(ms, q)).report([]standingPost{{PathPost: PathPost{Diameter: 5}, member: 1 - high, s: 100, top: ms[1-high].along(100)}}); len(r.Loose) != 1 {
+		if r := newStand(ms, 2.5, seatOf(ms, q), nil).report([]standingPost{{PathPost: PathPost{Diameter: 5}, member: 1 - high, s: 100, top: ms[1-high].along(100)}}); len(r.Loose) != 1 {
 			t.Fatalf("a post under one strand holds the other: %+v", r)
 		}
 		p, err := SuggestPost(q, DefaultPathLimits)
@@ -217,7 +217,7 @@ func TestLongFlightIsHeldWhereItSinks(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if r := newStand(ms, 1, seatOf(ms, q)).report(nil); len(r.Loose) > 0 {
+			if r := newStand(ms, 1, seatOf(ms, q), nil).report(nil); len(r.Loose) > 0 {
 				t.Fatalf("from x = %g to t = %g it stands on nothing, with %d contacts", x, end, len(standingPlaces(ms, 1, 2)))
 			}
 		}
@@ -347,7 +347,7 @@ func TestSuggestedPosts(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			st := newStand(ms, q.Diameter/2, seatOf(ms, q))
+			st := newStand(ms, q.Diameter/2, seatOf(ms, q), nil)
 			for u := 0.01; u < 4.5; u += 0.018 {
 				posts, item, _, err := standPosts([]PathPost{{Member: "flight/1", T: u, Diameter: q.Diameter}}, ms, q.Diameter/2, q.Clearance, q.Profile.Strut)
 				if err == nil && item.Status == StatusPass {
@@ -362,4 +362,45 @@ func TestSuggestedPosts(t *testing.T) {
 		t.Fatalf("two proposed posts leave %g mm for a newton, the recipe's %g", was, own)
 	}
 	fmt.Printf("a newton: %.0f mm bare, %.1f with proposed posts at %.3f and %.3f, %.1f with the recipe's\n", bare, was, q.Posts[0].T, q.Posts[1].T, own)
+}
+
+// Two half beams joined at their last ends bend as one: a cantilever of twice
+// the length, held only at the first's start, and the free half is not loose.
+func TestStandJoinedEnds(t *testing.T) {
+	const L, r = 60., 2.
+	on := seat{at: [2]float64{0, 0}, R: 5, top: 10}
+	whole := line(vec3{0, 0, 10}, vec3{2 * L, 0, 10})
+	near, far := line(vec3{0, 0, 10}, vec3{L, 0, 10}), line(vec3{2 * L, 0, 10}, vec3{L, 0, 10})
+	one := newStand([]*member{whole}, r, on, nil).report(nil)
+	two := newStand([]*member{near, far}, r, on, [][2]int{{0, 1}}).report(nil)
+	if len(two.Loose) != 0 || math.Abs(two.Sag/one.Sag-1) > 0.02 || math.Abs(two.Push/one.Push-1) > 0.02 {
+		t.Fatalf("joined %+v, whole %+v", two, one)
+	}
+	if apart := newStand([]*member{near, far}, r, on, nil).report(nil); !slices.Equal(apart.Loose, []int{1}) {
+		t.Fatalf("apart: %+v", apart)
+	}
+	// A third arm joined there stiffens nothing but hangs from it.
+	up := line(vec3{L, 0, 10 + L}, vec3{L, 0, 10})
+	if three := newStand([]*member{near, far, up}, r, on, [][2]int{{0, 1}, {1, 2}}).report(nil); len(three.Loose) != 0 || three.Sag <= two.Sag {
+		t.Fatalf("with a third: %+v", three)
+	}
+	// With none of them on the disk, all three are loose.
+	if none := newStand([]*member{near, far, up}, r, seat{at: [2]float64{-90, 0}, R: 5, top: 10}, [][2]int{{0, 1}, {1, 2}}).report(nil); !slices.Equal(none.Loose, []int{0, 1, 2}) {
+		t.Fatalf("nothing holds them: %+v", none)
+	}
+}
+
+// A post proposed for a joined chase goes where it stiffens the whole of it.
+func TestSuggestedPostForJoinedPaths(t *testing.T) {
+	q := chaseRequest(150, 4, until(ringOf(4, math.Pi/2, math.Sqrt2/2), 0, MeetJoin))
+	got, err := SuggestPost(q, DefaultPathLimits)
+	if err != nil || got.Post == nil {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	before := build(t, q).Stand
+	q.Posts = []PathPost{*got.Post}
+	after := build(t, q)
+	if !after.Validated || len(after.Stand.Loose) != 0 || math.Abs(after.Stand.Push/got.After-1) > 1e-6 || after.Stand.Push >= 0.98*before.Push {
+		t.Fatalf("from %+v to %+v, against %+v: %v", before, after.Stand, got, failing(after))
+	}
 }
