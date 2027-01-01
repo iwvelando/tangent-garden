@@ -62,7 +62,7 @@ Clifford and de Jong attractors build ridges where orbits linger. In Newton basi
 
 ### Two Wings of Chaos
 
-Turn one frozen Lorenz flight into a sculpture. Look through the channels between turns. Compare it with a rising vortex and several colored pursuers winding toward a common destination. In a finite family of knots, follow a single member through the lattice. On a surface, let two families of lines carry one another where they really meet.
+Turn one frozen Lorenz flight into a sculpture. Look through the channels between turns. Compare it with a rising vortex and several colored pursuers winding toward a common destination. In a finite family of knots, follow a single member through the lattice.
 
 ### A line with a moving frame
 
@@ -86,7 +86,7 @@ Compare projected Clifford tori and spherical flowers as shells and as open thre
 
 ### True cuts
 
-Slide a plane through a four-ball and through a tube around a circle in four dimensions. Hold a sphere and a torus from the sweep as solid sections or open frameworks. Pair equal-sized cuts on opposite sides of the center. The same size can tell two different stories about where the plane was.
+Slide a plane through a four-ball and through a tube around a circle in four dimensions. Hold a sphere and a torus from the sweep as solid sections. Pair equal-sized cuts on opposite sides of the center. The same size can tell two different stories about where the plane was.
 
 ## Wave W — Light and collections
 
