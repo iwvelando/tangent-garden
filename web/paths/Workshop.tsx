@@ -60,7 +60,6 @@ import {
   slotId,
   slotNumber,
   slotList,
-  turnToward,
   withFamilyRemedy,
   type FamilyGap,
   type FamilyPhysical,
@@ -81,7 +80,7 @@ import {
   type PathSolid,
   type Policy,
 } from "./model";
-import { createMeshViewer, turnBasis, type Turn } from "./viewer";
+import { createMeshViewer, turnBasis, turnToward, type Turn } from "./viewer";
 import { DetailPanel, detailInks } from "../detail/DetailPanel";
 import { regionBox } from "../detail/box";
 import type { DetailRegion } from "../detail/model";

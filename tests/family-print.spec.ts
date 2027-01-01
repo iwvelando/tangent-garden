@@ -8,7 +8,6 @@ import {
   familyEntry,
   familyRemedyText,
   openingFamily,
-  turnToward,
   withFamilyRemedy,
   withTies,
   type FamilyPhysical,
@@ -19,7 +18,7 @@ import {
   pathSolidRequest,
   spatialPathSource,
 } from "../web/paths/model";
-import { turnBasis } from "../web/paths/viewer";
+import { turnBasis, turnToward } from "../web/paths/viewer";
 import { spatialPresets } from "../web/spatial/presets";
 import { presetStudy, spatialStudy } from "../web/spatial/link";
 import { spatialFamilyDefaults } from "../web/spatial/family";

@@ -19,7 +19,6 @@ import {
   type PathPhysical,
   type PathSource,
 } from "./model";
-import type { Turn } from "./viewer";
 
 export type FamilyPhysical = PathPhysical & { family: FamilyPrint };
 
@@ -220,17 +219,6 @@ export function gapText(g: FamilyGap, joined: boolean): string {
       ? `overlapping${linked}`
       : `${readout(g.gap, 3)} mm${linked}`;
 }
-
-// The turntable that looks along a direction from the solid, drawn upright
-// (viewer.ts, turnBasis): toward is where the viewer stands.
-export const turnToward = (toward: readonly number[], zoom: number): Turn => ({
-  yaw: Math.atan2(-toward[0], -toward[1]),
-  pitch: Math.max(
-    -1.55,
-    Math.min(1.55, Math.asin(Math.max(-1, Math.min(1, toward[2])))),
-  ),
-  zoom,
-});
 
 export const familyRange = (family: FamilyEntry) => {
   const [from, to] = distinctReadouts([
