@@ -54,6 +54,17 @@ import {
   type FlightRemedy,
 } from "./flight";
 import { FlightInterval, FlightPosts, FlightReport } from "./FlightPanel";
+import {
+  familyHelp,
+  familyLabel,
+  slotId,
+  slotNumber,
+  slotList,
+  withFamilyRemedy,
+  type FamilyGap,
+  type FamilyPhysical,
+} from "./family";
+import { FamilyGaps, FamilyPanel, slotLabels } from "./FamilyPanel";
 import { SeatSection } from "./SeatSection";
 import {
   defaultBase,
@@ -65,11 +76,12 @@ import {
   pathProblem,
   pathSolidRequest,
   type CheckItem,
+  type PathBase,
   type PathPhysical,
   type PathSolid,
   type Policy,
 } from "./model";
-import { createMeshViewer, turnBasis, type Turn } from "./viewer";
+import { createMeshViewer, turnBasis, turnToward, type Turn } from "./viewer";
 import { DetailPanel, detailInks } from "../detail/DetailPanel";
 import { regionBox } from "../detail/box";
 import type { DetailRegion } from "../detail/model";
@@ -98,6 +110,8 @@ import "../garden/garden.css";
 import "./paths.css";
 
 const opening: Turn = { yaw: 0.5, pitch: 0.75, zoom: 1 };
+// A family stands on its bed too, its nested knots seen from above their rims.
+const openingFamily: Turn = { yaw: 0.5, pitch: 0.6, zoom: 1 };
 // A flight opens from lower down and to the left, where both of the Lorenz
 // piece's wings face the reader.
 const openingRun: Turn = { yaw: -0.8, pitch: 0.45, zoom: 1 };
@@ -116,6 +130,12 @@ const rgb = (hex: string): [number, number, number] => [
 const printerName = (name: string) => name.split(", ")[0];
 // The checks of the solid itself, whatever the printer.
 const solidChecks = new Set(["mesh", "identity", "pieces", "volume"]);
+// A base field's value can arrive from Go after the base it was for is gone.
+const withBase = (s: Settings, change: Partial<PathBase>): Settings =>
+  s.base ? { ...s, base: { ...s.base, ...change } } : s;
+// The piece that holds a member, -1 where it did not print.
+const componentOf = (s: PathSolid | undefined, id: string) =>
+  s?.members.find((m) => m.id === id)?.component ?? -1;
 // A file name's words from the source's name.
 const slug = (s: string) =>
   s
@@ -129,6 +149,8 @@ type Prepared = {
   solid: PathSolid;
   // A history's paths, as Go sampled them for this solid.
   paths?: HistoryPaths;
+  // The settings it was prepared with.
+  about: Settings;
   wall: number;
   worker?: number;
 };
@@ -166,13 +188,14 @@ export function PathWorkshop({
   const framework = entry.framework;
   // A vector field's trajectories, replayed over an interval of their run.
   const run = entry.run;
-  const home = run ? openingRun : opening;
+  const home = run ? openingRun : entry.family ? openingFamily : opening;
   // A braid's height is time, and a flight stands on its disk: both are drawn
   // standing, as they print.
-  const upright = history?.dimension === 2 || !!run;
+  const upright = history?.dimension === 2 || !!run || !!entry.family;
   // A field's label: the path settings', then the history's.
   const labelOf = (field: string) =>
     (run && flightLabel(field)) ||
+    (entry.family && familyLabel(field, entry.family)) ||
     (history && field === "sources.0.omit"
       ? "Bodies to print"
       : (pathLabel(field) ?? (history ? historyLabels[field] : undefined)));
@@ -180,6 +203,13 @@ export function PathWorkshop({
     const { open: _, ...s } = structuredClone(entry.settings);
     return s;
   });
+  // An engraving's members, where they print rather than the study's own curve.
+  const family =
+    settings.family?.print === "members" ? entry.family : undefined;
+  // The members drawn in ink while the rest turn pale, by ID: one followed, or
+  // two neighbors looked between, whose gap is marked at seen. Never saved.
+  const [focus, setFocus] = useState<string[]>([]);
+  const [seen, setSeen] = useState<FamilyGap>();
   const [prepared, setPrepared] = useState<Prepared>();
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState("");
@@ -192,7 +222,7 @@ export function PathWorkshop({
   // read it (past the member ceiling, say), so that rings can be left out
   // before any solid is prepared.
   const [refusedSources, setRefusedSources] = useState<PathSolid["sources"]>();
-  const [turn, setTurn] = useState<Turn>(entry.run ? openingRun : opening);
+  const [turn, setTurn] = useState<Turn>(home);
   // What Go last answered about the flight, by the settings asked with, and
   // the question a reader asked that is under way. Each runs in a worker of
   // its own, the fit, asked with every solid, beside a reader's.
@@ -278,10 +308,10 @@ export function PathWorkshop({
   const request = useMemo(
     () =>
       pathSolidRequest(
-        entry.source ?? { kind: "polyline", polylines: [] },
+        family?.source ?? entry.source ?? { kind: "polyline", polylines: [] },
         settings,
       ),
-    [entry.source, settings],
+    [entry.source, family, settings],
   );
   const key = JSON.stringify(plan ? { plan, request } : request);
   const current = prepared?.key === key;
@@ -423,10 +453,15 @@ export function PathWorkshop({
       const { result, timings } = await client.pathSolid(q);
       if (id !== jobId.current) return;
       setAssembled(Infinity);
+      setSeen(undefined);
+      setFocus((f) =>
+        f.length === 1 && result.members.some((m) => m.id === f[0]) ? f : [],
+      );
       setPrepared({
         key: k,
         solid: result,
         paths,
+        about: at,
         wall: performance.now() - start,
         worker: timings?.prepare,
       });
@@ -478,16 +513,72 @@ export function PathWorkshop({
   }, [chosen]);
   // A change that drops posts waits for the entries Go is still reading, which
   // know theirs by its number.
-  const reshape = async (change: (s: FlightPhysical) => FlightPhysical) => {
+  const reshape = async <P extends Settings>(change: (s: P) => P) => {
     await Promise.allSettled([...jobs.current]);
-    setSettings((s) => change(s as FlightPhysical));
+    setSettings((s) => change(s as P));
     setPostNote("");
   };
-  const choose = async (change: (s: FlightPhysical) => FlightPhysical) => {
+  const choose = async <P extends Settings>(change: (s: P) => P) => {
     await reshape(change);
     setChosen((n) => n + 1);
   };
   const solid = prepared?.solid;
+  // One member of a family in a file of its own, at the size it has among the
+  // others: the print that leaves the rest out, prepared as it is saved.
+  async function saveMember(i: number) {
+    if (!family || blocked) return;
+    job.current?.dispose();
+    const client = new EngineClient();
+    job.current = client;
+    const id = ++jobId.current;
+    const alone = pathSolidRequest(family.source, {
+      ...settings,
+      omit: family.values.flatMap((_, k) => (k === i ? [] : [slotId(k)])),
+    });
+    const name = `${family.noun} ${i + 1}`;
+    setRunning(true);
+    setError(undefined);
+    setStatus(`Preparing ${name}…`);
+    try {
+      const { result } = await client.pathSolid(alone);
+      if (id !== jobId.current) return;
+      saveFile(
+        new Blob([result.package as BlobPart], { type: "model/3mf" }),
+        `${slug(entry.name)}-${readout(settings.size)}mm-${slug(name)}${result.validated ? "" : "-not-validated"}.3mf`,
+      );
+      setStatus(
+        result.validated
+          ? `Saved ${name} alone: every required check passes.`
+          : `Saved ${name} alone, not validated: ${result.checks
+              .filter((c) => c.required && c.status !== "pass")
+              .map((c) => c.label.toLowerCase())
+              .join(", ")}.`,
+      );
+    } catch (e) {
+      if (id !== jobId.current) return;
+      setStatus("");
+      setError({
+        message: e instanceof Error ? e.message : String(e),
+        field: e instanceof EngineError ? e.field : undefined,
+        key,
+      });
+    } finally {
+      if (id === jobId.current) {
+        setRunning(false);
+        client.dispose();
+        if (job.current === client) job.current = null;
+      }
+    }
+  }
+  // Turns the drawing to look through the gap between two neighbors.
+  const look = (g: FamilyGap) => {
+    setSeen(g);
+    setFocus([...g.ids]);
+    setTurn((t) => turnToward(g.view, t.zoom));
+    requestAnimationFrame(() =>
+      viewRef.current?.scrollIntoView({ block: "nearest" }),
+    );
+  };
   function save(piece?: number) {
     if (!solid || !current) return;
     const part =
@@ -519,6 +610,17 @@ export function PathWorkshop({
     solid?.components[component]?.base
       ? palette.line
       : inks[component % inks.length];
+  // With members followed, their pieces in the first inks and the rest pale.
+  const followed = focus.map((id) => componentOf(solid, id));
+  const followInks = [palette.derived, palette.base];
+  const pale = rgb(palette.line).map(
+    (v, k) => 0.35 * v + 0.65 * rgb(palette.bg)[k],
+  ) as [number, number, number];
+  const drawnInk = (component: number) => {
+    if (!followed.length) return rgb(inkOf(component));
+    const ink = followInks[followed.indexOf(component)];
+    return ink ? rgb(ink) : pale;
+  };
   const subject = useMemo(
     () =>
       prepared
@@ -548,12 +650,12 @@ export function PathWorkshop({
         solid.vertices,
         solid.triangles,
         solid.parts,
-        solid.components.map((_, i) => rgb(inkOf(i))),
+        solid.components.map((_, i) => drawnInk(i)),
         solid.separate?.assembly.found
           ? assemblyAbove(solid.separate, solid.mesh.max[2] - solid.mesh.min[2])
           : 0,
       );
-  }, [solid, theme.dark, theme.scheme]);
+  }, [solid, theme.dark, theme.scheme, focus]);
   const motions = useMemo(
     () => (solid ? assemblyMotions(solid, progress) : undefined),
     [solid, progress],
@@ -595,14 +697,24 @@ export function PathWorkshop({
       members: m.members,
       detail: "joined for printing",
     }));
-    return [...solid.markers, ...made].map((m) => {
+    const gap = seen
+      ? [
+          {
+            kind: "seen",
+            at: [0, 1, 2].map((k) => (seen.ends[0][k] + seen.ends[1][k]) / 2),
+            members: [...seen.members],
+            detail: "the gap looked through",
+          },
+        ]
+      : [];
+    return [...solid.markers, ...made, ...gap].map((m) => {
       const p = [0, 1, 2].map((k) => m.at[k] - c[k]);
       const dot = (a: number[]) => a[0] * p[0] + a[1] * p[1] + a[2] * p[2];
       const x = (dot(b.right) * s) / Math.max(aspect, 1),
         y = dot(b.up) * s * Math.min(aspect, 1);
       return { ...m, x: ((x + 1) / 2) * 100, y: ((1 - y) / 2) * 100 };
     });
-  }, [solid, turn, upright]);
+  }, [solid, turn, upright, seen]);
 
   // The detail's region over the drawing, its frame raised for an assembly
   // drawn above it.
@@ -669,6 +781,8 @@ export function PathWorkshop({
   // read the source: it is frozen, so the list never changes while the
   // workshop is open.
   // A history always offers its three bodies.
+  // A family's slots answer to its frozen values, so an older report's serve.
+  const slots = (solid?.sources ?? refusedSources)?.[0]?.family;
   const offered = history
     ? {
         members: [0, 1, 2].map(bodyId),
@@ -681,14 +795,25 @@ export function PathWorkshop({
           labels: run.ends.map((_, i) => `Seed ${i + 1}`),
           clipped: [] as string[],
         }
-      : (solid?.sources ?? refusedSources)?.[0];
-  const printed = run
-    ? "Seeds to print"
-    : history
-      ? "Bodies to print"
-      : "Pieces to print";
+      : family
+        ? {
+            members: family.values.map((_, i) => slotId(i)),
+            labels: slotLabels(family, slots).map((s) => s.name),
+            clipped: [] as string[],
+          }
+        : entry.family
+          ? undefined
+          : (solid?.sources ?? refusedSources)?.[0];
+  const cannot = family ? slotLabels(family, slots) : [];
+  const printed = family
+    ? familyLabel("sources.0.omit", family)!
+    : run
+      ? "Seeds to print"
+      : history
+        ? "Bodies to print"
+        : "Pieces to print";
   const omitted = new Set(settings.omit ?? []);
-  const componentOf = new Map(
+  const components = new Map(
     solid?.members.map((m) => [m.id, m.component]) ?? [],
   );
   const setOmitted = (ids: Set<string>) =>
@@ -734,13 +859,15 @@ export function PathWorkshop({
           <>
             {run
               ? "A printable flight"
-              : framework
-                ? "A projected framework"
-                : !history
-                  ? "A printable sculpture"
-                  : history.dimension === 2
-                    ? "A space-time braid"
-                    : "An orbital sculpture"}
+              : entry.family
+                ? "A printable family"
+                : framework
+                  ? "A projected framework"
+                  : !history
+                    ? "A printable sculpture"
+                    : history.dimension === 2
+                      ? "A space-time braid"
+                      : "An orbital sculpture"}
           </>
         }
         titleId="paths-title"
@@ -777,15 +904,17 @@ export function PathWorkshop({
               ) : (
                 <>
                   <p className="garden-intro">
-                    {run
-                      ? "Each trajectory over the chosen interval becomes a tube, replayed from the field and its seed. The drawing is the solid the 3MF file holds."
-                      : framework
-                        ? "The study's shadow becomes a framework: each edge a straight tube, joined only where edges meet in four dimensions. The drawing is the solid the 3MF file holds, standing as it prints."
-                        : !history
-                          ? "Each curve becomes a tube: every point within half the diameter of it. The drawing is the solid the 3MF file holds, its separate pieces in alternating inks."
-                          : history.dimension === 2
-                            ? "Each body's path over the interval rises along a time axis and becomes a tube. Height is time: a construction, not the bodies' motion in space. The drawing is the solid the 3MF file holds, each body its own piece."
-                            : "Each body's path through space over the interval becomes a tube. The drawing is the solid the 3MF file holds, each body its own piece."}
+                    {entry.family
+                      ? `Each ${entry.family.noun} of the engraving becomes a tube, all at one scale. The drawing is the solid the 3MF file holds, standing as it prints.`
+                      : run
+                        ? "Each trajectory over the chosen interval becomes a tube, replayed from the field and its seed. The drawing is the solid the 3MF file holds."
+                        : framework
+                          ? "The study's shadow becomes a framework: each edge a straight tube, joined only where edges meet in four dimensions. The drawing is the solid the 3MF file holds, standing as it prints."
+                          : !history
+                            ? "Each curve becomes a tube: every point within half the diameter of it. The drawing is the solid the 3MF file holds, its separate pieces in alternating inks."
+                            : history.dimension === 2
+                              ? "Each body's path over the interval rises along a time axis and becomes a tube. Height is time: a construction, not the bodies' motion in space. The drawing is the solid the 3MF file holds, each body its own piece."
+                              : "Each body's path through space over the interval becomes a tube. The drawing is the solid the 3MF file holds, each body its own piece."}
                   </p>
                   <p className="note garden-gestures">
                     Drag to turn; scroll or pinch to zoom. Keys on the drawing:
@@ -804,7 +933,7 @@ export function PathWorkshop({
                       fit={answers.fit}
                       stale={answers.fit?.key !== key}
                       onRemedy={(m: FlightRemedy) =>
-                        void choose((s) => withRemedy(s, m))
+                        void choose((s: FlightPhysical) => withRemedy(s, m))
                       }
                       found={
                         answers.stretches?.key === runKey
@@ -819,7 +948,34 @@ export function PathWorkshop({
                           : void ask("stretches")
                       }
                       onStretch={(stretch) =>
-                        void choose((s) => withStretch(s, stretch))
+                        void choose((s: FlightPhysical) =>
+                          withStretch(s, stretch),
+                        )
+                      }
+                    />
+                  )}
+                  {entry.family && settings.family && (
+                    <FamilyPanel
+                      family={entry.family}
+                      settings={settings as FamilyPhysical}
+                      entry={
+                        length as Parameters<typeof FamilyPanel>[0]["entry"]
+                      }
+                      onChange={(change) =>
+                        update((s) => change(s as FamilyPhysical))
+                      }
+                      offered={
+                        solid?.family && {
+                          remedies: solid.family.remedies,
+                          slots: solid.family.slots,
+                          about: prepared!.about as FamilyPhysical,
+                          stale: !current,
+                        }
+                      }
+                      onRemedy={(m) =>
+                        void choose((s: FamilyPhysical) =>
+                          withFamilyRemedy(s, m),
+                        )
                       }
                     />
                   )}
@@ -905,7 +1061,7 @@ export function PathWorkshop({
                         "size",
                         settings.size,
                         (s, v) => ({ ...s, size: v }),
-                        pathHelp.size,
+                        family ? familyHelp.size : pathHelp.size,
                       )}
                       {length(
                         "diameter",
@@ -1017,11 +1173,13 @@ export function PathWorkshop({
                       <Field
                         label={printed}
                         help={
-                          run
-                            ? flightHelp.seeds
-                            : history
-                              ? historyHelp.bodies
-                              : pathHelp.pieces
+                          family
+                            ? familyHelp.members
+                            : run
+                              ? flightHelp.seeds
+                              : history
+                                ? historyHelp.bodies
+                                : pathHelp.pieces
                         }
                       >
                         <div
@@ -1031,18 +1189,25 @@ export function PathWorkshop({
                         >
                           <ul
                             aria-label={
-                              run ? "Seeds" : history ? "Bodies" : "Rings"
+                              family
+                                ? `${family.noun === "knot" ? "Knots" : "Curves"}`
+                                : run
+                                  ? "Seeds"
+                                  : history
+                                    ? "Bodies"
+                                    : "Rings"
                             }
                           >
                             {offered.members.map((id, i) => {
                               const kept = !omitted.has(id);
-                              const component = componentOf.get(id);
+                              const component = components.get(id);
                               return (
                                 <li key={id}>
                                   <label className="check">
                                     <input
                                       type="checkbox"
-                                      checked={kept}
+                                      checked={kept && !cannot[i]?.missing}
+                                      disabled={!!cannot[i]?.missing}
                                       onChange={(e) => {
                                         const next = new Set(omitted);
                                         if (e.currentTarget.checked)
@@ -1061,6 +1226,10 @@ export function PathWorkshop({
                                       }}
                                     />
                                     {offered.labels[i]}
+                                    {cannot[i]?.missing &&
+                                      `: ${cannot[i].missing}`}
+                                    {cannot[i]?.repeat &&
+                                      `, the same as ${slotList([cannot[i].repeat!], family!.noun)}`}
                                   </label>
                                 </li>
                               );
@@ -1081,6 +1250,30 @@ export function PathWorkshop({
                             >
                               Keep all
                             </button>
+                            {family && family.values.length > 1 && (
+                              <>
+                                {" "}
+                                <button
+                                  type="button"
+                                  className="text-button"
+                                  disabled={!!cannot[family.selected]?.missing}
+                                  onClick={() =>
+                                    setOmitted(
+                                      new Set(
+                                        family.values.flatMap((_, i) =>
+                                          i === family.selected
+                                            ? []
+                                            : [slotId(i)],
+                                        ),
+                                      ),
+                                    )
+                                  }
+                                >
+                                  Keep only {family.noun} {family.selected + 1},
+                                  the one selected
+                                </button>
+                              </>
+                            )}
                           </p>
                         </div>
                       </Field>
@@ -1137,23 +1330,20 @@ export function PathWorkshop({
                           {length(
                             "base.thickness",
                             settings.base.thickness,
-                            (s, v) => ({
-                              ...s,
-                              base: { ...s.base!, thickness: v },
-                            }),
+                            (s, thickness) => withBase(s, { thickness }),
                             pathHelp.thickness,
                           )}
                           {length(
                             "base.sink",
                             settings.base.sink,
-                            (s, v) => ({ ...s, base: { ...s.base!, sink: v } }),
+                            (s, sink) => withBase(s, { sink }),
                             pathHelp.sink,
                           )}
                         </div>
                         {length(
                           "base.margin",
                           settings.base.margin,
-                          (s, v) => ({ ...s, base: { ...s.base!, margin: v } }),
+                          (s, margin) => withBase(s, { margin }),
                           pathHelp.margin,
                         )}
                         {!settings.separate && (
@@ -1369,6 +1559,31 @@ export function PathWorkshop({
                           : "Save 3MF ↓"}
                       </button>
                     )}
+                    {family &&
+                      solid?.family &&
+                      current &&
+                      solid.members.length > 1 &&
+                      !solid.family.joined.length &&
+                      !solid.family.ties.length && (
+                        <div
+                          className="paths-piece-saves"
+                          role="group"
+                          aria-label={`Save one ${family.noun}`}
+                        >
+                          {solid.members.map((m) => (
+                            <button
+                              key={m.id}
+                              type="button"
+                              disabled={running || blocked}
+                              onClick={() =>
+                                void saveMember(slotNumber(m.id) - 1)
+                              }
+                            >
+                              {m.label} ↓
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     {subject && (
                       <button
                         ref={detailOpen}
@@ -1406,11 +1621,13 @@ export function PathWorkshop({
                     <p className="note">
                       {settings.separate
                         ? "Each piece is its own object, standing on its foot as it prints; supports are the slicer's."
-                        : run
-                          ? "The file is the solid drawn, with the field, its seeds and every setting. Supports are the slicer's."
-                          : framework
-                            ? "The file is the solid drawn, with its settings and its provenance: the joints where edges meet in four dimensions and, apart from them, any made for printing. Supports are the slicer's."
-                            : "The file is the solid drawn, with its settings; orientation and supports are the slicer's."}
+                        : family
+                          ? `The file is the solid drawn, each separate ${family.noun} a part named by its number and value. Supports are the slicer's.`
+                          : run
+                            ? "The file is the solid drawn, with the field, its seeds and every setting. Supports are the slicer's."
+                            : framework
+                              ? "The file is the solid drawn, with its settings and its provenance: the joints where edges meet in four dimensions and, apart from them, any made for printing. Supports are the slicer's."
+                              : "The file is the solid drawn, with its settings; orientation and supports are the slicer's."}
                     </p>
                   </section>
                   {solid && (
@@ -1436,7 +1653,7 @@ export function PathWorkshop({
                         ;{" "}
                         {history
                           ? `${plural(solid.members.length, "path")} at ${readout(solid.scale, 4)} mm per length unit`
-                          : `${plural(solid.members.length, framework ? "edge" : "curve")} at ${readout(solid.scale, 4)} mm per unit of the study`}
+                          : `${plural(solid.members.length, framework ? "edge" : (family?.noun ?? "curve"))} at ${readout(solid.scale, 4)} mm per unit of the study`}
                         .
                         {solid.excluded.length > 0 &&
                           ` ${plural(solid.excluded.length, "ring")} the window clips ${solid.excluded.length === 1 ? "is" : "are"} left out.`}
@@ -1460,6 +1677,15 @@ export function PathWorkshop({
                         />
                       )}
                       {solid.flights && <FlightReport solid={solid} />}
+                      {entry.family && solid.family && (
+                        <FamilyGaps
+                          report={solid.family}
+                          family={entry.family}
+                          clearance={solid.settings.clearance}
+                          seen={seen?.ids ?? []}
+                          onLook={look}
+                        />
+                      )}
                       {framework && solid.framework && (
                         <FrameworkProvenance
                           report={solid.framework}
@@ -1537,7 +1763,9 @@ export function PathWorkshop({
                               ? "Edges"
                               : run
                                 ? "Trajectories"
-                                : "Curves"}
+                                : family?.noun === "knot"
+                                  ? "Knots"
+                                  : "Curves"}
                         </summary>
                         <ul className="paths-members">
                           {solid.members.map((m) => (
@@ -1694,7 +1922,9 @@ export function PathWorkshop({
                           className={`paths-mark ${m.kind}`}
                           style={{
                             stroke:
-                              m.kind === "bend" || m.kind === "made"
+                              m.kind === "bend" ||
+                              m.kind === "made" ||
+                              m.kind === "seen"
                                 ? palette.probe
                                 : palette.incident,
                           }}
@@ -1716,7 +1946,21 @@ export function PathWorkshop({
                   <div className="workspace-view-row">
                     {solid && (
                       <ul className="paths-legend" aria-label="Pieces">
-                        {solid.members.length === 1 ? (
+                        {focus.length > 0 ? (
+                          focus.map((id, i) => (
+                            <li key={id}>
+                              <span
+                                className="paths-swatch"
+                                style={{
+                                  // Two that are joined are one piece's ink.
+                                  background:
+                                    followInks[followed.indexOf(followed[i])],
+                                }}
+                              />
+                              {solid.members.find((m) => m.id === id)?.label}
+                            </li>
+                          ))
+                        ) : solid.members.length === 1 ? (
                           <li>
                             <span
                               className="paths-swatch"
@@ -1746,13 +1990,28 @@ export function PathWorkshop({
                           <li>
                             <span
                               className="paths-swatch"
-                              style={{ background: palette.line }}
+                              style={{
+                                background: focus.length
+                                  ? `rgb(${pale.map((v) => Math.round(255 * v)).join()})`
+                                  : palette.line,
+                              }}
                             />
                             {separate
                               ? "Base · each foot glues into its pocket"
-                              : settings.posts?.length && run
-                                ? "Base and posts · the slicer joins them to the tube"
-                                : "Base · the slicer joins the tubes sunk into it"}
+                              : solid.family?.ties.length
+                                ? `${solid.baseRadius > 0 ? "Base and ties" : "Ties"} · the slicer joins them to the tubes`
+                                : settings.posts?.length && run
+                                  ? "Base and posts · the slicer joins them to the tube"
+                                  : "Base · the slicer joins the tubes sunk into it"}
+                          </li>
+                        )}
+                        {seen && (
+                          <li>
+                            <span
+                              className="paths-swatch paths-mark-swatch"
+                              style={{ borderColor: palette.probe }}
+                            />
+                            The gap between them
                           </li>
                         )}
                         {solid.markers.length > 0 && (
@@ -1779,6 +2038,37 @@ export function PathWorkshop({
                       Reset view
                     </button>
                   </div>
+                  {family && solid?.family && pieces > 1 && (
+                    <label className="paths-assembly paths-follow">
+                      <span>Follow</span>
+                      <select
+                        aria-label="Follow"
+                        value={focus.length > 1 ? "gap" : (focus[0] ?? "")}
+                        onChange={(e) => {
+                          const id = e.currentTarget.value;
+                          setSeen(undefined);
+                          setFocus(id ? [id] : []);
+                        }}
+                      >
+                        <option value="">Every {family.noun}</option>
+                        {focus.length > 1 && (
+                          <option value="gap">
+                            {slotList(focus, family.noun).replace(/^./, (c) =>
+                              c.toUpperCase(),
+                            )}
+                          </option>
+                        )}
+                        {solid.members.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {
+                              slotLabels(family, slots)[slotNumber(m.id) - 1]
+                                .name
+                            }
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {steps > 0 && current && (
                     <label className="paths-assembly">
                       <span>Assembly</span>

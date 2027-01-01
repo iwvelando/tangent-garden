@@ -2435,6 +2435,7 @@ Make physical turns a 3D study's curve or the 4D weave's complete circles into t
 
 - **A 3D study** gives its base curve, one member, through `engine3.PathEvaluator`: a torus knot, a parametric curve or a harmonic curve. A pursuit is integrated rather than evaluated, and is refused. A torus knot, and a harmonic curve over whole periods, are known to be closed. A parametric curve is closed when its ends meet within `10⁻⁹` of its size with the same direction; ends meeting at a corner stay two ends.
 - **A vector field** gives each seed's trajectory over an interval, one member each, replayed from the request ([printed flights](#printed-flights)).
+- **A spatial engraving** gives its source curve at each of its parameter's values, one member each ([printed families](#printed-families)).
 - **A stereographic weave** gives each complete circle, one member each, through `engine4.WeaveCircles`. Each is the exact image `C + ρ(cos θ U + sin θ V)` of its rotated circle on the 3-sphere, found as the circumcircle of three images a third of a turn apart. A circle the window clips, touches or removes has no complete image, so it is listed and left out.
 - **Polylines** are points another source has already sampled, open or closed (see [architecture](architecture.md#printable-paths)). The polyline is the centerline itself, and its declared error is its path error.
 
@@ -2480,6 +2481,7 @@ A required check that fails or is unresolved means the solid is not validated. T
 | Measured gap | yes | the nearest triangles of different pieces are at least `c` apart |
 | Posts | yes | every post keeps `c` from the strands it does not hold and from the other posts |
 | Build volume | yes | the whole print, base included, fits the profile's envelope |
+| Ties | yes | every tie keeps `c` from the strands it does not hold and from the other ties ([printed families](#printed-families)) |
 | Solver's own error, How it stands | no | a flight's two estimates ([printed flights](#printed-flights)) |
 | Grid step, Volume, Pieces | no | `h√3 < c`, so no grid cell joins parts the clearance apart; Weyl's tube formula `πr²L` (plus `4πr³/3` per open member) within 2% where it applies; how many separate pieces print |
 
@@ -2533,6 +2535,31 @@ Each is confirmed on the samples a build would use before it is offered. An end 
 **How it stands** (`physical/stand.go`) is an estimate, and never stops a print. Each trajectory is a chain of at most 600 round Euler–Bernoulli beams, held where it lies over the disk and sinks into it by at least a quarter of the tube's width, and on its posts. What reaches past the disk's rim is not held, however low it lies. With `E = 1500` MPa, the softer end of printed plastics, `ν = 0.36` and 1.24 g/cm³, it reports the most the piece's own weight bends it, the most a newton moves its softest place, and the tilt that topples it. Both lengths scale as `1/E`. It notes a sag past `r`, a topple under 10°, and any trajectory that nothing holds. It knows nothing of layers, supports or strength, and takes strands apart: where they fuse the piece is stiffer, and the report says so. **Add a post** tries up to 200 places on the softest trajectory and keeps the one that leaves the least movement.
 
 **The catalog's two.** *Two Wings of Chaos* is Lorenz's system (`σ = 10`, `ρ = 28`, `β = 8/3`) from `(−1.32, −2.43, 13.43)` to `t = 4.5`: three turns on each wing, 180 mm across in a 6 mm tube, tilted `−24°` and `−16°`, on posts at `t = 0.235` and `3.691`. Its strands keep 2.1 mm. The stop is part of the piece: by `t = 4.525` that is 1.0 mm. *One turn of a vortex* follows `(−y, x, 1)` once round from four seeds on the unit circle, 160 mm tall in 7 mm tubes. Each is the helix `(cos t, sin t, t)`, turned.
+
+### Printed families
+
+A spatial engraving prints as a family: its source curve at each value `a₁ … aₙ` of one shape parameter, a torus knot's major or tube radius or a parametric curve's `a` (`physical/family.go`). The request holds the curve, the parameter and the engraving's own values, in order. Every curve is evaluated again from them, so constructions, layers, sampling and motion change nothing.
+
+**Slots.** Member `k` keeps its number whether or not it prints. Each slot is one of:
+
+- **printed**;
+- **omitted**, left out by choice;
+- **missing**, with its reason: the value is outside what the curve allows, one of 1,025 places on it has no point, or it shrinks to a point. A gap found only while sampling refuses the print and names the member to leave out;
+- **a repeat** of an earlier kept member with exactly the same value, which prints once. Different values that happen to draw one curve are not merged: they overlap, and fail.
+
+**One scale.** `k = (size − D)/s`, with `s` the largest extent of every member that could print, left out or not. Leaving a member out therefore never changes another's size, and a member printed alone is the solid its own study makes at that scale.
+
+**Neighbors.** For each two printed members in turn, the report gives the least distance `d` between their centerlines, the gap `d − 2r − e_i − e_j` and, where both are closed and do not touch, their linking number. That is half the signed crossings of their shadows along one fixed direction. Members with a linking number other than 0 can never be separated, even where nothing joins them. Zero proves nothing. Torus knots of one `(p, q)` on nested tori of tube radii `a` and `b` lie `|a − b|` apart all along, and link `pq` times. For looking through a gap, the report also gives a place within 2% of the least distance and a direction square to both the gap and the strand. It prefers one from above, with no tube in front.
+
+**Where tubes overlap.** Kept apart, the default, overlapping members fail the clearance. Joined, two members whose tubes overlap with a neck `2√(r² − (d + e_i + e_j)²/4)` at least the tube need are declared a joint. A joint excuses the stretch it is in, until the two are `c` apart again. Every other stretch that comes within `c` must hold a joint as well, or be filled all along by other members' tubes, to within `c/2` of the point midway between the two. Otherwise the clearance still fails, as for members that only come close: a third tube that crosses a long slit fills only the place where it crosses.
+
+**Ties** are rods added for the print, never part of the family. `N` places are evenly spaced in the parameter, `t₀ + k(t₁ − t₀)/N`. At each, a straight rod runs from every printed member to the next, between the points with that `t`, except where the two tubes already overlap. Each rod is a closed part of its own, ending inside both tubes. Like a [post](#printed-flights), it must clear every strand by `c`, except its own two within `π(r + c/2)` of its ends, and every other place's rods. Without a start, 360 places are tried: of those with enough room, the lowest on the bed is used, which needs the least support. Under a trefoil's three ties that is the bottom of each fold, where the knots stand one above another.
+
+**Changes offered.** When members kept apart come too close, the report looks for each change that is enough alone: the least `n` for which every `n`th member prints, or the members whose own strands touch left out; the widest thinner tube, in tenths of a millimeter; and the smallest larger size, in whole millimeters, that the bed holds. Each is tried on the sampled centerlines at the full path error.
+
+**The file** holds each separate member as a part named by its number and value, in the family's order, then the disk and the ties. Its `source` metadata records every slot, gap, joint and tie.
+
+**Limits.** The members count against the same 64 as any path's, before one is evaluated. The ties' triangles count against the triangle ceiling before a rod is built: fifteen rods at each of 360 places would make 1.4 million triangles and pass it. The count stops at 360, one a degree round a closed curve, so that a link cannot ask for work without end. At 360, a family of sixteen with the ceiling lifted took 10 s.
 
 ## Printable surfaces
 

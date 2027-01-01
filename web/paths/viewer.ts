@@ -182,6 +182,17 @@ export function turnBasis(turn: Turn, upright = false) {
   return { right: turned(b.right), up: turned(b.up), back: turned(b.back) };
 }
 
+// The turntable that looks along a direction from the solid, drawn upright
+// (turnBasis): toward is where the viewer stands.
+export const turnToward = (toward: readonly number[], zoom: number): Turn => ({
+  yaw: Math.atan2(-toward[0], -toward[1]),
+  pitch: Math.max(
+    -1.55,
+    Math.min(1.55, Math.asin(Math.max(-1, Math.min(1, toward[2])))),
+  ),
+  zoom,
+});
+
 // A corner's ink by its height and its triangle's highest.
 type InkAt = (z: number, highest: number) => [number, number, number];
 

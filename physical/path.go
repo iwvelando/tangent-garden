@@ -89,9 +89,12 @@ type PathSource struct {
 	// from this request whenever it is built.
 	Flight *engine3.FlightRequest `json:"flight,omitempty"`
 	// Framework is a 4D dual pair's projected framework.
-	Framework  *FrameworkSource `json:"framework,omitempty"`
-	Omit       []string         `json:"omit,omitempty"`
-	Provenance json.RawMessage  `json:"provenance,omitempty"`
+	Framework *FrameworkSource `json:"framework,omitempty"`
+	// Family is one curve at each of a shape parameter's values (kind
+	// "family"), one member each.
+	Family     *FamilySource   `json:"family,omitempty"`
+	Omit       []string        `json:"omit,omitempty"`
+	Provenance json.RawMessage `json:"provenance,omitempty"`
 }
 
 // MaxProvenanceBytes bounds a source's provenance record.
@@ -121,6 +124,8 @@ type PathSourceReport struct {
 	Labels  []string `json:"labels"`
 	Omitted []string `json:"omitted"`
 	Clipped []string `json:"clipped"`
+	// Family is a family's every slot, those that cannot print too.
+	Family []FamilySlot `json:"family,omitempty"`
 }
 
 // PathRefusal is a request refused after its sources were read: the
@@ -283,6 +288,8 @@ type PathSolid struct {
 	PiecePackages [][]byte        `json:"-"`
 	// Framework is a framework source's provenance.
 	Framework *FrameworkReport `json:"framework,omitempty"`
+	// Family is what a family source became.
+	Family *FamilyReport `json:"family,omitempty"`
 	// Flights are a field's trajectories as they were replayed, one per
 	// member, and Stand how they stand on the disk, an estimate.
 	Flights []FlightReport `json:"flights,omitempty"`

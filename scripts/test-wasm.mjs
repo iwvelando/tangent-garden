@@ -41,6 +41,9 @@ const {
 const { defaultFlightPhysical, flightRun } = await vite.ssrLoadModule(
   "/web/paths/flight.ts",
 );
+const { defaultFamilyPhysical, familyEntry } = await vite.ssrLoadModule(
+  "/web/paths/family.ts",
+);
 const { escapeRelief, recursiveRelief, fractalSourceOf, fractalSteps } =
   await vite.ssrLoadModule("/web/relief/fractal.ts");
 const { fractalRequest, defaultRelief } = await vite.ssrLoadModule(
@@ -6772,6 +6775,45 @@ for (const offset of [1.05, 0.95]) {
   assert.match(ask("nonsense").error, /ask for/);
   console.log(
     `Printed flights WASM: fit, stretches and posts in ${(performance.now() - start).toFixed(0)} ms`,
+  );
+}
+
+// The catalog's printed engraving (#796), from its preset's own settings: every slot
+// reported, six knots tied on a disk, and the package's bits pinned. A crowded family
+// says what would keep it apart.
+{
+  const { createHash } = await import("node:crypto");
+  const p = spatialPresets.find((x) => x.name === "A knot remembers");
+  const family = familyEntry(p.config, p.family);
+  const q = pathSolidRequest(family.source, p.physical);
+  const start = performance.now();
+  const raw = globalThis.tangentGardenPathSolid(JSON.stringify(q));
+  assert.equal(typeof raw, "object", raw);
+  const report = JSON.parse(raw.json);
+  assert.equal(report.validated, true);
+  assert.equal(report.family.slots.length, 16);
+  assert.equal(report.members.length, 6);
+  assert.deepEqual(
+    report.family.neighbors.map((g) => g.linking),
+    Array(5).fill(report.family.neighbors[0].linking),
+  );
+  assert.equal(Math.abs(report.family.neighbors[0].linking), 6);
+  assert.equal(
+    createHash("sha256").update(raw.package).digest("hex").slice(0, 16),
+    "317558d68aa52c0b",
+    "printed family's package fingerprint",
+  );
+  const all = JSON.parse(
+    globalThis.tangentGardenPathSolid(
+      JSON.stringify(pathSolidRequest(family.source, defaultFamilyPhysical())),
+    ).json,
+  );
+  assert.deepEqual(
+    all.family.remedies.map((m) => [m.kind, m.step, m.omit.length]),
+    [["omit", 3, 10]],
+  );
+  console.log(
+    `Printed family WASM: six of sixteen knots and all sixteen in ${(performance.now() - start).toFixed(0)} ms`,
   );
 }
 
