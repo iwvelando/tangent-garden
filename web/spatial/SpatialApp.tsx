@@ -248,6 +248,7 @@ import {
 import type { NamedView } from "../named-views";
 import { LinkNotice, ShareLink } from "../ShareLink";
 import { PathWorkshopContext } from "../paths/Context";
+import { familyEntry, openingFamily } from "../paths/family";
 import { flightRun, openingFlight, revealedTo } from "../paths/flight";
 import { SurfaceWorkshopContext } from "../surfaces/Context";
 import { ReliefWorkshopContext } from "../relief/Context";
@@ -814,6 +815,7 @@ export default function SpatialApp({
     const source = spatialPathSource(study.config);
     if (!source) return;
     const { physical: settings, ...beneath } = structuredClone(study);
+    const family = familyEntry(study.config, study.family);
     const run =
       source.kind === "flight"
         ? flightRun(source.flight.field, runOf(source.flight.field), drawnTo())
@@ -824,9 +826,12 @@ export default function SpatialApp({
       source,
       name,
       ...(run && { run }),
+      ...(family && { family }),
       settings: run
         ? openingFlight(settings, run)
-        : (settings ?? defaultPathPhysical("spatial")),
+        : family
+          ? openingFamily(settings, family)
+          : (settings ?? defaultPathPhysical("spatial")),
       keep: setPhysical,
       via,
       restoreFocus: (returnVia) => {

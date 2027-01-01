@@ -35,8 +35,12 @@ type standingPost struct {
 // place is the arc length at the curve's parameter t, false outside it.
 func (m *member) place(t float64) (float64, bool) {
 	n := len(m.t)
-	if n < 2 || !within(t, m.t[0], m.t[n-1]) {
+	if n < 2 || !within(t, m.t[0], m.end) {
 		return 0, false
+	}
+	if last := m.t[n-1]; t > last {
+		// Along a closed member's last chord, back to its start.
+		return m.s[n-1] + (m.length-m.s[n-1])*(t-last)/(m.end-last), true
 	}
 	i := min(sort.SearchFloat64s(m.t, t), n-1)
 	if i == 0 {
@@ -78,7 +82,7 @@ func standPosts(posts []PathPost, ms []*member, r, c, need float64) ([]standingP
 		p := standingPost{PathPost: q, member: k}
 		var on bool
 		if p.s, on = m.place(q.T); !on {
-			return nil, item, nil, &FieldError{at + ".t", fmt.Sprintf("Post %d must stand between t = %s and %s.", i+1, engine3.TimeWithin(m.t[0], 6, true), engine3.TimeWithin(m.t[len(m.t)-1], 6, false))}
+			return nil, item, nil, &FieldError{at + ".t", fmt.Sprintf("Post %d must stand between t = %s and %s.", i+1, engine3.TimeWithin(m.t[0], 6, true), engine3.TimeWithin(m.end, 6, false))}
 		}
 		if !within(q.Diameter, need, 2*r) {
 			return nil, item, nil, &FieldError{at + ".diameter", fmt.Sprintf("A post must be %s–%s mm wide: from the thinnest tube the profile allows to the tube's own width.", mm(need), mm(2*r))}

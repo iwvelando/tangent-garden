@@ -130,6 +130,7 @@ A 3D or 4D link may carry `physical`, the Make physical settings for its curve, 
 - `size` (10–300), `diameter` (0.4–20), `clearance` (0.1–20) and `tolerance` (0.002–0.5), in millimeters;
 - `grid` (0.05–2; absent for the automatic step);
 - `base` (`thickness` 0.4–20, `sink` 0–20, `margin` 0–50, and `feet`, true for a disk under only what it holds; absent without a base);
+- `family`, a [printed engraving's](spatial-study.md#make-an-engraving-physical) settings, ignored where the study shows no engraving of curves: `print`, `members` or `curve` (the study's own curve alone); `meet`, `apart` or `join`; and optionally `ties`, with `count` (a whole number, 1–360), `diameter` (0.4–20 mm) and `start`, the first tie's parameter, absent to find it. `omit` names members as `family/1`, `family/2` and so on. A link that opens the workshop over an engraving without this field prints the study's own curve, as it did before families printed;
 - `flight`, a vector field's interval and tilt: `start` and `end` within ±10⁹ in the field's time, and `tilt`, two angles within ±360°; ignored for any other source;
 - `posts`, at most 24, each a `member` ID of at most 64 characters, a time `t` within ±10⁹ and a `diameter` of 0.4–20; used by a flight on a base, kept otherwise;
 - `omit`, at most 64 member IDs of at most 64 characters each, left out of the sculpture;

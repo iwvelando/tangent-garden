@@ -435,7 +435,7 @@ The examples gallery's **Rolling solids** family opens the oloid over your study
 
 ## Make physical
 
-**Make physical…**, beside the exports, opens a workshop over the study for a torus knot, a parametric curve or a harmonic curve, for a [vector field's trajectories](#make-a-flight-physical), for a [surface or level set](#make-a-surface-physical), over [three bodies in space](#three-bodies-in-space) for their paths, over the [Menger construction](#make-a-recursive-solid-physical), and over the [rolling oloid](#make-the-oloid-physical). The study stays beneath it unchanged, and **Return to study** goes back to it. The workshop prints the base curve only: constructions, layers and the camera stay in the notebook. The curve is frozen as the workshop opens. A pursuit is not offered. In the examples gallery, **3D printable** lists every example whose curve, surface or level set Make physical accepts; the report says whether it validates and what it needs. ([Definitions and checks](mathematics.md#printable-spatial-paths).)
+**Make physical…**, beside the exports, opens a workshop over the study for a torus knot, a parametric curve or a harmonic curve, for a [vector field's trajectories](#make-a-flight-physical), for a [finite engraving's members](#make-an-engraving-physical), for a [surface or level set](#make-a-surface-physical), over [three bodies in space](#three-bodies-in-space) for their paths, over the [Menger construction](#make-a-recursive-solid-physical), and over the [rolling oloid](#make-the-oloid-physical). The study stays beneath it unchanged, and **Return to study** goes back to it. The workshop prints base curves only: constructions, layers and the camera stay in the notebook. The curve is frozen as the workshop opens. A pursuit is not offered. In the examples gallery, **3D printable** lists every example whose curve, surface or level set Make physical accepts; the report says whether it validates and what it needs. ([Definitions and checks](mathematics.md#printable-spatial-paths).)
 
 - **The sculpture.**
   - The curve becomes a tube of the chosen **Tube diameter**, scaled as one so its largest extent is the **Size**.
@@ -466,6 +466,20 @@ Over a vector field, **Make physical…** prints its trajectories. Start with **
 - **Seeds to print** keeps or leaves out whole trajectories. Two that start close together fuse if both are printed.
 - **Standing.** The disk reaches only under what it holds; turn off **Only under what it holds** to extend it under the whole piece. **Add a post** stands a rod where it stiffens the flight most, and you can move it by its time. **How it stands** estimates the sag and never stops a print.
 - **Accuracy.** The report gives the tube's distance from the replayed path, and apart from it the solver's own error. Past a certain time a chaotic path is one of many, and the report says from when.
+
+### Make an engraving physical
+
+With **Finite engraving** on over a torus knot or a parametric curve, **Make physical…** prints the family it shows. Start with **A knot remembers**: six of its sixteen trefoils, one inside another, tied at three places over a disk. ([Definitions and limits](mathematics.md#printed-families).)
+
+- **Print** the engraving's members, or the study's own curve alone, which is what a link made before families printed opens on.
+- **One scale.** **Size** is the whole family's, members left out included. Choose **Keep only** the selected member to print it alone at the size it has among the others.
+- **Knots to print** lists every member by number and value. One with a gap, or no curve at all, keeps its place and says why. Equal values print once.
+- **When members come too close,** the workshop offers the changes that would each keep them apart: every second or third member, a thinner tube or a larger size. Choose one and it prepares again.
+- **Holding them together.** Separate knots print as separate pieces, in place. To make one piece, add **Ties**, rods through the same `t` on each member, or choose **Join them into one piece** where tubes overlap. A disk base holds only the members that reach it.
+- **Looking closely.** **Follow** one knot among the rest, or choose two neighbors under **From the engraving to the solid**: the drawing turns to look through the gap between them. The report also says whether they are linked. Linked knots can never be taken apart.
+- **Saving.** Each member is a named part of the file. Without ties or joined tubes, you can also save one knot in a file of its own.
+
+An engraving over a surface opens the [surface workshop](#make-a-surface-physical) instead, which prints the patch and not the grids.
 
 ### Make a surface physical
 

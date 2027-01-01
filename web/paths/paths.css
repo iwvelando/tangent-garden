@@ -270,3 +270,7 @@
 .flight-post + .flight-post {
   border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
 }
+/* A family: which member the drawing follows (Workshop.tsx). */
+.paths-follow select {
+  max-width: 16rem;
+}

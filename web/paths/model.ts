@@ -14,6 +14,7 @@ import {
 } from "../print-settings";
 import { tiered } from "../help";
 import type { FieldConfig, SpatialConfig } from "../spatial/types";
+import type { FamilyReport, FamilySlot } from "./family";
 
 import type { Config as TesseractConfig } from "../tesseract/types";
 import type {
@@ -26,7 +27,8 @@ import type {
 export type Policy = "auto" | "union" | "sweep";
 
 // A source as Go reads it: the spatial notebook's base curve, a vector
-// field's trajectories over an interval (./flight.ts), the 4D
+// field's trajectories over an interval (./flight.ts), a spatial engraving's
+// family of curves (./family.ts), the 4D
 // weave's complete circles, polylines another source sampled (a
 // three-body history's bodies, with the history's record as provenance),
 // or a 4D dual pair's projected framework (../tesseract/four-print.ts).
@@ -73,7 +75,28 @@ export type PathSource =
       omit?: string[];
       provenance?: object;
     }
-  | { kind: "framework"; framework: FrameworkSource; omit?: string[] };
+  | { kind: "framework"; framework: FrameworkSource; omit?: string[] }
+  | {
+      kind: "family";
+      family: {
+        spatial: SpatialPathRequest;
+        target: "radius" | "tube" | "a";
+        values: number[];
+        meet?: FamilyPrint["meet"];
+        ties?: FamilyTies;
+      };
+      omit?: string[];
+    };
+// What a family's print keeps beside the solid's settings: whether its members
+// print or the study's own curve, whether overlapping tubes join, and the ties:
+// rods from each member to the next at evenly spaced places along the curve,
+// the first at start, or found where that is absent.
+export type FamilyTies = { count: number; start?: number; diameter: number };
+export type FamilyPrint = {
+  print: "members" | "curve";
+  meet: "apart" | "join";
+  ties?: FamilyTies;
+};
 // What a flight's print keeps beside the solid's settings: the interval, in
 // the field's own time, and the turns about x and then y, in degrees.
 export type FlightPrint = {
@@ -144,6 +167,7 @@ export type PathSourceReport = {
   labels: string[];
   omitted: string[];
   clipped: string[];
+  family?: FamilySlot[];
 };
 export type PathMarker = {
   kind: string;
@@ -264,6 +288,7 @@ export type PathSolid = {
   };
   separate?: SeparateReport;
   flights?: FlightReport[];
+  family?: FamilyReport;
   // A framework's provenance and what its shadow added.
   framework?: FrameworkReport;
   vertices: Float64Array;
@@ -280,7 +305,7 @@ export const pathVersion = 1;
 
 // What a 3D or 4D study link saves of the workshop (docs/permalinks.md):
 // the solid's settings, the members left out by ID, a flight's interval, tilt
-// and posts, a framework's own settings, the profile's values, and whether the workshop is open. The
+// and posts, a framework's own settings, a family's, the profile's values, and whether the workshop is open. The
 // grid is absent for an automatic step, the base when the sculpture
 // stands on the bed, the framework's settings until a framework's
 // workshop has opened. Lengths are millimeters.
@@ -299,6 +324,7 @@ export type PathPhysical = {
   flight?: FlightPrint;
   posts?: PathPost[];
   framework?: FrameworkSettings;
+  family?: FamilyPrint;
   profile: ProfileValues;
 };
 export type PathSourceKind = "spatial" | "weave" | "framework";
@@ -437,6 +463,14 @@ export const pathSolidRequest = (
         p.flight && {
           flight: structuredClone({ ...source.flight, ...p.flight }),
         }),
+      ...(source.kind === "family" &&
+        p.family && {
+          family: {
+            ...structuredClone(source.family),
+            meet: p.family.meet,
+            ...(p.family.ties && { ties: { ...p.family.ties } }),
+          },
+        }),
       ...(p.omit?.length ? { omit: [...p.omit] } : {}),
     } as PathSource,
   ],
@@ -526,6 +560,26 @@ function flightProblem(
   return undefined;
 }
 
+// A family's ties left empty or not whole, found before Go is asked.
+function familyProblem(
+  p: PathPhysical,
+): { field: string; message: string } | undefined {
+  const ties = p.family?.print === "members" ? p.family.ties : undefined;
+  if (!ties) return undefined;
+  const at = "sources.0.family.ties";
+  if (!Number.isInteger(ties.count) || ties.count < 1 || ties.count > maxTies)
+    return {
+      field: `${at}.count`,
+      message: `Ties must be a whole number from 0 to ${maxTies}.`,
+    };
+  return Number.isFinite(ties.diameter)
+    ? undefined
+    : {
+        field: `${at}.diameter`,
+        message: "Enter a length in millimeters.",
+      };
+}
+
 // A required value left empty, or not yet a number, found before Go is
 // asked, by its field; Go checks every range.
 export function pathProblem(
@@ -559,7 +613,7 @@ export function pathProblem(
   for (const [field, v] of values)
     if (v === undefined || !Number.isFinite(v))
       return { field, message: "Enter a length in millimeters." };
-  return flightProblem(p);
+  return flightProblem(p) ?? familyProblem(p);
 }
 
 // Each control's help: the essentials first, the engine's limits stated
@@ -635,6 +689,8 @@ export const pathHelp = {
 
 // More than any flight has room for; each needs a control of its own.
 export const maxPosts = 24;
+// Go's maxFamilyTies.
+export const maxTies = 360;
 const flightSchema: SchemaOf<FlightPrint> = {
   fields: {
     start: { range: [-1e9, 1e9] },
@@ -686,6 +742,23 @@ const physicalSchema: SchemaOf<Omit<PathPhysical, "separate">> = {
         },
       },
     },
+    family: {
+      optional: {
+        fields: {
+          print: { options: { members: true, curve: true } },
+          meet: { options: { apart: true, join: true } },
+          ties: {
+            optional: {
+              fields: {
+                count: { range: [1, maxTies] },
+                start: { optional: { range: [-1e9, 1e9] } },
+                diameter: { range: [0.4, 20] },
+              },
+            },
+          },
+        },
+      },
+    },
     profile: profileLinkSchema,
   },
 };
@@ -697,6 +770,11 @@ export function pathPhysicalLink(value: unknown, path: string): PathPhysical {
     path,
   );
   profileText(out.profile, `${path}.profile`);
+  if (!Number.isInteger(out.family?.ties?.count ?? 0))
+    throw new LinkError(
+      `${path}.family.ties.count`,
+      `${path}.family.ties.count must be a whole number.`,
+    );
   for (const [at, id] of [
     ...(out.omit ?? []).map((id, i) => [`omit[${i}]`, id]),
     ...(out.posts ?? []).map((q, i) => [`posts[${i}].member`, q.member]),

@@ -46,7 +46,7 @@ function surfaceField(target: SpatialFamilySettings["target"]) {
     ? surfaceFields[target as keyof typeof surfaceFields]
     : undefined;
 }
-function familyValue(
+export function familyValue(
   c: SpatialConfig,
   target: SpatialFamilySettings["target"],
 ): number {

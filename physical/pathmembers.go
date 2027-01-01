@@ -34,6 +34,7 @@ type member struct {
 	shortChord, shortReach float64
 	s                      []float64 // arc length at each sample
 	t                      []float64 // the curve's parameter at each sample, where it has one
+	end                    float64   // the parameter's last value, where a closed member returns
 	length                 float64
 	err                    float64
 	holonomy               float64 // the sweep's transported frame's return angle
@@ -59,6 +60,10 @@ type worldPath struct {
 	// A framework's member: its plan and index among its members.
 	frame *frameworkPlan
 	index int
+	// A family's member is scaled by the whole family's box, and skipped where
+	// it is missing or repeats another.
+	box  *familyBox
+	skip bool
 }
 
 func v3(v engine3.Vec3) vec3   { return vec3{v.X, v.Y, v.Z} }
@@ -165,10 +170,11 @@ func worldPaths(q PathSolidRequest, used *int, lim PathLimits) ([]worldPath, []P
 			}
 		}
 		var paths []worldPath
+		var slots []FamilySlot
 		clipped := []string{}
 		switch {
 		case src.Kind == "spatial" && src.Spatial != nil:
-			at, lo, hi, closed, err := engine3.PathEvaluator(*src.Spatial)
+			w, err := curvePath(*src.Spatial)
 			if err != nil {
 				var fe *engine3.FieldError
 				if errors.As(err, &fe) {
@@ -176,25 +182,13 @@ func worldPaths(q PathSolidRequest, used *int, lim PathLimits) ([]worldPath, []P
 				}
 				return nil, nil, &FieldError{prefix + ".spatial", err.Error()}
 			}
-			if !closed {
-				// A parametric curve is closed when its ends meet with the
-				// same direction; meeting at a corner is two ends.
-				a, va, _, oka := at(lo)
-				b, vb, _, okb := at(hi)
-				if oka && okb {
-					size := 0.
-					for _, t := range []float64{lo, (lo + hi) / 2, hi} {
-						if r, _, _, ok := at(t); ok {
-							size = math.Max(size, v3(r).sub(v3(a)).norm())
-						}
-					}
-					ua, ub := v3(va), v3(vb)
-					if v3(b).sub(v3(a)).norm() <= 1e-9*math.Max(size, 1e-300) && ua.norm() > 0 && ub.norm() > 0 && ua.unit().dot(ub.unit()) > 1-1e-9 {
-						closed = true
-					}
-				}
+			w.id, w.label, w.source = fmt.Sprintf("sources/%d/base", i), "The curve", i
+			paths = []worldPath{w}
+		case src.Kind == "family" && src.Family != nil:
+			var err error
+			if paths, slots, err = familyPaths(i, src, lim); err != nil {
+				return nil, []PathSourceReport{{Kind: src.Kind, Members: []string{}, Labels: []string{}, Omitted: []string{}, Clipped: clipped, Family: slots}}, err
 			}
-			paths = []worldPath{{id: fmt.Sprintf("sources/%d/base", i), label: "The curve", source: i, closed: closed, at: at, lo: lo, hi: hi}}
 		case src.Kind == "flight" && src.Flight != nil:
 			flights, err := src.Flight.Flights(func(k int) bool { return !slices.Contains(src.Omit, flightID(k)) })
 			if err != nil {
@@ -239,9 +233,9 @@ func worldPaths(q PathSolidRequest, used *int, lim PathLimits) ([]worldPath, []P
 				return nil, nil, limitError{"centerline samples"}
 			}
 		default:
-			return nil, nil, &FieldError{prefix + ".kind", "A source is a spatial study's curve, a vector field's trajectories, a stereographic weave, polylines or a 4D framework."}
+			return nil, nil, &FieldError{prefix + ".kind", "A source is a spatial study's curve, a vector field's trajectories, a stereographic weave, polylines, a 4D framework or a family of curves."}
 		}
-		report := PathSourceReport{Kind: src.Kind, Members: []string{}, Labels: []string{}, Omitted: []string{}, Clipped: clipped}
+		report := PathSourceReport{Kind: src.Kind, Members: []string{}, Labels: []string{}, Omitted: []string{}, Clipped: clipped, Family: slots}
 		omit := map[string]bool{}
 		for _, id := range src.Omit {
 			omit[id] = true
@@ -252,6 +246,9 @@ func worldPaths(q PathSolidRequest, used *int, lim PathLimits) ([]worldPath, []P
 			report.Labels = append(report.Labels, w.label)
 			if omit[w.id] {
 				report.Omitted = append(report.Omitted, w.id)
+				continue
+			}
+			if w.skip {
 				continue
 			}
 			out = append(out, w)
@@ -265,6 +262,33 @@ func worldPaths(q PathSolidRequest, used *int, lim PathLimits) ([]worldPath, []P
 		}
 	}
 	return out, reports, nil
+}
+
+// curvePath is a spatial study's base curve, unnamed.
+func curvePath(q engine3.Request) (worldPath, error) {
+	at, lo, hi, closed, err := engine3.PathEvaluator(q)
+	if err != nil {
+		return worldPath{}, err
+	}
+	if !closed {
+		// A parametric curve is closed when its ends meet with the
+		// same direction; meeting at a corner is two ends.
+		a, va, _, oka := at(lo)
+		b, vb, _, okb := at(hi)
+		if oka && okb {
+			size := 0.
+			for _, t := range []float64{lo, (lo + hi) / 2, hi} {
+				if r, _, _, ok := at(t); ok {
+					size = math.Max(size, v3(r).sub(v3(a)).norm())
+				}
+			}
+			ua, ub := v3(va), v3(vb)
+			if v3(b).sub(v3(a)).norm() <= 1e-9*math.Max(size, 1e-300) && ua.norm() > 0 && ub.norm() > 0 && ua.unit().dot(ub.unit()) > 1-1e-9 {
+				closed = true
+			}
+		}
+	}
+	return worldPath{closed: closed, at: at, lo: lo, hi: hi}, nil
 }
 
 // extent is a path's world bounding box: exact for a circle, from 1,025
@@ -422,7 +446,7 @@ func (w worldPath) sample(eps, scale float64, center vec3, used *int, lim PathLi
 			return p, v3(d1), v3(d2), nil
 		}
 		type node struct{ p, d1, d2 vec3 }
-		m.t = append(m.t, w.lo)
+		m.t, m.end = append(m.t, w.lo), w.hi
 		var refine func(a, b float64, pa, pb node, depth int) error
 		refine = func(a, b float64, pa, pb node, depth int) error {
 			var probes [3]node

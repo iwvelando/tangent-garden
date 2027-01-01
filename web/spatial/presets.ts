@@ -408,7 +408,8 @@ export const spatialPresets: {
   // a range about the study's own value. Never in a link.
   scan?: { axis: "level" | "a"; from: number; to: number };
   // The printed flights open Make physical with their own interval, tilt, disk
-  // and posts (paths/flight.ts), and the catalog's pieces with their own print
+  // and posts (paths/flight.ts), a printed engraving with its members, disk and
+  // ties (paths/family.ts), and the catalog's pieces with their own print
   // settings (surfaces/model.ts); every other study starts from the defaults.
   physical?: PathPhysical;
   surfacePhysical?: SurfacePhysical;
@@ -7133,6 +7134,24 @@ export const spatialPresets: {
     },
     view: { ...initialView },
     layers: { connectors: false, pole: false },
+    // Its print: every third knot of the sixteen, both ends among them, 6 mm
+    // apart, on a disk and tied where the knots are lowest, one above another.
+    physical: {
+      version: 1,
+      policy: "auto",
+      size: 180,
+      diameter: 4,
+      clearance: 1,
+      tolerance: 0.02,
+      base: { thickness: 3, sink: 2, margin: 4, feet: true },
+      omit: [2, 3, 5, 6, 8, 9, 11, 12, 14, 15].map((n) => `family/${n}`).sort(),
+      family: {
+        print: "members",
+        meet: "apart",
+        ties: { count: 3, diameter: 3 },
+      },
+      profile: profileValues(defaultProfiles[0]),
+    },
   },
   // Thirty-two associate patches keep the same metric while bending through
   // theta in [0, pi/2]. Only grid curves open; the selected member can show

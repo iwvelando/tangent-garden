@@ -298,6 +298,9 @@ func insideParity(m *Mesh, parts []int32, pieces int, p vec3) []bool {
 func scaledMembers(paths []worldPath, q PathSolidRequest, used *int, lim PathLimits) (ms []*member, scale float64, center vec3, err error) {
 	lo := vec3{math.Inf(1), math.Inf(1), math.Inf(1)}
 	hi := vec3{math.Inf(-1), math.Inf(-1), math.Inf(-1)}
+	// A family's members share its whole box's scale, and lie centered on what
+	// prints.
+	wide, high := lo, hi
 	for _, w := range paths {
 		a, b, err := w.extent()
 		if err != nil {
@@ -305,9 +308,13 @@ func scaledMembers(paths []worldPath, q PathSolidRequest, used *int, lim PathLim
 		}
 		for k := range 3 {
 			lo[k], hi[k] = math.Min(lo[k], a[k]), math.Max(hi[k], b[k])
+			if w.box != nil {
+				a[k], b[k] = w.box.lo[k], w.box.hi[k]
+			}
+			wide[k], high[k] = math.Min(wide[k], a[k]), math.Max(high[k], b[k])
 		}
 	}
-	side := math.Max(hi[0]-lo[0], math.Max(hi[1]-lo[1], hi[2]-lo[2]))
+	side := math.Max(high[0]-wide[0], math.Max(high[1]-wide[1], high[2]-wide[2]))
 	if !(side > 0) || math.IsInf(side, 0) {
 		return nil, 0, center, &FieldError{"sources", "The curves have no extent to scale."}
 	}
@@ -318,6 +325,9 @@ func scaledMembers(paths []worldPath, q PathSolidRequest, used *int, lim PathLim
 		if err != nil {
 			if errors.Is(err, ErrLimit) {
 				return nil, 0, center, err
+			}
+			if w.box != nil {
+				return nil, 0, center, &FieldError{fmt.Sprintf("sources.%d.omit", w.source), fmt.Sprintf("%s cannot print whole: %s. Leave it out.", w.label, err)}
 			}
 			return nil, 0, center, &FieldError{fmt.Sprintf("sources.%d", w.source), err.Error()}
 		}
@@ -467,6 +477,17 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	if len(plans) > 0 && q.Policy == PolicySweep {
 		return nil, &FieldError{"policy", "A swept tube cannot join a framework's edges: choose automatic or the union field."}
 	}
+	for _, src := range q.Sources {
+		if src.Family == nil {
+			continue
+		}
+		if q.Policy == PolicySweep && src.Family.Meet == MeetJoin {
+			return nil, &FieldError{"policy", "A swept tube cannot join a family's curves: choose automatic or the union field."}
+		}
+		if q.Separate != nil {
+			return nil, &FieldError{"separate", "A family's curves print in place, or one at a time: leave all but one out."}
+		}
+	}
 	if len(plans) > 0 && q.Separate != nil {
 		return nil, &FieldError{"separate", "A framework prints as one piece: its edges are joined."}
 	}
@@ -522,6 +543,59 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	var frames []*FrameworkReport
 	if len(plans) > 0 {
 		frames = frameworkCrossings(plans, ms, paths, scan, sourceJoints, joined, &joints, r, c, math.Max(q.Profile.Strut, q.Profile.XYDetail), scale, out.Offset)
+	}
+	// A family's members, by source, its overlapping tubes joined if it says so.
+	var families []*FamilyReport
+	familyOf := map[int][]int{}
+	var trees []*boxTree
+	excused := map[[2]int]bool{}
+	var passes []nearPair
+	for i, w := range paths {
+		if w.box != nil {
+			familyOf[w.source] = append(familyOf[w.source], i)
+		}
+	}
+	for i, src := range q.Sources {
+		of := familyOf[i]
+		if len(of) == 0 {
+			continue
+		}
+		if trees == nil {
+			for _, m := range ms {
+				trees = append(trees, newBoxTree(m))
+			}
+		}
+		f := &FamilyReport{Source: i, Target: src.Family.Target, Slots: reports[i].Family, Neighbors: neighborGaps(ms, trees, of, r), Joined: []FamilyJoin{}, Ties: []FamilyTie{}, Remedies: []FamilyRemedy{}}
+		families = append(families, f)
+		if src.Family.Meet != MeetJoin {
+			continue
+		}
+		pairs := map[[2]int][]nearPair{}
+		for _, p := range scan.close {
+			k := [2]int{min(p.a, p.b), max(p.a, p.b)}
+			if p.a != p.b && paths[p.a].source == i && paths[p.b].source == i && !joined[k] {
+				pairs[k] = append(pairs[k], p)
+			}
+		}
+		for x, a := range of {
+			for _, b := range of[x+1:] {
+				k := [2]int{a, b}
+				p := scan.between[k]
+				if p == nil || !p.found || len(pairs[k]) == 0 {
+					continue
+				}
+				if d := p.d + ms[a].err + ms[b].err; d < 2*r && 2*math.Sqrt(r*r-d*d/4) >= need {
+					joined[k] = true
+					joints = append(joints, k)
+					f.Joined = append(f.Joined, FamilyJoin{[2]string{ms[a].id, ms[b].id}, p.d, 2 * math.Sqrt(r*r-d*d/4), p.at})
+				}
+				if miss, found := familyNear(ms, trees, pairs[k], joined[k], r, c, need); found {
+					passes = append(passes, miss)
+				} else {
+					excused[k] = true
+				}
+			}
+		}
 	}
 	parent := make([]int, len(ms)+1) // the last is the base
 	for i := range parent {
@@ -650,13 +724,25 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	clear := CheckItem{ID: "clearance", Label: "Clearance between curves", Required: true, Evidence: evidence, Limit: c, Value: math.Inf(1)}
 	var worst [2]int
 	for k, p := range scan.between {
-		if joined[k] || !p.found {
+		if joined[k] || excused[k] || !p.found {
 			continue
 		}
 		// A tie names the first pair, whatever order the map gives.
 		if g := p.d - 2*r - errOf(*p); g < clear.Value || g == clear.Value && (k[0] < worst[0] || k[0] == worst[0] && k[1] < worst[1]) {
 			clear.Value, worst = g, k
 		}
+	}
+	for _, p := range passes {
+		if g := p.d - 2*r - errOf(p); g < clear.Value {
+			clear.Value, worst = g, [2]int{min(p.a, p.b), max(p.a, p.b)}
+		}
+	}
+	// A family's curves are named by their slots, which outlast those left out.
+	naming := func(a, b int) string {
+		if paths[a].box != nil && paths[b].box != nil {
+			return strings.ToLower(ms[a].label) + " and " + strings.ToLower(ms[b].label)
+		}
+		return fmt.Sprintf("curves %d and %d", a+1, b+1)
 	}
 	if len(ms) == 1 {
 		clear.Status, clear.Value, clear.Detail = StatusPass, c, "one curve"
@@ -665,18 +751,33 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		clear.Detail = fmt.Sprintf("no unjoined curves within %s mm", mm(scan.reach-2*r))
 	} else {
 		clear.Status = pass(clear.Value >= c)
-		clear.Detail = fmt.Sprintf("curves %d and %d come within %s mm", worst[0]+1, worst[1]+1, mm(math.Max(clear.Value, 0)))
+		clear.Detail = fmt.Sprintf("%s come within %s mm", naming(worst[0], worst[1]), mm(math.Max(clear.Value, 0)))
 		if clear.Value < 0 {
-			clear.Detail = fmt.Sprintf("curves %d and %d overlap", worst[0]+1, worst[1]+1)
+			clear.Detail = naming(worst[0], worst[1]) + " overlap"
 		}
 		clear.Hint = hintIf(clear.Value < c, "Thin the tube, enlarge the size, or declare a joint where the curves are meant to meet.")
+		if len(families) > 0 {
+			clear.Hint = hintIf(clear.Value < c, "Leave some out, thin the tube or enlarge the size.")
+		}
 	}
 	add(clear)
+	for _, f := range families {
+		if (self.Status != StatusPass || clear.Status != StatusPass) && q.Sources[f.Source].Family.Meet != MeetJoin && len(q.Sources) == 1 {
+			f.Remedies = familyRemedies(ms, scan, reports[f.Source].Omitted, q, lim)
+		}
+		if len(out.Sources) == 1 {
+			out.Family = f
+		}
+	}
 	out.Markers = markers("clearance", scan.close, func(p nearPair) bool {
-		return p.a != p.b && !joined[[2]int{min(p.a, p.b), max(p.a, p.b)}] && p.d-2*r-errOf(p) < c
+		k := [2]int{min(p.a, p.b), max(p.a, p.b)}
+		return p.a != p.b && !joined[k] && !excused[k] && p.d-2*r-errOf(p) < c
 	}, 4*r, func(p nearPair) string {
-		return fmt.Sprintf("curves %d and %d, %s mm apart", p.a+1, p.b+1, mm(math.Max(p.d-2*r, 0)))
+		return fmt.Sprintf("%s, %s mm apart", naming(p.a, p.b), mm(math.Max(p.d-2*r, 0)))
 	}, out.Markers)
+	for _, p := range passes {
+		out.Markers = append(out.Markers, PathMarker{Kind: "clearance", At: p.at, Members: []int{p.a, p.b}, Detail: fmt.Sprintf("%s, %s mm apart", naming(p.a, p.b), mm(math.Max(p.d-2*r, 0)))})
+	}
 
 	neck := func(d float64) float64 {
 		if d >= 2*r {
@@ -757,6 +858,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		add(bc)
 	}
 	var rods []*Mesh
+	var rodNames []string
 	var posts []standingPost
 	if len(q.Posts) > 0 {
 		var item CheckItem
@@ -764,11 +866,42 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		if posts, item, marks, err = standPosts(q.Posts, ms, r, c, need); err != nil {
 			return nil, err
 		}
-		for _, p := range posts {
+		for k, p := range posts {
 			rods = append(rods, rod(p, q.Tolerance))
+			rodNames = append(rodNames, fmt.Sprintf("Post %d", k+1))
 		}
 		add(item)
 		out.Markers = append(out.Markers, marks...)
+		out.rods = rods
+	}
+	var tied []tieRod
+	for _, f := range families {
+		ties := q.Sources[f.Source].Family.Ties
+		if ties == nil {
+			continue
+		}
+		// A width out of range is refused below, under its own field.
+		if within(ties.Diameter, need, 2*r) {
+			if lim.Triangles -= ties.triangles(len(familyOf[f.Source]), q.Tolerance); lim.Triangles <= 0 {
+				return nil, limitError{"triangles"}
+			}
+		}
+		places, standing, item, marks, err := tieFamily(fmt.Sprintf("sources.%d.family.ties", f.Source), *ties, ms, familyOf[f.Source], r, c, need)
+		if err != nil {
+			return nil, err
+		}
+		f.Ties = places
+		add(item)
+		out.Markers = append(out.Markers, marks...)
+		i := 0
+		for k, p := range places {
+			for range p.Rods {
+				rods = append(rods, standing[i].mesh(ties.Diameter/2, q.Tolerance))
+				rodNames = append(rodNames, fmt.Sprintf("Tie %d, %s to %s", k+1, strings.ToLower(ms[standing[i].from[0]].label), strings.ToLower(ms[standing[i].from[1]].label)))
+				i++
+			}
+		}
+		tied = append(tied, standing...)
 		out.rods = rods
 	}
 	if len(out.Flights) > 0 && base != nil && q.Separate == nil {
@@ -1017,22 +1150,41 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		out.Members[i] = mr
 	}
 	// What prints as separate objects: the pieces, with every one that sits
-	// in the base joined to it by the slicer.
-	printed := pieces
-	if plate != nil {
-		printed = 1
-		for k := range pieces {
-			sits := false
-			for _, i := range out.Components[k].Members {
-				sits = sits || ms[i].base
-			}
-			if !sits {
-				printed++
+	// in the base, and every two a tie holds, joined by the slicer.
+	groups := make([]int, pieces+1) // the last is the base
+	for k := range groups {
+		groups[k] = k
+	}
+	meet := func(a, b int) {
+		if a, b = groups[a], groups[b]; a != b {
+			for k := range groups {
+				if groups[k] == a {
+					groups[k] = b
+				}
 			}
 		}
 	}
+	if plate != nil {
+		for k := range pieces {
+			for _, i := range out.Components[k].Members {
+				if ms[i].base {
+					meet(k, pieces)
+				}
+			}
+		}
+	}
+	for _, t := range tied {
+		meet(out.Members[t.from[0]].Component, out.Members[t.from[1]].Component)
+	}
+	if plate == nil {
+		groups = groups[:pieces]
+	}
+	slices.Sort(groups)
+	printed := len(slices.Compact(groups))
 	pieceItem := CheckItem{ID: "pieces", Label: "Pieces", Evidence: Measured, Value: float64(printed), Status: StatusPass, Detail: "one piece"}
 	switch {
+	case printed == 1 && len(tied) > 0:
+		pieceItem.Detail = "one piece: the slicer joins the curves through their ties"
 	case plate != nil && printed == 1:
 		pieceItem.Detail = "one piece: the base and the tubes the slicer joins to it"
 	case printed > 1:
@@ -1040,9 +1192,9 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	}
 	add(pieceItem)
 
-	// The measured gap between pieces. Flights already refused by the clearance
-	// need no measuring, which is slow where they overlap all along.
-	if pieces > 1 && (len(out.Flights) == 0 || clear.Status == StatusPass) {
+	// The measured gap between pieces. Flights and families already refused by
+	// the clearance need no measuring, which is slow where they overlap all along.
+	if pieces > 1 && (len(out.Flights) == 0 && len(families) == 0 || clear.Status == StatusPass) {
 		g, at, found, tests, unresolved := pieceGap(mesh, parts, 2*c, lim.PairTests)
 		out.Stats.GapTests = tests
 		gi := CheckItem{ID: "gap", Label: "Measured gap", Required: true, Evidence: Measured, Limit: c, Value: g}
@@ -1114,6 +1266,10 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		}
 		out.Components = append(out.Components, ComponentReport{Members: []int{}, Base: true, Volume: math.Pi * base.R * base.R * base.top})
 	}
+	if plate == nil && len(rods) > 0 {
+		// Ties without a disk are the furniture alone.
+		out.Components = append(out.Components, ComponentReport{Members: []int{}, Base: true})
+	}
 	for _, m := range rods {
 		// Drawn with the base: furniture, not a piece of the curve.
 		out.Solid.append(m)
@@ -1124,6 +1280,9 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 			for k := range checks {
 				if checks[k].ID == "posts" {
 					checks[k].Status, checks[k].Detail = StatusFail, "a post is not a closed solid"
+				}
+				if checks[k].ID == "ties" {
+					checks[k].Status, checks[k].Detail = StatusFail, "a tie is not a closed solid"
 				}
 			}
 		}
@@ -1177,7 +1336,28 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 				return nil, err
 			}
 		}
-		if err := Write3MFParts(&pkg, parts3mf, info, Limits{Package: lim.Package}); err != nil {
+		if out.Family != nil {
+			// Its members are named parts, in the family's order, then the disk
+			// and the ties, with what became of every slot.
+			info.Title = "Tangent Garden family"
+			if info.Source, err = json.Marshal(out.Family); err != nil {
+				return nil, err
+			}
+			named := out.Family.familyParts(mesh, parts, ms, out.Components[:pieces])
+			if plate != nil {
+				named = append(named, modelPart{mesh: plate, name: "Base"})
+			}
+			for k, m := range rods {
+				named = append(named, modelPart{mesh: m, name: rodNames[k]})
+			}
+			model, long, err := writeModel(named, info, Limits{Package: lim.Package})
+			if err != nil {
+				return nil, err
+			}
+			if err := writePackage(&pkg, model, long, Limits{Package: lim.Package}); err != nil {
+				return nil, err
+			}
+		} else if err := Write3MFParts(&pkg, parts3mf, info, Limits{Package: lim.Package}); err != nil {
 			return nil, err
 		}
 		out.Package = pkg.Bytes()

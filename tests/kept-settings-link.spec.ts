@@ -68,6 +68,7 @@ const cassini = presets.findIndex(
 );
 const surface = spatialPresets.findIndex((p) => studySurface(p.config));
 const flown = spatialPresets.findIndex((p) => p.name === "Two Wings of Chaos");
+const engraved = spatialPresets.findIndex((p) => p.name === "A knot remembers");
 const lit = spatialPresets.findIndex((p) => receivesLight(p.config));
 const contour = contourSettings(
   escapeRelief(defaultEscape, "Set").draft as never,
@@ -246,6 +247,20 @@ const groups: [
     "3d",
     (physical) => ({ ...spatialPreset(flown), physical }),
     spatialPresets[flown].physical!,
+  ],
+  // A printed engraving's members, ties and disk (#796).
+  [
+    "physical",
+    "3d",
+    (physical) => ({ ...spatialPreset(engraved), physical }),
+    {
+      ...spatialPresets[engraved].physical!,
+      family: {
+        print: "members",
+        meet: "apart",
+        ties: { count: 3, start: 1, diameter: 3 },
+      },
+    },
   ],
   [
     "surfacePhysical",
