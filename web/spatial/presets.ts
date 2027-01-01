@@ -14,6 +14,7 @@ import type { Probe, ProbeMotion } from "./probe";
 import type { StoryId } from "./story";
 import { defaultProfiles, profileValues } from "../print-settings";
 import type { SurfaceBase, SurfacePhysical } from "../surfaces/model";
+import type { PathPhysical } from "../paths/model";
 const base: SpatialConfig = {
   format: "torus",
   construction: "developable",
@@ -355,6 +356,25 @@ const printSheet = (
   },
 });
 
+// The printed flights (#793): a tube sunk half its width into a disk under only
+// what it holds, a millimeter of disk left below.
+const flown = (
+  settings: Pick<PathPhysical, "size" | "diameter" | "flight" | "posts">,
+): PathPhysical => ({
+  version: 1,
+  policy: "auto",
+  clearance: 1,
+  tolerance: 0.02,
+  base: {
+    thickness: settings.diameter / 2 + 1,
+    sink: settings.diameter / 2,
+    margin: 4,
+    feet: true,
+  },
+  profile: profileValues(defaultProfiles[0]),
+  ...settings,
+});
+
 // A preset may open with its own cut (see cut.ts), its own sight (see
 // sight.ts), its own camera path to fly (see Flight), and its own
 // projection (with its lens angle when chosen) and manual view (see
@@ -387,8 +407,10 @@ export const spatialPresets: {
   // (ScanPanel.tsx): the value scanned and its ends. One without suggests
   // a range about the study's own value. Never in a link.
   scan?: { axis: "level" | "a"; from: number; to: number };
-  // The catalog's pieces open Make physical with their own print settings
-  // (surfaces/model.ts); every other study starts from the defaults.
+  // The printed flights open Make physical with their own interval, tilt, disk
+  // and posts (paths/flight.ts), and the catalog's pieces with their own print
+  // settings (surfaces/model.ts); every other study starts from the defaults.
+  physical?: PathPhysical;
   surfacePhysical?: SurfacePhysical;
 }[] = [
   {
@@ -7239,6 +7261,69 @@ export const spatialPresets: {
       size: 100,
       orientation: "auto",
       base: onBed("disk"),
+    }),
+  },
+  // Lorenz's system from a start chosen so that its first six turns, three on
+  // each wing, pass no closer than a printed tube needs (#793). The stop is part
+  // of the piece: a fortieth of a time unit more halves the air between its
+  // strands. Posts stand under the two places that sag most.
+  {
+    name: "Two Wings of Chaos",
+    detail:
+      "Six turns of Lorenz's flow, three on each wing, with air between every strand: made to be printed",
+    view: printView(-0.1, -1.4, 1.25),
+    config: {
+      ...base,
+      format: "field",
+      construction: "none",
+      allPaths: true,
+      samples: 2400,
+      lines: 24,
+      field: {
+        // σ = 10, ρ = a = 28, β = 8/3.
+        x: "10*(y-x)",
+        y: "x*(a-z)-y",
+        z: "x*y-8/3*z",
+        seeds: [{ x: -1.32, y: -2.43, z: 13.43 }],
+        escape: 200,
+        min: 0,
+        max: 4.5,
+        a: 28,
+      },
+    },
+    layers: { arrows: false },
+    flight: revealInPlace,
+    physical: flown({
+      size: 180,
+      diameter: 6,
+      flight: { start: 0, end: 4.5, tilt: [-24, -16] },
+      posts: [
+        { member: "flight/1", t: 0.235, diameter: 6 },
+        { member: "flight/1", t: 3.691, diameter: 6 },
+      ],
+    }),
+  },
+  // The rising vortex once round, as steep as it is wide: four helices that
+  // never meet, standing on their own feet.
+  {
+    name: "One turn of a vortex",
+    detail:
+      "Four seeds climb one full turn together, a staircase of air made to be printed",
+    view: printView(0, -1.35),
+    config: {
+      ...base,
+      format: "field",
+      construction: "none",
+      allPaths: true,
+      lines: 24,
+      field: { ...base.field, a: 1, max: 2 * Math.PI },
+    },
+    layers: { arrows: false },
+    flight: revealInPlace,
+    physical: flown({
+      size: 160,
+      diameter: 7,
+      flight: { start: 0, end: 2 * Math.PI, tilt: [0, 0] },
     }),
   },
 ];

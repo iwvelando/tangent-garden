@@ -20,7 +20,8 @@ const (
 
 // Evidence says what a check's value rests on: exact arithmetic on the
 // design, a conservative guarantee from the construction, a sample of the
-// final geometry with a stated allowance, or a measurement of the mesh.
+// final geometry with a stated allowance, a measurement of the mesh, or a
+// model's estimate, which only ever advises.
 type Evidence string
 
 const (
@@ -28,6 +29,7 @@ const (
 	Conservative Evidence = "conservative"
 	Sampled      Evidence = "sampled"
 	Measured     Evidence = "measured"
+	Estimated    Evidence = "estimated"
 )
 
 // CheckItem is one check of a prepared solid.

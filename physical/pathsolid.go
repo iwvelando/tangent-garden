@@ -81,6 +81,9 @@ func (q PathSolidRequest) validate() error {
 			return &FieldError{"separate.end", "End clearance must be 0–1 mm."}
 		}
 	}
+	if len(q.Posts) > 0 && (q.Base == nil || q.Separate != nil) {
+		return &FieldError{"posts", "Posts stand on a disk base printed with the curves."}
+	}
 	if q.Policy == PolicySweep && len(q.Joints) > 0 {
 		return &FieldError{"policy", "A swept tube cannot join curves: choose automatic or the union field."}
 	}
@@ -289,6 +292,112 @@ func insideParity(m *Mesh, parts []int32, pieces int, p vec3) []bool {
 	return odd
 }
 
+// scaledMembers samples the paths and scales them, as one, so that their
+// tubes span the requested size. center is the world point sent to the
+// origin.
+func scaledMembers(paths []worldPath, q PathSolidRequest, used *int, lim PathLimits) (ms []*member, scale float64, center vec3, err error) {
+	lo := vec3{math.Inf(1), math.Inf(1), math.Inf(1)}
+	hi := vec3{math.Inf(-1), math.Inf(-1), math.Inf(-1)}
+	for _, w := range paths {
+		a, b, err := w.extent()
+		if err != nil {
+			return nil, 0, center, &FieldError{fmt.Sprintf("sources.%d", w.source), err.Error()}
+		}
+		for k := range 3 {
+			lo[k], hi[k] = math.Min(lo[k], a[k]), math.Max(hi[k], b[k])
+		}
+	}
+	side := math.Max(hi[0]-lo[0], math.Max(hi[1]-lo[1], hi[2]-lo[2]))
+	if !(side > 0) || math.IsInf(side, 0) {
+		return nil, 0, center, &FieldError{"sources", "The curves have no extent to scale."}
+	}
+	scale = (q.Size - q.Diameter) / side
+	center = lo.add(hi).mul(0.5)
+	for _, w := range paths {
+		m, err := w.sample(q.Tolerance/scale, scale, center, used, lim)
+		if err != nil {
+			if errors.Is(err, ErrLimit) {
+				return nil, 0, center, err
+			}
+			return nil, 0, center, &FieldError{fmt.Sprintf("sources.%d", w.source), err.Error()}
+		}
+		m.cornered(q.Diameter/2, q.Tolerance)
+		ms = append(ms, m)
+	}
+	return ms, scale, center, nil
+}
+
+// seatMembers lifts the members so that the lowest tube rests on the bed, or
+// sinks into the base, and returns how far.
+func seatMembers(ms []*member, q PathSolidRequest) float64 {
+	zlow := math.Inf(1)
+	for _, m := range ms {
+		for _, p := range m.p {
+			zlow = math.Min(zlow, p[2])
+		}
+	}
+	dz := q.Diameter/2 - zlow
+	if b := q.Base; b != nil {
+		dz = b.Thickness - b.Sink + q.Diameter/2 - zlow
+	}
+	for _, m := range ms {
+		m.shift(vec3{0, 0, dz})
+	}
+	return dz
+}
+
+// footing is the base's disk under seated members: its center and radius, and
+// the places the tubes sink into it. It covers the whole footprint, or, by
+// Feet, only what it holds.
+func footing(ms []*member, q PathSolidRequest) (center [2]float64, R float64, contacts [][3]float64) {
+	r := q.Diameter / 2
+	for _, m := range ms {
+		for _, p := range m.p {
+			R = math.Max(R, math.Hypot(p[0], p[1]))
+		}
+	}
+	contacts = standingPlaces(ms, r, q.Base.Thickness)
+	if q.Base.Feet && q.Separate == nil {
+		mass := tubeCenter(ms)
+		around := [][2]float64{{mass[0], mass[1]}}
+		for _, p := range contacts {
+			around = append(around, [2]float64{p[0], p[1]})
+		}
+		for _, p := range q.Posts {
+			for _, m := range ms {
+				if at, on := m.place(p.T); on && m.id == p.Member {
+					top := m.along(at)
+					around = append(around, [2]float64{top[0], top[1]})
+				}
+			}
+		}
+		center, R = enclosing(around)
+	}
+	return center, R + r + q.Base.Margin, contacts
+}
+
+// placedMembers reads a request as far as its members where they print, and
+// builds nothing.
+func placedMembers(q *PathSolidRequest, lim PathLimits) (ms []*member, scale float64, err error) {
+	if err := q.validate(); err != nil {
+		return nil, 0, err
+	}
+	used := 0
+	paths, reports, err := worldPaths(*q, &used, lim)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(paths) == 0 {
+		return nil, 0, &PathRefusal{Err: &FieldError{"sources", "Nothing to print."}, Sources: reports}
+	}
+	ms, scale, _, err = scaledMembers(paths, *q, &used, lim)
+	if err != nil {
+		return nil, 0, err
+	}
+	seatMembers(ms, *q)
+	return ms, scale, nil
+}
+
 // BuildPathSolid prepares a printable path solid: members from the
 // sources, centerlines within the path error, the solid by the chosen
 // construction, and its checks. A failing required check leaves the solid
@@ -361,63 +470,21 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	if len(plans) > 0 && q.Separate != nil {
 		return nil, &FieldError{"separate", "A framework prints as one piece: its edges are joined."}
 	}
-	lo := vec3{math.Inf(1), math.Inf(1), math.Inf(1)}
-	hi := vec3{math.Inf(-1), math.Inf(-1), math.Inf(-1)}
-	for _, w := range paths {
-		a, b, err := w.extent()
-		if err != nil {
-			return nil, &FieldError{fmt.Sprintf("sources.%d", w.source), err.Error()}
-		}
-		for k := range 3 {
-			lo[k], hi[k] = math.Min(lo[k], a[k]), math.Max(hi[k], b[k])
-		}
-	}
-	side := math.Max(hi[0]-lo[0], math.Max(hi[1]-lo[1], hi[2]-lo[2]))
-	if !(side > 0) || math.IsInf(side, 0) {
-		return nil, &FieldError{"sources", "The curves have no extent to scale."}
+	ms, scale, center, err := scaledMembers(paths, q, &used, lim)
+	if err != nil {
+		return nil, err
 	}
 	r, c := q.Diameter/2, q.Clearance
-	scale := (q.Size - q.Diameter) / side
-	center := lo.add(hi).mul(0.5)
 	out := &PathSolid{Policy: q.Policy, Scale: scale, Radius: r, Excluded: excluded, Sources: reports}
-	var ms []*member
-	for _, w := range paths {
-		m, err := w.sample(q.Tolerance/scale, scale, center, &used, lim)
-		if err != nil {
-			if errors.Is(err, ErrLimit) {
-				return nil, err
-			}
-			return nil, &FieldError{fmt.Sprintf("sources.%d", w.source), err.Error()}
-		}
-		m.cornered(r, q.Tolerance)
-		ms = append(ms, m)
-	}
 	out.members = ms
 	out.Stats.Samples = used
 	// Placement: the lowest tube point on the bed, or sunk into the base.
-	zlow := math.Inf(1)
-	for _, m := range ms {
-		for _, p := range m.p {
-			zlow = math.Min(zlow, p[2])
-		}
-	}
+	dz := seatMembers(ms, q)
 	var base *disk
-	dz := r - zlow
-	if b := q.Base; b != nil {
-		dz = b.Thickness - b.Sink + r - zlow
-	}
-	for _, m := range ms {
-		m.shift(vec3{0, 0, dz})
-	}
 	out.Offset = vec3{0, 0, dz}.sub(center.mul(scale))
-	if b := q.Base; b != nil {
-		R := 0.
-		for _, m := range ms {
-			for _, p := range m.p {
-				R = math.Max(R, math.Hypot(p[0], p[1]))
-			}
-		}
-		base = &disk{R: R + r + b.Margin, top: b.Thickness}
+	if q.Base != nil {
+		base = &disk{top: q.Base.Thickness}
+		out.BaseCenter, base.R, out.contacts = footing(ms, q)
 		out.BaseRadius = base.R
 	}
 	out.Stats.Phases.Sample = phase()
@@ -490,6 +557,21 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	add(CheckItem{ID: "path", Label: "Path error", Required: true, Status: pass(emax <= q.Tolerance*(1+1e-9)), Evidence: pathEv,
 		Value: emax, Limit: q.Tolerance, Detail: fmt.Sprintf("the centerline is within %s mm of the source", mm(emax)),
 		Hint: hintIf(emax > q.Tolerance, "The curve turns too sharply to follow; raise the path error.")})
+
+	// A flight's source is its replay. How far that may lie from the field's
+	// true path is the solver's own error, reported apart and never refused:
+	// a replayed flight is a real print whether or not it is that path.
+	for _, w := range paths {
+		if w.flight == nil {
+			continue
+		}
+		f := w.flight
+		parts, _ := f.Parts(q.Tolerance / scale)
+		out.Flights = append(out.Flights, FlightReport{Seed: f.Seed + 1, Start: f.Lo, End: f.Hi, Stop: f.Stop, Final: f.Final, Solver: f.Solver * scale, Parts: parts, Known: f.Known})
+	}
+	if len(out.Flights) > 0 {
+		add(solverItem(out.Flights, q.Tolerance))
+	}
 
 	// Bends: the sweep folds inside a radius of curvature below r; the
 	// union fills such a bend as the union of balls.
@@ -674,6 +756,28 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		}
 		add(bc)
 	}
+	var rods []*Mesh
+	var posts []standingPost
+	if len(q.Posts) > 0 {
+		var item CheckItem
+		var marks []PathMarker
+		if posts, item, marks, err = standPosts(q.Posts, ms, r, c, need); err != nil {
+			return nil, err
+		}
+		for _, p := range posts {
+			rods = append(rods, rod(p, q.Tolerance))
+		}
+		add(item)
+		out.Markers = append(out.Markers, marks...)
+		out.rods = rods
+	}
+	if len(out.Flights) > 0 && base != nil && q.Separate == nil {
+		out.Stand = newStand(ms, r, seat{out.BaseCenter, base.R, base.top}).report(posts)
+		out.Stand.Contacts = len(out.contacts)
+		mass := tubeCenter(ms)
+		out.Stand.Tip = math.Atan2(base.R-math.Hypot(mass[0]-out.BaseCenter[0], mass[1]-out.BaseCenter[1]), mass[2]) * 180 / math.Pi
+		add(out.Stand.item(ms, r, self.Value < 0 || clear.Value < 0))
+	}
 	out.Stats.Phases.Paths = phase()
 
 	// The tubes: every curve swept, every one in the union field, or
@@ -716,7 +820,8 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 			// Fine enough for the shape (r/4) and to keep parts a clearance
 			// apart (c/2), coarsened to keep the estimated triangles, about
 			// nine per h² of surface (measured on tori and knots), within
-			// 70% of what the ceiling leaves. It never passes r/2.
+			// 70% of what unionTriangles leaves. It never passes r/2.
+			aim := max(1000, min(left.Triangles, unionTriangles-len(mesh.T)/3))
 			area := 0.
 			for _, m := range unioned {
 				area += 2 * math.Pi * r * m.length
@@ -725,7 +830,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 				}
 			}
 			h = math.Max(0.05, math.Min(0.5, math.Min(r/4, c/2)))
-			h = math.Min(r/2, math.Max(h, math.Sqrt(unionDensity*area/(0.7*float64(left.Triangles)))))
+			h = math.Min(r/2, math.Max(h, math.Sqrt(unionDensity*area/(0.7*float64(aim)))))
 		}
 		var un *Mesh
 		for {
@@ -764,6 +869,10 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	var plate *Mesh
 	if base != nil {
 		plate = diskMesh(base.R, base.top, q.Tolerance)
+		for i := 0; i < len(plate.V); i += 3 {
+			plate.V[i] += out.BaseCenter[0]
+			plate.V[i+1] += out.BaseCenter[1]
+		}
 	}
 	// The lowest vertex on the bed, exactly; a base's bottom is already.
 	if plate == nil {
@@ -931,8 +1040,9 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	}
 	add(pieceItem)
 
-	// The measured gap between pieces.
-	if pieces > 1 {
+	// The measured gap between pieces. Flights already refused by the clearance
+	// need no measuring, which is slow where they overlap all along.
+	if pieces > 1 && (len(out.Flights) == 0 || clear.Status == StatusPass) {
 		g, at, found, tests, unresolved := pieceGap(mesh, parts, 2*c, lim.PairTests)
 		out.Stats.GapTests = tests
 		gi := CheckItem{ID: "gap", Label: "Measured gap", Required: true, Evidence: Measured, Limit: c, Value: g}
@@ -1004,6 +1114,20 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		}
 		out.Components = append(out.Components, ComponentReport{Members: []int{}, Base: true, Volume: math.Pi * base.R * base.R * base.top})
 	}
+	for _, m := range rods {
+		// Drawn with the base: furniture, not a piece of the curve.
+		out.Solid.append(m)
+		for range len(m.T) / 3 {
+			out.Parts = append(out.Parts, int32(pieces))
+		}
+		if pr := Check(m, Limits{PairTests: lim.PairTests, Triangles: lim.Triangles}); !pr.Valid() {
+			for k := range checks {
+				if checks[k].ID == "posts" {
+					checks[k].Status, checks[k].Detail = StatusFail, "a post is not a closed solid"
+				}
+			}
+		}
+	}
 	out.Stats.Triangles, out.Stats.Vertices = len(out.Solid.T)/3, len(out.Solid.V)/3
 	whole := Check(&Mesh{V: out.Solid.V}, Limits{})
 	extent := vec3(whole.Max).sub(whole.Min)
@@ -1044,6 +1168,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		if plate != nil {
 			parts3mf = append(parts3mf, plate)
 		}
+		parts3mf = append(parts3mf, rods...)
 		info := PackageInfo{Title: "Tangent Garden path solid", Settings: settings, Translate: [2]float64{env[0] / 2, env[1] / 2}}
 		if out.Framework != nil {
 			// A framework's provenance: its source joints and, apart, any
@@ -1064,6 +1189,36 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	out.Stats.Phases.Package = phase()
 	out.Stats.Milliseconds = float64(time.Since(started).Microseconds()) / 1000
 	return out, nil
+}
+
+// solverItem reports the solver's own error over every flight, in
+// millimeters, against the path error, and from when it passes that.
+func solverItem(flights []FlightReport, tolerance float64) CheckItem {
+	ci := CheckItem{ID: "solver", Label: "Solver's own error", Status: StatusPass, Evidence: Sampled, Limit: tolerance}
+	parts, known := math.Inf(1), math.Inf(1)
+	for _, f := range flights {
+		ci.Value = math.Max(ci.Value, f.Solver)
+		if f.Solver > tolerance {
+			parts = math.Min(parts, f.Parts)
+		}
+		if f.Known < f.End {
+			known = math.Min(known, f.Known)
+		}
+	}
+	at := func(t float64) string { return strconv.FormatFloat(t, 'g', 4, 64) }
+	switch {
+	case !math.IsInf(parts, 1):
+		ci.Status = StatusWarn
+		ci.Detail = fmt.Sprintf("past t = %s the replay strays from the field's true path by more than the path error, by about %s mm at most: a real path of the solver, one of many near this start", at(parts), mm(ci.Value))
+	case !math.IsInf(known, 1):
+		ci.Status = StatusWarn
+		ci.Detail = fmt.Sprintf("past t = %s it could not be estimated: a finer solution runs out of steps there", at(known))
+	case ci.Value < 0.001:
+		ci.Detail = "the replay lies within about 0.001 mm of the field's true path"
+	default:
+		ci.Detail = fmt.Sprintf("the replay lies within about %s mm of the field's true path", mm(ci.Value))
+	}
+	return ci
 }
 
 func hintIf(ok bool, hint string) string {

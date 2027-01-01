@@ -38,6 +38,9 @@ const {
   frameworkPathSource,
   spatialPathSource,
 } = await vite.ssrLoadModule("/web/paths/model.ts");
+const { defaultFlightPhysical, flightRun } = await vite.ssrLoadModule(
+  "/web/paths/flight.ts",
+);
 const { escapeRelief, recursiveRelief, fractalSourceOf, fractalSteps } =
   await vite.ssrLoadModule("/web/relief/fractal.ts");
 const { fractalRequest, defaultRelief } = await vite.ssrLoadModule(
@@ -6707,6 +6710,68 @@ for (const offset of [1.05, 0.95]) {
       "Trefoil · (2, 3): 3210bc899388cf23",
     ],
     "union-field pocket package fingerprints",
+  );
+}
+
+// The catalog's printed flights (#794), each from its preset's own settings: replayed
+// in WebAssembly as the browser runs it, validated, and their packages' bits pinned, so
+// that a solver change that moves a saved flight says so. The same call answers what the
+// workshop asks about them, and refuses under the control's path.
+{
+  const { createHash } = await import("node:crypto");
+  const got = [];
+  for (const name of ["Two Wings of Chaos", "One turn of a vortex"]) {
+    const p = spatialPresets.find((x) => x.name === name);
+    const q = pathSolidRequest(spatialPathSource(p.config), p.physical);
+    const raw = globalThis.tangentGardenPathSolid(JSON.stringify(q));
+    assert.equal(typeof raw, "object", raw);
+    const report = JSON.parse(raw.json);
+    assert.equal(report.validated, true, name);
+    assert.equal(report.flights.length, p.config.field.seeds.length);
+    assert.ok(report.flights.every((f) => f.final && f.solver < 1e-3));
+    assert.deepEqual(report.stand.loose, []);
+    const fit = JSON.parse(
+      globalThis.tangentGardenPathSolid(JSON.stringify(q), "fit"),
+    );
+    assert.deepEqual(fit, {
+      clear: true,
+      run: p.config.field.max,
+      whole: true,
+      remedies: [],
+    });
+    got.push(
+      `${name}: ${createHash("sha256").update(raw.package).digest("hex").slice(0, 16)}`,
+    );
+  }
+  assert.deepEqual(
+    got,
+    [
+      "Two Wings of Chaos: 145fb9b8e9003658",
+      "One turn of a vortex: dbcca3f85b235621",
+    ],
+    "printed flights' package fingerprints",
+  );
+  const twins = spatialPresets.find((x) => x.name === "Lorenz's two wings");
+  const q = pathSolidRequest(
+    spatialPathSource(twins.config),
+    defaultFlightPhysical(flightRun(twins.config.field)),
+  );
+  const ask = (what, r = q) =>
+    JSON.parse(globalThis.tangentGardenPathSolid(JSON.stringify(r), what));
+  const start = performance.now();
+  assert.deepEqual(
+    ask("fit").remedies.map((r) => r.kind),
+    ["start", "omit"],
+  );
+  const stretches = ask("stretches");
+  assert.ok(stretches.length > 2 && stretches.length <= 5);
+  assert.ok(ask("post").post === null || ask("post").post.member);
+  const late = structuredClone(q);
+  late.sources[0].flight.end = 31;
+  assert.equal(ask("fit", late).field, "sources.0.flight.end");
+  assert.match(ask("nonsense").error, /ask for/);
+  console.log(
+    `Printed flights WASM: fit, stretches and posts in ${(performance.now() - start).toFixed(0)} ms`,
   );
 }
 

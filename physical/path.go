@@ -61,6 +61,8 @@ type PathSolidRequest struct {
 	// Grid is the union's sampling step; 0 chooses it.
 	Grid float64   `json:"grid,omitempty"`
 	Base *PathBase `json:"base,omitempty"`
+	// Posts are rods from the base to named places on the curves.
+	Posts []PathPost `json:"posts,omitempty"`
 	// Separate prints each piece apart, standing on a foot that seats in
 	// a pocket of the base; absent, the base and the tubes sunk into it
 	// print as one object.
@@ -71,7 +73,8 @@ type PathSolidRequest struct {
 // PathSource is one source whose curves become members, in source order:
 // a spatial study's base curve (kind "spatial", one member), a
 // stereographic weave's complete circles (kind "weave", one member each),
-// or world-space polylines another source sampled (kind "polyline", one
+// a vector field's integrated trajectories (kind "flight", one member per
+// seed), or world-space polylines another source sampled (kind "polyline", one
 // member each). Omit leaves out the members with these IDs; an ID the
 // source does not have leaves out nothing. Provenance is the consumer's
 // own record of what the source holds and how it was sampled: a JSON
@@ -82,6 +85,9 @@ type PathSource struct {
 	Spatial   *engine3.Request `json:"spatial,omitempty"`
 	Weave     *engine4.Request `json:"weave,omitempty"`
 	Polylines []PathPolyline   `json:"polylines,omitempty"`
+	// Flight is a vector field's trajectories over an interval, replayed
+	// from this request whenever it is built.
+	Flight *engine3.FlightRequest `json:"flight,omitempty"`
 	// Framework is a 4D dual pair's projected framework.
 	Framework  *FrameworkSource `json:"framework,omitempty"`
 	Omit       []string         `json:"omit,omitempty"`
@@ -135,6 +141,11 @@ type PathBase struct {
 	Thickness float64 `json:"thickness"`
 	Sink      float64 `json:"sink"`
 	Margin    float64 `json:"margin"`
+	// Feet keeps the disk to what it holds: the least circle round the
+	// places the tubes sink into it, the posts and the point below the
+	// center of mass, then the tube's radius and Margin beyond. Without it
+	// the disk covers the whole footprint.
+	Feet bool `json:"feet,omitempty"`
 }
 
 // PathLimits are the ceilings a path solid is built under. Each is checked
@@ -144,17 +155,25 @@ type PathLimits struct {
 	Members, Samples, Candidates, Nodes, Evaluations, Triangles, PairTests, Package int
 }
 
-// DefaultPathLimits are the ceilings the workshop builds under.
+// DefaultPathLimits are the ceilings the workshop builds under. The triangles'
+// is where a build reaches MemoryBudget in WebAssembly: 1.07 million took 511
+// MiB and 3.65 million 1,378 MiB, more than a phone may give a page. The
+// package bounds the model's text before it is compressed, about 90 bytes a
+// triangle, and sits above it.
 var DefaultPathLimits = PathLimits{
 	Members:     64,
 	Samples:     200_000,
 	Candidates:  20_000_000,
 	Nodes:       4_000_000,
 	Evaluations: 200_000_000,
-	Triangles:   500_000,
+	Triangles:   1_000_000,
 	PairTests:   20_000_000,
-	Package:     64 << 20,
+	Package:     128 << 20,
 }
+
+// unionTriangles is what an automatic grid step aims below: a finer grid than
+// that shows and prints the same, so the step does not follow the ceiling.
+const unionTriangles = 500_000
 
 // MemberReport describes one member: its provenance, closure, length and
 // samples in millimeters, the path error and its evidence, the tightest
@@ -181,6 +200,22 @@ type ComponentReport struct {
 	Members []int   `json:"members"`
 	Base    bool    `json:"base"`
 	Volume  float64 `json:"volume"`
+}
+
+// FlightReport is one replayed trajectory: its seed, numbered from 1, the
+// interval printed, how the whole run ended and whether the interval reaches
+// that, and the solver's own error in millimeters. Parts is the time past
+// which that error passes the path error, the interval's end if it never
+// does, and Known the last time it was estimated.
+type FlightReport struct {
+	Seed   int                   `json:"seed"`
+	Start  float64               `json:"start"`
+	End    float64               `json:"end"`
+	Stop   engine3.TrajectoryEnd `json:"stop"`
+	Final  bool                  `json:"final"`
+	Solver float64               `json:"solver"`
+	Parts  float64               `json:"parts"`
+	Known  float64               `json:"known"`
 }
 
 // PathMarker is a place to show: a failed or narrow check at a point.
@@ -230,6 +265,9 @@ type PathSolid struct {
 	Grid       float64            `json:"grid"`
 	Sides      int                `json:"sides"`
 	BaseRadius float64            `json:"baseRadius"`
+	// BaseCenter is the disk's center, the origin unless it keeps to its
+	// feet.
+	BaseCenter [2]float64 `json:"baseCenter"`
 	// Offset places the source: millimeters = world × Scale + Offset.
 	Offset   [3]float64       `json:"offset"`
 	Settings PathSolidRequest `json:"settings"`
@@ -245,7 +283,14 @@ type PathSolid struct {
 	PiecePackages [][]byte        `json:"-"`
 	// Framework is a framework source's provenance.
 	Framework *FrameworkReport `json:"framework,omitempty"`
-	members   []*member
+	// Flights are a field's trajectories as they were replayed, one per
+	// member, and Stand how they stand on the disk, an estimate.
+	Flights []FlightReport `json:"flights,omitempty"`
+	Stand   *StandReport   `json:"stand,omitempty"`
+	members []*member
+	rods    []*Mesh
+	// contacts are the places the tubes sink into the disk.
+	contacts [][3]float64
 }
 
 // ParsePathSolidRequest reads a request strictly: one value, no unknown

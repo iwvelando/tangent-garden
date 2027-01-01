@@ -81,6 +81,7 @@ import {
 } from "./phrase";
 import { maxPhases, maxPhraseTracks, phraseDuration } from "../phrase-timeline";
 import { storyIds, type StoryId } from "./story";
+import { defaultFlightPhysical, flightRun } from "../paths/flight";
 import {
   defaultPathPhysical,
   pathPhysicalLink,
@@ -245,6 +246,7 @@ export function presetStudy(index: number): SpatialStudy {
     lensAngle: preset.lensAngle ?? lensAngles.initial,
     ...(preset.story && { story: preset.story }),
     ...(preset.family && { family: structuredClone(preset.family) }),
+    ...(preset.physical && { physical: structuredClone(preset.physical) }),
     ...(preset.surfacePhysical && {
       surfacePhysical: structuredClone(preset.surfacePhysical),
     }),
@@ -1051,7 +1053,10 @@ export function spatialStudy(value: unknown): SpatialStudy {
 // What each kept workshop opens on, for a link that cannot carry a value as it
 // was left.
 linkedGroups("3d", spatialStudy, {
-  physical: () => defaultPathPhysical("spatial"),
+  physical: (_: unknown, study) =>
+    study.config.format === "field"
+      ? defaultFlightPhysical(flightRun(study.config.field))
+      : defaultPathPhysical("spatial"),
   surfacePhysical: (_: unknown, study) => {
     const source = studySurface(study.config);
     return defaultSurfacePhysical(source ?? ({ kind: "patch" } as never));

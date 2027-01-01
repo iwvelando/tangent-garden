@@ -2433,7 +2433,8 @@ Make physical turns a 3D study's curve or the 4D weave's complete circles into t
 
 ### Members and placement
 
-- **A 3D study** gives its base curve, one member, through `engine3.PathEvaluator`: a torus knot, a parametric curve or a harmonic curve. Vector-field trajectories and pursuits are integrated rather than evaluated, and are refused. A torus knot, and a harmonic curve over whole periods, are known to be closed. A parametric curve is closed when its ends meet within `10⁻⁹` of its size with the same direction; ends meeting at a corner stay two ends.
+- **A 3D study** gives its base curve, one member, through `engine3.PathEvaluator`: a torus knot, a parametric curve or a harmonic curve. A pursuit is integrated rather than evaluated, and is refused. A torus knot, and a harmonic curve over whole periods, are known to be closed. A parametric curve is closed when its ends meet within `10⁻⁹` of its size with the same direction; ends meeting at a corner stay two ends.
+- **A vector field** gives each seed's trajectory over an interval, one member each, replayed from the request ([printed flights](#printed-flights)).
 - **A stereographic weave** gives each complete circle, one member each, through `engine4.WeaveCircles`. Each is the exact image `C + ρ(cos θ U + sin θ V)` of its rotated circle on the 3-sphere, found as the circumcircle of three images a third of a turn apart. A circle the window clips, touches or removes has no complete image, so it is listed and left out.
 - **Polylines** are points another source has already sampled, open or closed (see [architecture](architecture.md#printable-paths)). The polyline is the centerline itself, and its declared error is its path error.
 
@@ -2444,7 +2445,7 @@ A source may leave members out by ID. The members' world bounding box, of side `
 The centerline lies within the **path error** `ε` of the source:
 
 - **A circle** is cut into `n ≥ 16` equal chords with `ρk(1 − cos(π/n)) ≤ ε`. This sagitta is the exact error.
-- **A curve** starts from 64 equal parameter intervals. An interval is halved while one of three probes, at its quarters, lies farther than `ε/k` from its chord, at most 30 times. The largest probe distance kept is the sampled error.
+- **A curve** starts from 64 equal parameter intervals, and a flight from every eighth step its solver took. An interval is halved while one of three probes, at its quarters, lies farther than `ε/k` from its chord, at most 30 times. The largest probe distance kept is the sampled error.
 - **A polyline's** tangent at a point is its two chords' mean direction. Its curvature there is the turning angle `θ` over the mean of the two chords. Where two capsules meet at a turn `θ`, the union reaches `r/cos(θ/2)` along the inner bisector, but rings swept square to the mean tangent reach only `r`. A point with `r(1/cos(θ/2) − 1) > ε` is therefore a **corner**, treated as a bend of radius 0. A gentler turn is a corner too beside a chord too short for it: the ring at a point turning by `θ` reaches `r sin(θ/2)` along each of its chords, so the rings at a chord's two ends cross unless the chord is longer than their two reaches together. Each turning end of such a chord is a corner.
 
 Elsewhere curvature is `|r′ × r″|/|r′|³`, from the evaluator's derivatives.
@@ -2454,11 +2455,11 @@ Elsewhere curvature is `|r′ × r″|/|r′|³`, from the evaluator's derivativ
 - **The swept tube** carries a ring of `m` vertices exactly `r` from each sample. `m` is the least multiple of 4 that is at least 12 with `r(1 − cos(π/m)) ≤ ε`, so the polygon is inscribed in the circle within the path error. The ring turns with the **rotation-minimizing frame** by double reflection (Wang, Jüttler, Zheng and Liu, 2008). On a closed member the frame's return angle `α` is spread as `−α·s/L` along the arc length, so the tube closes with no seam. An open member ends in hemispherical caps of `m/4` latitude steps. A sweep folds where a bend is tighter than `r`.
 - **The union field** samples the exact distance to the union of the members' capsules on a sparse grid of step `h`, in blocks of 8 cells. Values are clamped to `2h` beyond the surface and pushed off zero to `+10⁻³h`. Marching tetrahedra on the six tetrahedra of each cell extract the surface, so joints and tight bends are unions by construction, with no frame.
   - The automatic step is `clamp(min(r/4, c/2), 0.05, 0.5)` mm.
-  - It is coarsened to `√(9A/(0.7T))`, so the estimated triangles stay within 70% of the ceiling `T`. `A` is the tubes' area, `2πrL` per member plus `4πr²` for an open member's caps, and about nine triangles are made per `h²`.
+  - It is coarsened to `√(9A/(0.7T))`, so the estimated triangles stay within 70% of `T`, 500,000 less the swept tubes' (`unionTriangles`). `T` does not follow the triangle ceiling, so raising that leaves saved solids as they were. `A` is the tubes' area, `2πrL` per member plus `4πr²` for an open member's caps, and about nine triangles are made per `h²`.
   - It is never coarser than `r/2`, and steps up by 1.25 while the field nodes or evaluations would pass their ceilings.
 - **Automatic**, the default, sweeps a member that stands alone with every bend wider than `r`. The union field builds the rest: members joined to another, bends at or tighter than `r`, and corners.
 
-**The base** is an exact disk, not part of the field. Its radius is the tubes' farthest reach from the `z` axis plus `r` and the margin. It has at least 360 chords, more while the sagitta would pass `ε/4`. It is written as a second part of the same 3MF object (`Write3MFParts`), which the slicer unions with the tubes sunk into it. The disk is checked as a closed solid of its own.
+**The base** is an exact disk, not part of the field. Its radius is the tubes' farthest reach from the `z` axis plus `r` and the margin. Kept to its feet (`feet`), it is instead the least circle round the places the tubes sink into it, any posts and the point below the center of mass, plus `r` and the margin. It has at least 360 chords, more while the sagitta would pass `ε/4`. It is written as a second part of the same 3MF object (`Write3MFParts`), which the slicer unions with the tubes sunk into it. The disk is checked as a closed solid of its own.
 
 ### Checks
 
@@ -2477,7 +2478,9 @@ A required check that fails or is unresolved means the solid is not validated. T
 | Closed solid | yes | `Check` on the tubes: closed, oriented, no crossing or touching triangle pairs; enclosed voids are reported as hollow pockets |
 | Pieces hold their curves | yes | a ray from each centerline's first sample, inside its own tube, has odd parity in exactly the piece its joint group owns, and every piece holds a member |
 | Measured gap | yes | the nearest triangles of different pieces are at least `c` apart |
+| Posts | yes | every post keeps `c` from the strands it does not hold and from the other posts |
 | Build volume | yes | the whole print, base included, fits the profile's envelope |
+| Solver's own error, How it stands | no | a flight's two estimates ([printed flights](#printed-flights)) |
 | Grid step, Volume, Pieces | no | `h√3 < c`, so no grid cell joins parts the clearance apart; Weyl's tube formula `πr²L` (plus `4πr³/3` per open member) within 2% where it applies; how many separate pieces print |
 
 Distances `d` between centerlines are exact segment-to-segment distances (Ericson, 5.1.9), found through a bucket grid for every pair within `2r + c + 2 max e`. A chord longer than twice that reach, such as a long polyline segment, is scanned as equal pieces no longer than it. The union field likewise assigns a capsule longer than two blocks to the blocks its pieces meet, evaluating it whole, so the work follows a chord's length rather than its bounding box. Where pairs tie for the nearest, the clearance names the first.
@@ -2496,11 +2499,40 @@ Distances `d` between centerlines are exact segment-to-segment distances (Ericso
 | Centerline pair candidates (scanned pieces included) | 20,000,000 |
 | Field nodes | 4,000,000 |
 | Capsule evaluations | 200,000,000 |
-| Triangles | 500,000 |
+| Triangles | 1,000,000 |
 | Triangle-pair and ray tests | 20,000,000 |
-| Package | 64 MiB |
+| Package, before compression | 128 MiB |
+
+The triangle ceiling is where a build in WebAssembly reaches the worker's 512 MiB budget. A coil of 1,065,000 triangles took 511 MiB and 10 s, and one of 3,650,000 took 1,378 MiB and 30 s, which a phone may not give a page. At the ceiling of 500,000 it replaced, a coil of 62 turns that keeps its clearance (760,000 triangles, 340 MiB) was refused.
 
 A refused build counts its work against them too. A ceiling that stops a check leaves it unresolved, never passed. As for the lace, amd64 and WebAssembly agree bit for bit, and arm64 differs where it fuses multiply-adds. Equal requests give equal packages.
+
+### Printed flights
+
+A flight is a vector field's trajectory over an interval `[t₀, t₁]` of its run, printed as a tube (`engine3/flight.go`, `physical/flightfit.go`). The request holds the field, its seeds, the interval and the tilt, and the path is **replayed** from them each time. No drawn point reaches the solid, so sampling, constructions, layers and the camera change nothing.
+
+- **The run** is solved over the field's whole interval, as the notebook solves it, and `[t₀, t₁]` is cut from it. Moving an end never moves the path. The solver's first step depends on that whole interval, so a study with another interval is another replay, equal within the solver's error.
+- **Its stop.** A run ends at the field's last time, on leaving the escape sphere, where the field is not finite, or when its steps run out. An interval past the stop is refused, naming the seed, the time and the reason; the time is rounded inward, so that it is itself accepted. Nothing is extrapolated. A seed at an equilibrium has no path and is refused. A seed left out is never solved, so neither refusal applies to it.
+- **Tilt** turns the paths by `α` about `x`, then `β` about `y`. It comes before the scaling, because a fixed size and another tilt give another scale and other gaps.
+
+**Two errors, kept apart.** The path error is the centerline's distance from the replay, required to be within `ε`. The **solver's own error** is the replay's distance from the field's true path. It is estimated as the largest distance from a second solution at a hundredth of the tolerance (10⁻¹² against 10⁻¹⁰), at 4,097 equal times and at every step. It never refuses a print. Where it passes `ε`, the report names the time. On Lorenz's system that comes near `t = 14`. Past it the piece is a real path of the solver, one of many near its start. Against a 256-bit Taylor solution the estimate is within 1% to `t = 10`.
+
+**Posts** are upright rods from the bed into the tube, as furniture: closed parts of their own that the slicer joins, never declared joints. A post stands at a time `t` of a named trajectory, so it keeps its place when the interval changes. Its width is from the minimum tube to `D`, so its rounded top stays inside the tube. It must clear every strand by `c`, except its own strand within `π(r + c/2)` of the joint, and every other post.
+
+**What fits** (`FitFlight`). Few intervals of a chaotic run keep the clearance. For a start, size, tube and tilt, the workshop finds the last end that does, walking on from the present end and then bisecting. When strands come too close, it looks for each change that is enough alone:
+
+- the latest earlier end, and the earliest later start;
+- the widest thinner tube, in tenths of a millimeter, no thinner than the profile's minimum;
+- the smallest larger size, in whole millimeters, up to 300 mm and the printer's volume;
+- where two trajectories clash, one seed fewer, with an earlier end if it needs one.
+
+Each is confirmed on the samples a build would use before it is offered. An end or start that leaves less than 1.5 sizes of tube is not offered. The search treats clearance as lost for good once an interval is too long. That is nearly true, since a longer interval only shrinks the scale, and the confirmation catches the exceptions.
+
+`FlightStretches` looks along the whole run at up to 600 starts, evenly spaced on short decimal times. The end each start reaches only moves forward, so one pass over the run finds every maximal stretch. It lists at most five, longest tube first, no two sharing more than half of the shorter.
+
+**How it stands** (`physical/stand.go`) is an estimate, and never stops a print. Each trajectory is a chain of at most 600 round Euler–Bernoulli beams, held where it lies over the disk and sinks into it by at least a quarter of the tube's width, and on its posts. What reaches past the disk's rim is not held, however low it lies. With `E = 1500` MPa, the softer end of printed plastics, `ν = 0.36` and 1.24 g/cm³, it reports the most the piece's own weight bends it, the most a newton moves its softest place, and the tilt that topples it. Both lengths scale as `1/E`. It notes a sag past `r`, a topple under 10°, and any trajectory that nothing holds. It knows nothing of layers, supports or strength, and takes strands apart: where they fuse the piece is stiffer, and the report says so. **Add a post** tries up to 200 places on the softest trajectory and keeps the one that leaves the least movement.
+
+**The catalog's two.** *Two Wings of Chaos* is Lorenz's system (`σ = 10`, `ρ = 28`, `β = 8/3`) from `(−1.32, −2.43, 13.43)` to `t = 4.5`: three turns on each wing, 180 mm across in a 6 mm tube, tilted `−24°` and `−16°`, on posts at `t = 0.235` and `3.691`. Its strands keep 2.1 mm. The stop is part of the piece: by `t = 4.525` that is 1.0 mm. *One turn of a vortex* follows `(−y, x, 1)` once round from four seeds on the unit circle, 160 mm tall in 7 mm tubes. Each is the helix `(cos t, sin t, t)`, turned.
 
 ## Printable surfaces
 

@@ -40,6 +40,20 @@ import { ShareLink } from "../ShareLink";
 import { useTheme } from "../useTheme";
 import type { PathWorkshopEntry } from "./Context";
 import { assemblyAbove, assemblyMotions, assemblySteps } from "./assembly";
+import {
+  flightBase,
+  flightHelp,
+  flightLabel,
+  seedId,
+  withDiameter,
+  withRemedy,
+  withStretch,
+  type FlightAnswers,
+  type FlightPhysical,
+  type FlightQuestion,
+  type FlightRemedy,
+} from "./flight";
+import { FlightInterval, FlightPosts, FlightReport } from "./FlightPanel";
 import { SeatSection } from "./SeatSection";
 import {
   defaultBase,
@@ -84,6 +98,9 @@ import "../garden/garden.css";
 import "./paths.css";
 
 const opening: Turn = { yaw: 0.5, pitch: 0.75, zoom: 1 };
+// A flight opens from lower down and to the left, where both of the Lorenz
+// piece's wings face the reader.
+const openingRun: Turn = { yaw: -0.8, pitch: 0.45, zoom: 1 };
 const statusText: Record<CheckItem["status"], string> = {
   pass: "Passes",
   fail: "Fails",
@@ -147,13 +164,18 @@ export function PathWorkshop({
   const history = entry.history;
   // A dual pair's shadow, printed as a framework of straight tubes.
   const framework = entry.framework;
-  // A braid's height is time: it is drawn standing, as it prints.
-  const upright = history?.dimension === 2;
+  // A vector field's trajectories, replayed over an interval of their run.
+  const run = entry.run;
+  const home = run ? openingRun : opening;
+  // A braid's height is time, and a flight stands on its disk: both are drawn
+  // standing, as they print.
+  const upright = history?.dimension === 2 || !!run;
   // A field's label: the path settings', then the history's.
   const labelOf = (field: string) =>
-    history && field === "sources.0.omit"
+    (run && flightLabel(field)) ||
+    (history && field === "sources.0.omit"
       ? "Bodies to print"
-      : (pathLabel(field) ?? (history ? historyLabels[field] : undefined));
+      : (pathLabel(field) ?? (history ? historyLabels[field] : undefined)));
   const [settings, setSettings] = useState<Settings>(() => {
     const { open: _, ...s } = structuredClone(entry.settings);
     return s;
@@ -170,7 +192,18 @@ export function PathWorkshop({
   // read it (past the member ceiling, say), so that rings can be left out
   // before any solid is prepared.
   const [refusedSources, setRefusedSources] = useState<PathSolid["sources"]>();
-  const [turn, setTurn] = useState<Turn>(opening);
+  const [turn, setTurn] = useState<Turn>(entry.run ? openingRun : opening);
+  // What Go last answered about the flight, by the settings asked with, and
+  // the question a reader asked that is under way. Each runs in a worker of
+  // its own, the fit, asked with every solid, beside a reader's.
+  const [answers, setAnswers] = useState<{
+    // With the settings asked about, which its words name.
+    fit?: { key: string; value: FlightAnswers["fit"]; about: FlightPhysical };
+    stretches?: { key: string; value: FlightAnswers["stretches"] };
+  }>({});
+  const [asking, setAsking] = useState<FlightQuestion>();
+  const [postNote, setPostNote] = useState("");
+  const askers = useRef<{ fit?: EngineClient; reader?: EngineClient }>({});
   // How far assembly has gone, in steps: all of them is the assembled
   // sculpture.
   const [assembled, setAssembled] = useState(Infinity);
@@ -228,6 +261,9 @@ export function PathWorkshop({
       // Returning ends any job; its result is never applied.
       jobId.current++;
       job.current?.dispose();
+      askers.current.fit?.dispose();
+      askers.current.reader?.dispose();
+      askers.current = {};
       scalarClient.current?.dispose();
       generation.current++;
     };
@@ -254,6 +290,19 @@ export function PathWorkshop({
     (history
       ? historyProblem(settings as HistoryPhysical, history.dimension)
       : undefined);
+  // The stretches that stay apart answer to the whole run: the interval, the posts
+  // and the disk change nothing about them.
+  const runKey = useMemo(() => {
+    const { base: _, posts: __, ...rest } = request;
+    return JSON.stringify({
+      ...rest,
+      sources: rest.sources.map((s) =>
+        s.kind === "flight"
+          ? { ...s, flight: { ...s.flight, start: 0, end: 0 } }
+          : s,
+      ),
+    });
+  }, [request]);
   const scalarError = Object.values(scalars).find((s) => s.error);
   const scalarPending = Object.values(scalars).some((s) => s.pending);
   const engineError = error?.key === key ? error : undefined;
@@ -289,6 +338,62 @@ export function PathWorkshop({
     [shown?.label, shown?.message, claim],
   );
 
+  // Asks Go about the flight as the settings stand. A later question or edit
+  // drops an answer still on its way.
+  const latest = useRef({ key, runKey });
+  latest.current = { key, runKey };
+  async function ask(question: FlightQuestion) {
+    const who = question === "fit" ? "fit" : "reader";
+    askers.current[who]?.dispose();
+    const client = new EngineClient();
+    askers.current[who] = client;
+    const at = question === "stretches" ? runKey : key,
+      about = settings as FlightPhysical;
+    if (who === "reader") setAsking(question);
+    const now = () =>
+      askers.current[who] === client &&
+      at === latest.current[question === "stretches" ? "runKey" : "key"];
+    try {
+      const { result } = await client.pathSolid(request, question);
+      if (!now()) return;
+      if (question === "post") {
+        const { post } = result as FlightAnswers["post"];
+        if (post) {
+          setSettings((s) => ({ ...s, posts: [...(s.posts ?? []), post] }));
+          setPostNote("Added. Prepare the solid again to see it.");
+        } else
+          setPostNote(
+            "No further post both clears the other strands and stiffens the flight.",
+          );
+      } else
+        setAnswers((a) => ({
+          ...a,
+          [question]: { key: at, value: result, about },
+        }));
+    } catch (e) {
+      if (!now()) return;
+      const message = e instanceof Error ? e.message : String(e);
+      // What stops a question is what stops the solid, which says it itself.
+      if (question !== "fit")
+        setError({
+          message,
+          field: e instanceof EngineError ? e.field : undefined,
+          key,
+        });
+    } finally {
+      client.dispose();
+      if (askers.current[who] === client) {
+        delete askers.current[who];
+        if (who === "reader") setAsking(undefined);
+      }
+    }
+  }
+  function stopAsking() {
+    askers.current.reader?.dispose();
+    delete askers.current.reader;
+    setAsking(undefined);
+  }
+
   async function prepare() {
     if (blocked) return;
     job.current?.dispose();
@@ -301,6 +406,8 @@ export function PathWorkshop({
     let q = request;
     setRunning(true);
     setError(undefined);
+    // How far a flight can run is known long before a tangle of it is built.
+    if (run) void ask("fit");
     const start = performance.now();
     try {
       // A history's bodies are sampled first, to the tolerance the
@@ -337,10 +444,11 @@ export function PathWorkshop({
       if (id !== jobId.current) return;
       setStatus("");
       const message = e instanceof Error ? e.message : String(e);
+      const ceiling = / would pass its ceiling$/.test(message);
       setError({
         // A ceiling stops the build before its work: say what to change.
-        message: / would pass its ceiling$/.test(message)
-          ? `Too large to prepare: ${message}. Choose Automatic, a coarser grid step, a smaller size or fewer pieces.`
+        message: ceiling
+          ? `Too large to prepare: ${message}. Choose ${run ? "an earlier end, " : ""}Automatic, a coarser grid step, a smaller size or fewer pieces.`
           : message,
         field: e instanceof EngineError ? e.field : undefined,
         key: k,
@@ -362,10 +470,23 @@ export function PathWorkshop({
     setStatus("Canceled; nothing was prepared.");
   }
   // The solid is prepared once on opening, so the sculpture is there to
-  // see; later edits wait for Prepare.
+  // see, and again when one of a flight's offered changes is chosen; other
+  // edits wait for Prepare.
+  const [chosen, setChosen] = useState(0);
   useEffect(() => {
     if (!blocked) void prepare();
-  }, []);
+  }, [chosen]);
+  // A change that drops posts waits for the entries Go is still reading, which
+  // know theirs by its number.
+  const reshape = async (change: (s: FlightPhysical) => FlightPhysical) => {
+    await Promise.allSettled([...jobs.current]);
+    setSettings((s) => change(s as FlightPhysical));
+    setPostNote("");
+  };
+  const choose = async (change: (s: FlightPhysical) => FlightPhysical) => {
+    await reshape(change);
+    setChosen((n) => n + 1);
+  };
   const solid = prepared?.solid;
   function save(piece?: number) {
     if (!solid || !current) return;
@@ -437,15 +558,17 @@ export function PathWorkshop({
     () => (solid ? assemblyMotions(solid, progress) : undefined),
     [solid, progress],
   );
-  useEffect(() => {
+  const draw = useRef(() => {});
+  draw.current = () =>
     viewer.current?.draw(turn, rgb(palette.bg), upright, motions);
-  });
+  useEffect(() => draw.current());
   useEffect(() => {
-    const redraw = () =>
-      viewer.current?.draw(turn, rgb(palette.bg), upright, motions);
-    window.addEventListener("resize", redraw);
-    return () => window.removeEventListener("resize", redraw);
-  });
+    // Turning a phone changes the drawing's box after the window's, so the
+    // canvas is followed itself.
+    const box = new ResizeObserver(() => draw.current());
+    box.observe(canvas.current!);
+    return () => box.disconnect();
+  }, []);
 
   // Markers sit over the drawing, projected as the viewer projects.
   const marks = useMemo(() => {
@@ -552,7 +675,18 @@ export function PathWorkshop({
         labels: [0, 1, 2].map(bodyLabel),
         clipped: [] as string[],
       }
-    : (solid?.sources ?? refusedSources)?.[0];
+    : run
+      ? {
+          members: run.ends.map((_, i) => seedId(i)),
+          labels: run.ends.map((_, i) => `Seed ${i + 1}`),
+          clipped: [] as string[],
+        }
+      : (solid?.sources ?? refusedSources)?.[0];
+  const printed = run
+    ? "Seeds to print"
+    : history
+      ? "Bodies to print"
+      : "Pieces to print";
   const omitted = new Set(settings.omit ?? []);
   const componentOf = new Map(
     solid?.members.map((m) => [m.id, m.component]) ?? [],
@@ -598,13 +732,15 @@ export function PathWorkshop({
         eyebrow={<>Make physical · {entry.name}</>}
         title={
           <>
-            {framework
-              ? "A projected framework"
-              : !history
-                ? "A printable sculpture"
-                : history.dimension === 2
-                  ? "A space-time braid"
-                  : "An orbital sculpture"}
+            {run
+              ? "A printable flight"
+              : framework
+                ? "A projected framework"
+                : !history
+                  ? "A printable sculpture"
+                  : history.dimension === 2
+                    ? "A space-time braid"
+                    : "An orbital sculpture"}
           </>
         }
         titleId="paths-title"
@@ -641,18 +777,52 @@ export function PathWorkshop({
               ) : (
                 <>
                   <p className="garden-intro">
-                    {framework
-                      ? "The study's shadow becomes a framework: each edge a straight tube, joined only where edges meet in four dimensions. The drawing is the solid the 3MF file holds, standing as it prints."
-                      : !history
-                        ? "Each curve becomes a tube: every point within half the diameter of it. The drawing is the solid the 3MF file holds, its separate pieces in alternating inks."
-                        : history.dimension === 2
-                          ? "Each body's path over the interval rises along a time axis and becomes a tube. Height is time: a construction, not the bodies' motion in space. The drawing is the solid the 3MF file holds, each body its own piece."
-                          : "Each body's path through space over the interval becomes a tube. The drawing is the solid the 3MF file holds, each body its own piece."}
+                    {run
+                      ? "Each trajectory over the chosen interval becomes a tube, replayed from the field and its seed. The drawing is the solid the 3MF file holds."
+                      : framework
+                        ? "The study's shadow becomes a framework: each edge a straight tube, joined only where edges meet in four dimensions. The drawing is the solid the 3MF file holds, standing as it prints."
+                        : !history
+                          ? "Each curve becomes a tube: every point within half the diameter of it. The drawing is the solid the 3MF file holds, its separate pieces in alternating inks."
+                          : history.dimension === 2
+                            ? "Each body's path over the interval rises along a time axis and becomes a tube. Height is time: a construction, not the bodies' motion in space. The drawing is the solid the 3MF file holds, each body its own piece."
+                            : "Each body's path through space over the interval becomes a tube. The drawing is the solid the 3MF file holds, each body its own piece."}
                   </p>
                   <p className="note garden-gestures">
                     Drag to turn; scroll or pinch to zoom. Keys on the drawing:
                     arrows, + / −, Home.
                   </p>
+                  {run && settings.flight && (
+                    <FlightInterval
+                      run={run}
+                      settings={settings as FlightPhysical}
+                      entry={
+                        length as Parameters<typeof FlightInterval>[0]["entry"]
+                      }
+                      onChange={(change) =>
+                        update((s) => change(s as FlightPhysical))
+                      }
+                      fit={answers.fit}
+                      stale={answers.fit?.key !== key}
+                      onRemedy={(m: FlightRemedy) =>
+                        void choose((s) => withRemedy(s, m))
+                      }
+                      found={
+                        answers.stretches?.key === runKey
+                          ? answers.stretches.value
+                          : undefined
+                      }
+                      searching={asking === "stretches"}
+                      disabled={blocked}
+                      onSearch={() =>
+                        asking === "stretches"
+                          ? stopAsking()
+                          : void ask("stretches")
+                      }
+                      onStretch={(stretch) =>
+                        void choose((s) => withStretch(s, stretch))
+                      }
+                    />
+                  )}
                   {history && settings.history && (
                     <section
                       className="paths-controls paths-history"
@@ -740,7 +910,7 @@ export function PathWorkshop({
                       {length(
                         "diameter",
                         settings.diameter,
-                        (s, v) => ({ ...s, diameter: v }),
+                        withDiameter,
                         pathHelp.diameter,
                       )}
                     </div>
@@ -845,17 +1015,25 @@ export function PathWorkshop({
                     )}
                     {!framework && offered && offered.members.length > 1 && (
                       <Field
-                        label={history ? "Bodies to print" : "Pieces to print"}
-                        help={history ? historyHelp.bodies : pathHelp.pieces}
+                        label={printed}
+                        help={
+                          run
+                            ? flightHelp.seeds
+                            : history
+                              ? historyHelp.bodies
+                              : pathHelp.pieces
+                        }
                       >
                         <div
                           className="paths-pieces"
                           role="group"
-                          aria-label={
-                            history ? "Bodies to print" : "Pieces to print"
-                          }
+                          aria-label={printed}
                         >
-                          <ul aria-label={history ? "Bodies" : "Rings"}>
+                          <ul
+                            aria-label={
+                              run ? "Seeds" : history ? "Bodies" : "Rings"
+                            }
+                          >
                             {offered.members.map((id, i) => {
                               const kept = !omitted.has(id);
                               const component = componentOf.get(id);
@@ -941,7 +1119,14 @@ export function PathWorkshop({
                       checked={!!settings.base}
                       onChange={(on) =>
                         update(({ base: _, separate: __, ...s }) =>
-                          on ? { ...s, base: defaultBase(s.diameter) } : s,
+                          on
+                            ? {
+                                ...s,
+                                base: run
+                                  ? flightBase(s.diameter)
+                                  : defaultBase(s.diameter),
+                              }
+                            : s,
                         )
                       }
                       help={pathHelp.base}
@@ -970,6 +1155,38 @@ export function PathWorkshop({
                           settings.base.margin,
                           (s, v) => ({ ...s, base: { ...s.base!, margin: v } }),
                           pathHelp.margin,
+                        )}
+                        {!settings.separate && (
+                          <CheckSetting
+                            label="Only under what it holds"
+                            topic="the smaller disk"
+                            checked={!!settings.base.feet}
+                            onChange={(on) =>
+                              update((s) => {
+                                const { feet: _, ...base } = s.base!;
+                                return {
+                                  ...s,
+                                  base: on ? { ...base, feet: true } : base,
+                                };
+                              })
+                            }
+                            help={flightHelp.feet}
+                          />
+                        )}
+                        {run && (
+                          <FlightPosts
+                            settings={settings as FlightPhysical}
+                            entry={
+                              length as Parameters<
+                                typeof FlightPosts
+                              >[0]["entry"]
+                            }
+                            onChange={(change) => void reshape(change)}
+                            asking={asking === "post"}
+                            disabled={blocked || running}
+                            note={postNote}
+                            onAdd={() => void ask("post")}
+                          />
                         )}
                         {history?.dimension === 2 && (
                           <CheckSetting
@@ -1189,9 +1406,11 @@ export function PathWorkshop({
                     <p className="note">
                       {settings.separate
                         ? "Each piece is its own object, standing on its foot as it prints; supports are the slicer's."
-                        : framework
-                          ? "The file is the solid drawn, with its settings and its provenance: the joints where edges meet in four dimensions and, apart from them, any made for printing. Supports are the slicer's."
-                          : "The file is the solid drawn, with its settings; orientation and supports are the slicer's."}
+                        : run
+                          ? "The file is the solid drawn, with the field, its seeds and every setting. Supports are the slicer's."
+                          : framework
+                            ? "The file is the solid drawn, with its settings and its provenance: the joints where edges meet in four dimensions and, apart from them, any made for printing. Supports are the slicer's."
+                            : "The file is the solid drawn, with its settings; orientation and supports are the slicer's."}
                     </p>
                   </section>
                   {solid && (
@@ -1240,6 +1459,7 @@ export function PathWorkshop({
                           }
                         />
                       )}
+                      {solid.flights && <FlightReport solid={solid} />}
                       {framework && solid.framework && (
                         <FrameworkProvenance
                           report={solid.framework}
@@ -1273,7 +1493,13 @@ export function PathWorkshop({
                               (c) => c.required && !solidChecks.has(c.id),
                             ),
                           ],
-                          ["Notes", solid.checks.filter((c) => !c.required)],
+                          [
+                            "Notes",
+                            // The solver's own error stands with the path error.
+                            solid.checks.filter(
+                              (c) => !c.required && c.id !== "solver",
+                            ),
+                          ],
                         ] as const
                       ).map(
                         ([title, checks]) =>
@@ -1305,7 +1531,13 @@ export function PathWorkshop({
                       )}
                       <details className="paths-work">
                         <summary>
-                          {history ? "Bodies" : framework ? "Edges" : "Curves"}
+                          {history
+                            ? "Bodies"
+                            : framework
+                              ? "Edges"
+                              : run
+                                ? "Trajectories"
+                                : "Curves"}
                         </summary>
                         <ul className="paths-members">
                           {solid.members.map((m) => (
@@ -1423,7 +1655,7 @@ export function PathWorkshop({
                           ArrowDown: {
                             pitch: Math.max(-1.55, turn.pitch - step),
                           },
-                          Home: opening,
+                          Home: home,
                         };
                         if (map[e.key]) {
                           e.preventDefault();
@@ -1518,7 +1750,9 @@ export function PathWorkshop({
                             />
                             {separate
                               ? "Base · each foot glues into its pocket"
-                              : "Base · the slicer joins the tubes sunk into it"}
+                              : settings.posts?.length && run
+                                ? "Base and posts · the slicer joins them to the tube"
+                                : "Base · the slicer joins the tubes sunk into it"}
                           </li>
                         )}
                         {solid.markers.length > 0 && (
@@ -1541,7 +1775,7 @@ export function PathWorkshop({
                         )}
                       </ul>
                     )}
-                    <button type="button" onClick={() => setTurn(opening)}>
+                    <button type="button" onClick={() => setTurn(home)}>
                       Reset view
                     </button>
                   </div>

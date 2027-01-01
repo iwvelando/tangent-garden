@@ -13,7 +13,8 @@ import {
   type ProfileValues,
 } from "../print-settings";
 import { tiered } from "../help";
-import type { SpatialConfig } from "../spatial/types";
+import type { FieldConfig, SpatialConfig } from "../spatial/types";
+
 import type { Config as TesseractConfig } from "../tesseract/types";
 import type {
   FrameworkReport,
@@ -24,7 +25,8 @@ import type {
 
 export type Policy = "auto" | "union" | "sweep";
 
-// A source as Go reads it: the spatial notebook's base curve, the 4D
+// A source as Go reads it: the spatial notebook's base curve, a vector
+// field's trajectories over an interval (./flight.ts), the 4D
 // weave's complete circles, polylines another source sampled (a
 // three-body history's bodies, with the history's record as provenance),
 // or a 4D dual pair's projected framework (../tesseract/four-print.ts).
@@ -59,6 +61,11 @@ export type PathPolyline = {
 };
 export type PathSource =
   | { kind: "spatial"; spatial: SpatialPathRequest; omit?: string[] }
+  | {
+      kind: "flight";
+      flight: { field: FieldConfig } & FlightPrint;
+      omit?: string[];
+    }
   | { kind: "weave"; weave: WeavePathRequest; omit?: string[] }
   | {
       kind: "polyline";
@@ -67,7 +74,25 @@ export type PathSource =
       provenance?: object;
     }
   | { kind: "framework"; framework: FrameworkSource; omit?: string[] };
-export type PathBase = { thickness: number; sink: number; margin: number };
+// What a flight's print keeps beside the solid's settings: the interval, in
+// the field's own time, and the turns about x and then y, in degrees.
+export type FlightPrint = {
+  start: number;
+  end: number;
+  tilt: [number, number];
+};
+// Feet keeps the disk under only what it holds: the places the tubes sink into
+// it, the posts and the point below the center of mass. Absent, it reaches under
+// the whole piece.
+export type PathBase = {
+  thickness: number;
+  sink: number;
+  margin: number;
+  feet?: boolean;
+};
+// An upright rod from the bed into a curve, at its parameter t: a flight's
+// time. member is the curve's ID.
+export type PathPost = { member: string; t: number; diameter: number };
 // Printing separately: the XY fit on each mating side and the glue well's
 // depth below the shoulder, in millimeters, and the members printed as
 // one piece on a shared foot, by ID.
@@ -83,6 +108,7 @@ export type PathSolidRequest = {
   tolerance: number;
   grid?: number;
   base?: PathBase;
+  posts?: PathPost[];
   separate?: { fit: number; end: number; together?: string[][] };
   profile: Profile;
 };
@@ -92,7 +118,7 @@ export type CheckItem = {
   label: string;
   required: boolean;
   status: "pass" | "fail" | "unresolved" | "warn";
-  evidence: "exact" | "conservative" | "sampled" | "measured";
+  evidence: "exact" | "conservative" | "sampled" | "measured" | "estimated";
   value: number;
   limit: number;
   detail: string;
@@ -178,6 +204,19 @@ export type SeparateReport = {
   }[];
   together: boolean;
 };
+// One replayed trajectory (physical.FlightReport): its seed from 1, the
+// interval, how the whole run ended and whether the interval reaches that,
+// and the solver's own error in millimeters.
+export type FlightReport = {
+  seed: number;
+  start: number;
+  end: number;
+  stop: { time: number; reason: string; steps: number };
+  final: boolean;
+  solver: number;
+  parts: number;
+  known: number;
+};
 export type PathSolid = {
   validated: boolean;
   checks: CheckItem[];
@@ -224,6 +263,7 @@ export type PathSolid = {
     };
   };
   separate?: SeparateReport;
+  flights?: FlightReport[];
   // A framework's provenance and what its shadow added.
   framework?: FrameworkReport;
   vertices: Float64Array;
@@ -239,8 +279,8 @@ export type PathSolid = {
 export const pathVersion = 1;
 
 // What a 3D or 4D study link saves of the workshop (docs/permalinks.md):
-// the solid's settings, the members left out by ID, a framework's own
-// settings, the profile's values, and whether the workshop is open. The
+// the solid's settings, the members left out by ID, a flight's interval, tilt
+// and posts, a framework's own settings, the profile's values, and whether the workshop is open. The
 // grid is absent for an automatic step, the base when the sculpture
 // stands on the bed, the framework's settings until a framework's
 // workshop has opened. Lengths are millimeters.
@@ -256,6 +296,8 @@ export type PathPhysical = {
   base?: PathBase;
   separate?: PathSeparate;
   omit?: string[];
+  flight?: FlightPrint;
+  posts?: PathPost[];
   framework?: FrameworkSettings;
   profile: ProfileValues;
 };
@@ -295,15 +337,25 @@ export const separateSchema: SchemaOf<PathSeparate> = {
 // the issue's 0.10 and 0.20 mm, and a 0.2 mm glue well: one layer.
 export const defaultSeparate = (): PathSeparate => ({ fit: 0.15, end: 0.2 });
 
-// The formats whose base curve is evaluated rather than integrated, and so
-// can be printed (engine3.PathEvaluator).
+// The formats whose base curve is evaluated (engine3.PathEvaluator). A vector
+// field's trajectories are replayed instead (engine3.FlightRequest).
 const printableFormats = new Set(["torus", "parametric", "harmonic"]);
 // The 3D study's base curve, frozen: only what defines it. Constructions,
 // sampling, views and the camera never reach the solid. Undefined when the
 // study's curve cannot be printed.
 export function spatialPathSource(
   c: SpatialConfig,
-): Extract<PathSource, { kind: "spatial" }> | undefined {
+): Extract<PathSource, { kind: "spatial" | "flight" }> | undefined {
+  if (c.format === "field")
+    return {
+      kind: "flight",
+      flight: {
+        field: structuredClone(c.field),
+        start: c.field.min,
+        end: c.field.max,
+        tilt: [0, 0],
+      },
+    };
   if (!printableFormats.has(c.format)) return undefined;
   const spatial: SpatialPathRequest =
     c.format === "torus"
@@ -325,7 +377,9 @@ export const spatialCurveName = (c: SpatialConfig) =>
     ? `Torus knot (${c.p}, ${c.q})`
     : c.format === "harmonic"
       ? "Harmonic curve"
-      : "Parametric curve";
+      : c.format === "field"
+        ? "Vector-field flight"
+        : "Parametric curve";
 // The 4D weave's sources, frozen: the 4D rotation, latitudes and window
 // that choose its circles. The 3D camera never reaches the solid.
 export function weavePathSource(
@@ -365,7 +419,7 @@ export const frameworkPathSource = (
 });
 
 // The request Go builds the solid from: the frozen source with the members
-// left out, a framework's settings, and the profile's citations when its
+// left out, a flight's interval and tilt, a framework's settings, and the profile's citations when its
 // id names a default.
 export const pathSolidRequest = (
   source: PathSource,
@@ -379,6 +433,10 @@ export const pathSolidRequest = (
         p.framework && {
           framework: { ...source.framework, ...p.framework },
         }),
+      ...(source.kind === "flight" &&
+        p.flight && {
+          flight: structuredClone({ ...source.flight, ...p.flight }),
+        }),
       ...(p.omit?.length ? { omit: [...p.omit] } : {}),
     } as PathSource,
   ],
@@ -389,6 +447,9 @@ export const pathSolidRequest = (
   tolerance: p.tolerance,
   ...(p.grid !== undefined && p.policy !== "sweep" && { grid: p.grid }),
   ...(p.base && { base: { ...p.base } }),
+  ...(source.kind === "flight" &&
+    p.base &&
+    p.posts?.length && { posts: p.posts.map((q) => ({ ...q })) }),
   ...(p.separate &&
     p.base && {
       separate: {
@@ -442,6 +503,29 @@ export const pathLabel = (field: string): string | undefined => labels[field];
 export const pathMinimums = ["strut", "gap"] as const;
 export const pathFinest = ["xyDetail", "xyGap"] as const;
 
+// A flight's own values left empty, found before Go is asked.
+function flightProblem(
+  p: PathPhysical,
+): { field: string; message: string } | undefined {
+  if (!p.flight) return undefined;
+  const { start, end, tilt } = p.flight;
+  const values: [string, number][] = [
+    ["sources.0.flight.start", start],
+    ["sources.0.flight.end", end],
+    ["sources.0.flight.tilt.0", tilt[0]],
+    ["sources.0.flight.tilt.1", tilt[1]],
+    ...(p.base
+      ? (p.posts ?? []).flatMap((q, i): [string, number][] => [
+          [`posts.${i}.t`, q.t],
+          [`posts.${i}.diameter`, q.diameter],
+        ])
+      : []),
+  ];
+  for (const [field, v] of values)
+    if (!Number.isFinite(v)) return { field, message: "Enter a number." };
+  return undefined;
+}
+
 // A required value left empty, or not yet a number, found before Go is
 // asked, by its field; Go checks every range.
 export function pathProblem(
@@ -475,7 +559,7 @@ export function pathProblem(
   for (const [field, v] of values)
     if (v === undefined || !Number.isFinite(v))
       return { field, message: "Enter a length in millimeters." };
-  return undefined;
+  return flightProblem(p);
 }
 
 // Each control's help: the essentials first, the engine's limits stated
@@ -549,6 +633,22 @@ export const pathHelp = {
   ),
 };
 
+// More than any flight has room for; each needs a control of its own.
+export const maxPosts = 24;
+const flightSchema: SchemaOf<FlightPrint> = {
+  fields: {
+    start: { range: [-1e9, 1e9] },
+    end: { range: [-1e9, 1e9] },
+    tilt: { tuple: { range: [-360, 360] }, length: 2 },
+  },
+};
+const postSchema: SchemaOf<PathPost> = {
+  fields: {
+    member: "text",
+    t: { range: [-1e9, 1e9] },
+    diameter: { range: [0.4, 20] },
+  },
+};
 // The workshop's settings in a study link: Go checks every range again,
 // and the exclusive ones.
 // A braid's separate printing is the history print's (web/threebody/print.ts).
@@ -568,10 +668,13 @@ const physicalSchema: SchemaOf<Omit<PathPhysical, "separate">> = {
           thickness: { range: [0.4, 20] },
           sink: { range: [0, 20] },
           margin: { range: [0, 50] },
+          feet: { optional: "boolean" },
         },
       },
     },
     omit: { optional: { list: "text", max: 64 } },
+    flight: { optional: flightSchema },
+    posts: { optional: { list: postSchema, max: maxPosts } },
     framework: {
       optional: {
         fields: {
@@ -594,12 +697,14 @@ export function pathPhysicalLink(value: unknown, path: string): PathPhysical {
     path,
   );
   profileText(out.profile, `${path}.profile`);
-  out.omit?.forEach((id, i) => {
+  for (const [at, id] of [
+    ...(out.omit ?? []).map((id, i) => [`omit[${i}]`, id]),
+    ...(out.posts ?? []).map((q, i) => [`posts[${i}].member`, q.member]),
+  ])
     if (id.length > 64)
       throw new LinkError(
-        `${path}.omit[${i}]`,
-        `${path}.omit[${i}] must be at most 64 characters.`,
+        `${path}.${at}`,
+        `${path}.${at} must be at most 64 characters.`,
       );
-  });
   return out;
 }

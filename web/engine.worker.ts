@@ -120,7 +120,10 @@ declare const tangentGardenLaceSolid: (json: string) =>
 // A printable path (physical.BuildPathSolid): its report as JSON beside
 // the solid, each triangle's piece, the 3MF package and, printed
 // separately, each piece's own package one after another, on one buffer.
-declare const tangentGardenPathSolid: (json: string) =>
+declare const tangentGardenPathSolid: (
+  json: string,
+  ask?: string,
+) =>
   | string
   | {
       json: string;
@@ -450,6 +453,8 @@ self.onmessage = async ({
   planarSolid?: import("./relief/model").PlanarSolidMessage;
   fractalSolid?: import("./relief/model").FractalSolidMessage;
   pathSolid?: import("./paths/model").PathSolidRequest;
+  // A question about a flight, answered in place of its solid.
+  ask?: import("./paths/flight").FlightQuestion;
   detail?: import("./detail/model").DetailMessage;
   surfaceSolid?: import("./surfaces/model").SurfaceSolidRequest;
   sectionSolid?: import("./sections/model").SectionSolidRequest;
@@ -961,7 +966,9 @@ self.onmessage = async ({
       if (json.length > 16 << 20)
         throw new Error("Path settings are too large.");
       const start = performance.now();
-      const raw = tangentGardenPathSolid(json);
+      const raw = data.ask
+        ? tangentGardenPathSolid(json, data.ask)
+        : tangentGardenPathSolid(json);
       const prepared = performance.now();
       if (typeof raw === "string") {
         const r = JSON.parse(raw);

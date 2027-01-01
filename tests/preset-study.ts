@@ -213,6 +213,8 @@ export const spatial: Notebook<SpatialStudy> = {
     const p = spatialPresets[i],
       f = p.flight;
     expect(s.config).toEqual(p.config);
+    // A preset brings its own print settings, or none.
+    expect(s.physical).toEqual(p.physical);
     expect(s.probe.enabled).toBe(!!p.probe?.enabled);
     expect(s.projection).toBe(p.projection ?? "orthographic");
     const a = s.animation;
@@ -497,6 +499,8 @@ function spatialTitle(label: string): string {
                 : canals.includes(label)
                   ? "A surface enveloping spheres"
                   : label === "Lorenz's two wings" ||
+                      label === "Two Wings of Chaos" ||
+                      label === "One turn of a vortex" ||
                       label === "A row of seeds wound up by a vortex" ||
                       label === "Spirals into a tiny sink"
                     ? "Paths that follow a field"

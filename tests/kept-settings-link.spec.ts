@@ -67,6 +67,7 @@ const cassini = presets.findIndex(
   (p) => p.title === "Cassini ovals & the lemniscate",
 );
 const surface = spatialPresets.findIndex((p) => studySurface(p.config));
+const flown = spatialPresets.findIndex((p) => p.name === "Two Wings of Chaos");
 const lit = spatialPresets.findIndex((p) => receivesLight(p.config));
 const contour = contourSettings(
   escapeRelief(defaultEscape, "Set").draft as never,
@@ -238,6 +239,13 @@ const groups: [
     "3d",
     (physical) => ({ ...spatialPreset(0), physical }),
     defaultPathPhysical("spatial"),
+  ],
+  // A printed flight's interval, tilt, disk and posts (#794).
+  [
+    "physical",
+    "3d",
+    (physical) => ({ ...spatialPreset(flown), physical }),
+    spatialPresets[flown].physical!,
   ],
   [
     "surfacePhysical",

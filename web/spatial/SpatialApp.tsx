@@ -248,6 +248,7 @@ import {
 import type { NamedView } from "../named-views";
 import { LinkNotice, ShareLink } from "../ShareLink";
 import { PathWorkshopContext } from "../paths/Context";
+import { flightRun, openingFlight, revealedTo } from "../paths/flight";
 import { SurfaceWorkshopContext } from "../surfaces/Context";
 import { ReliefWorkshopContext } from "../relief/Context";
 import { receivesLight } from "../relief/formats";
@@ -788,6 +789,21 @@ export default function SpatialApp({
     const view = spatialPresets[adoption.preset].view;
     setHome(view ? { ...view } : null);
   }, [adoption?.id]);
+  // How each trajectory of a field ended, where the drawing shows that field.
+  const runOf = (field: SpatialConfig["field"]) =>
+    shown &&
+    shown.config.format === "field" &&
+    JSON.stringify(shown.config.field) === JSON.stringify(field)
+      ? shown.result.field
+      : undefined;
+  // The time a paused reveal of a field has drawn to.
+  const drawnTo = () =>
+    config.format === "field" &&
+    animation?.mode === "reveal" &&
+    animation.progress > 0 &&
+    animation.progress < 1
+      ? revealedTo(config.field, animation.progress)
+      : undefined;
   // Make physical opens over the study with its curve frozen as it is;
   // returning keeps the settings with the study.
   const openPhysical = (
@@ -798,12 +814,19 @@ export default function SpatialApp({
     const source = spatialPathSource(study.config);
     if (!source) return;
     const { physical: settings, ...beneath } = structuredClone(study);
+    const run =
+      source.kind === "flight"
+        ? flightRun(source.flight.field, runOf(source.flight.field), drawnTo())
+        : undefined;
     pathWorkshop.begin({
       notebook: "3d",
       study: beneath,
       source,
       name,
-      settings: settings ?? defaultPathPhysical("spatial"),
+      ...(run && { run }),
+      settings: run
+        ? openingFlight(settings, run)
+        : (settings ?? defaultPathPhysical("spatial")),
       keep: setPhysical,
       via,
       restoreFocus: (returnVia) => {

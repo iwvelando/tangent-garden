@@ -435,7 +435,7 @@ The examples gallery's **Rolling solids** family opens the oloid over your study
 
 ## Make physical
 
-**Make physical…**, beside the exports, opens a workshop over the study for a torus knot, a parametric curve or a harmonic curve, for a [surface or level set](#make-a-surface-physical), over [three bodies in space](#three-bodies-in-space) for their paths, over the [Menger construction](#make-a-recursive-solid-physical), and over the [rolling oloid](#make-the-oloid-physical). The study stays beneath it unchanged, and **Return to study** goes back to it. The workshop prints the base curve only: constructions, layers and the camera stay in the notebook. The curve is frozen as the workshop opens. An integrated trajectory or pursuit is not offered, since it is computed rather than given by a formula. In the examples gallery, **3D printable** lists every example whose curve, surface or level set Make physical accepts; the report says whether it validates and what it needs. ([Definitions and checks](mathematics.md#printable-spatial-paths).)
+**Make physical…**, beside the exports, opens a workshop over the study for a torus knot, a parametric curve or a harmonic curve, for a [vector field's trajectories](#make-a-flight-physical), for a [surface or level set](#make-a-surface-physical), over [three bodies in space](#three-bodies-in-space) for their paths, over the [Menger construction](#make-a-recursive-solid-physical), and over the [rolling oloid](#make-the-oloid-physical). The study stays beneath it unchanged, and **Return to study** goes back to it. The workshop prints the base curve only: constructions, layers and the camera stay in the notebook. The curve is frozen as the workshop opens. A pursuit is not offered. In the examples gallery, **3D printable** lists every example whose curve, surface or level set Make physical accepts; the report says whether it validates and what it needs. ([Definitions and checks](mathematics.md#printable-spatial-paths).)
 
 - **The sculpture.**
   - The curve becomes a tube of the chosen **Tube diameter**, scaled as one so its largest extent is the **Size**.
@@ -455,6 +455,17 @@ The examples gallery's **Rolling solids** family opens the oloid over your study
   - **Save 3MF** saves exactly the solid drawn, in millimeters with `z` up, marked in its name when it is not validated. Orientation and supports are the slicer's.
   - **Print a detail…** saves part of the prepared solid at its actual size, such as a strand's foot and its pocket ([usage](usage.md#print-a-detail)).
 - **Links.** **Copy link** in the workshop saves its settings over the study and reopens the workshop. The notebook's own link keeps the settings without opening it.
+
+### Make a flight physical
+
+Over a vector field, **Make physical…** prints its trajectories. Start with **Two Wings of Chaos**, six turns of Lorenz's flow on two posts, or **One turn of a vortex**. Then try **Lorenz's two wings**, a run far too long to print whole. ([Definitions and limits](mathematics.md#printed-flights).)
+
+- **The flight.** **Start** and **End** cut an interval from the run. If you paused the drawing partway, one click ends the flight there. **Tilt** turns it to stand differently, which changes its scale and gaps.
+- **When strands come too close.** They are marked on the drawing, and the flight is not validated, since they may fuse. You can still save it: a fused flight often prints, and the file's name says it was not validated. The workshop also lists the changes that would each keep the strands apart: an earlier end, a later start, a thinner tube, a larger size or a seed left out. Choose one and it prepares again. When everything fits, it says how much further the flight could run.
+- **Find stretches that stay apart** searches the whole run and lists the longest intervals that fit.
+- **Seeds to print** keeps or leaves out whole trajectories. Two that start close together fuse if both are printed.
+- **Standing.** The disk reaches only under what it holds; turn off **Only under what it holds** to extend it under the whole piece. **Add a post** stands a rod where it stiffens the flight most, and you can move it by its time. **How it stands** estimates the sag and never stops a print.
+- **Accuracy.** The report gives the tube's distance from the replayed path, and apart from it the solver's own error. Past a certain time a chaotic path is one of many, and the report says from when.
 
 ### Make a surface physical
 

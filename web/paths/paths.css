@@ -223,3 +223,50 @@
   margin: 0.25rem 0 0.5rem;
   padding-left: 1.25rem;
 }
+/* A flight: buttons that ask Go, the stretches and changes it offers, and its
+   posts, each a pair of fields over the way to remove it (FlightPanel.tsx). */
+.flight-ask > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.flight-ask {
+  margin: 10px 0;
+}
+.flight-stretches,
+.flight-remedies {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 1rem;
+  display: grid;
+  gap: 0.4rem;
+}
+.flight-stretches button,
+.flight-remedies button {
+  width: 100%;
+  text-align: left;
+}
+.flight-stretches button {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+}
+.flight-stretches button[aria-pressed="true"] {
+  border-color: currentColor;
+}
+.flight-stretches span {
+  opacity: 0.75;
+}
+.flight-advice[data-stale] {
+  opacity: 0.6;
+}
+.flight-post {
+  padding-bottom: 10px;
+}
+.flight-post > .pair {
+  padding-bottom: 4px;
+}
+.flight-post + .flight-post {
+  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
