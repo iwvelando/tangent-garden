@@ -130,14 +130,24 @@ export function defaultFlightPhysical(run: FlightRun): FlightPhysical {
 
 // The settings a flight's workshop opens with: the kept ones, or for a study
 // whose interval has since moved off them, or that never printed a flight,
-// the opening print's own.
-export const openingFlight = (
+// the opening print's own. Where the study has lost every seed they kept, those
+// left are printed.
+export function openingFlight(
   kept: PathPhysical | undefined,
   run: FlightRun,
-): FlightPhysical =>
-  kept?.flight && kept.flight.end > run.min && kept.flight.start < run.max
-    ? (kept as FlightPhysical)
-    : defaultFlightPhysical(run);
+): FlightPhysical {
+  const own = defaultFlightPhysical(run);
+  if (
+    !kept?.flight ||
+    kept.flight.end <= run.min ||
+    kept.flight.start >= run.max
+  )
+    return own;
+  if (run.ends.some((_, i) => !kept.omit?.includes(seedId(i))))
+    return kept as FlightPhysical;
+  const { omit: _, ...rest } = kept as FlightPhysical;
+  return { ...rest, ...(own.omit && { omit: own.omit }) };
+}
 
 // A tube's new width, taking along the disk and the posts that still follow
 // the old one.

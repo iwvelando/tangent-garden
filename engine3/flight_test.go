@@ -329,3 +329,38 @@ func TestFlightPoints(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A refusal names times that are themselves accepted: rounded inward, never
+// past the run.
+func TestFlightRefusalNamesATimeThatWorks(t *testing.T) {
+	for k := range 20 {
+		q := FlightRequest{Field: FieldRequest{X: "1", Y: "0.3*x", Z: "0.1", Seeds: []Vec3{{X: float64(k) * 0.0137}}, Escape: 7, Min: -1.0 / 3, Max: 30}, Start: -1, End: 30}
+		for _, c := range []struct {
+			format string
+			at     *float64
+		}{{"Start must be at least the run's own start, t = %g,", &q.Start}, {"Seed 1 stopped at t = %g,", &q.End}} {
+			_, err := q.Flights(nil)
+			if err == nil {
+				t.Fatalf("start %d: %g to %g was accepted", k, q.Start, q.End)
+			}
+			if _, e := fmt.Sscanf(err.Error(), c.format, c.at); e != nil {
+				t.Fatal(e, err)
+			}
+		}
+		if _, err := q.Flights(nil); err != nil {
+			t.Fatalf("start %d, %g to %g: %v", k, q.Start, q.End, err)
+		}
+	}
+	// The run's own end, 20/3, is named the same way.
+	q := FlightRequest{Field: FieldRequest{X: "1", Y: "0", Z: "0", Seeds: []Vec3{{}}, Escape: 100, Max: 20.0 / 3}, End: 8}
+	_, err := q.Flights(nil)
+	if err == nil {
+		t.Fatal("an end past the run was accepted")
+	}
+	if _, e := fmt.Sscanf(err.Error(), "End must be at most the run's own end, t = %g.", &q.End); e != nil {
+		t.Fatal(e, err)
+	}
+	if _, err := q.Flights(nil); err != nil {
+		t.Fatal(err)
+	}
+}

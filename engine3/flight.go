@@ -68,6 +68,20 @@ func flightTilt(tilt [2]float64) func(Vec3) Vec3 {
 	}
 }
 
+// TimeWithin writes a time to so many digits, rounded up or down as asked, so
+// that a limit named in a refusal is itself accepted.
+func TimeWithin(t float64, digits int, up bool) string {
+	text := strconv.FormatFloat(t, 'g', digits, 64)
+	if v, _ := strconv.ParseFloat(text, 64); up && v < t || !up && v > t {
+		step := math.Pow(10, math.Floor(math.Log10(math.Abs(t)))+1-float64(digits))
+		if !up {
+			step = -step
+		}
+		text = strconv.FormatFloat(v+step, 'g', digits, 64)
+	}
+	return text
+}
+
 // stopped says where a trajectory ended, for a refusal.
 func stopped(reason string) string {
 	switch reason {
@@ -100,15 +114,15 @@ func (q FlightRequest) Flights(keep func(seed int) bool) ([]Flight, error) {
 	if lo == 0 && hi == 0 {
 		lo, hi = q.Field.Min, q.Field.Max
 	}
-	number := func(t float64) string { return strconv.FormatFloat(t, 'g', 8, 64) }
+	latest := func(t float64) string { return TimeWithin(t, 8, false) }
 	if !finite(lo) || lo < q.Field.Min || lo >= q.Field.Max {
-		return nil, fieldErr("start", "Start must be at least the run's own start, t = %s, and before its end.", number(q.Field.Min))
+		return nil, fieldErr("start", "Start must be at least the run's own start, t = %s, and before its end.", TimeWithin(q.Field.Min, 8, true))
 	}
 	if !finite(hi) || hi <= lo {
 		return nil, fieldErr("end", "End must come after the start.")
 	}
 	if hi > q.Field.Max {
-		return nil, fieldErr("end", "End must be at most the run's own end, t = %s.", number(q.Field.Max))
+		return nil, fieldErr("end", "End must be at most the run's own end, t = %s.", latest(q.Field.Max))
 	}
 	for i, d := range q.Tilt {
 		if !finite(d) || math.Abs(d) > 360 {
@@ -126,7 +140,7 @@ func (q FlightRequest) Flights(keep func(seed int) bool) ([]Flight, error) {
 		}
 		r := newTrajectory(field.system(), seed, q.Field.Min, q.Field.Max, q.Field.Escape, fieldTolerance)
 		if hi > r.End {
-			return nil, fieldErr("end", "Seed %d stopped at t = %s, %s. End there or sooner, or leave the seed out.", k+1, number(r.End), stopped(r.reason))
+			return nil, fieldErr("end", "Seed %d stopped at t = %s, %s. End there or sooner, or leave the seed out.", k+1, latest(r.End), stopped(r.reason))
 		}
 		at := r.evaluation(field, q.Field.Max-q.Field.Min)
 		f := Flight{Seed: k, Lo: lo, Hi: hi, Final: hi == r.End, Known: hi, Stop: TrajectoryEnd{Time: r.End, Reason: r.reason, Steps: max(0, r.Steps())}}
@@ -150,7 +164,7 @@ func (q FlightRequest) Flights(keep func(seed int) bool) ([]Flight, error) {
 			a, oka := r.at(t)
 			b, okb := finer.at(t)
 			if !oka || !okb {
-				return fmt.Errorf("seed %d has no state at t = %s", k+1, number(t))
+				return fmt.Errorf("seed %d has no state at t = %s", k+1, latest(t))
 			}
 			f.Solver = math.Max(f.Solver, a.sub(b).norm())
 			return nil

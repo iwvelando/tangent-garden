@@ -116,6 +116,15 @@ test("a flight opens on what its run has: to the first stop, without seeds that 
   expect(openingFlight(kept, run)).toBe(kept);
   expect(openingFlight(kept, { ...run, min: 4 }).size).toBe(180);
   expect(openingFlight({ ...kept, flight: undefined }, run).size).toBe(180);
+  // Seeds deleted from the study can leave only ones the print had left out,
+  // and one seed alone has no list to bring it back from: it is printed.
+  const one = flightRun({ ...f, seeds: [f.seeds[0]] });
+  const alone = openingFlight({ ...kept, omit: ["flight/1"] }, one);
+  expect(alone).not.toHaveProperty("omit");
+  expect(alone.size).toBe(77);
+  expect(openingFlight({ ...kept, omit: ["flight/1"] }, run).omit).toEqual([
+    "flight/1",
+  ]);
 });
 
 test("a change takes along the disk and posts that follow it, and says which posts go", () => {
@@ -251,6 +260,45 @@ test("Two Wings of Chaos opens on its recipe, saves, and refuses an interval pas
     .getByRole("button", { name: "Make physical…" })
     .click();
   await expect(field(workshop(page), "End (time)")).toHaveValue("4.5");
+});
+
+// Go reads an entry a moment after it is typed, and a post's fields are known
+// by its number: removing one waits for what is still being read.
+test("removing a post while its time is being read leaves the other as it was", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const w = await enter(page, wings);
+  await prepared(w);
+  const typeAndRemove = (n: number, text: string) =>
+    w.evaluate(
+      (dialog, { n, text }) => {
+        const button = [...dialog.querySelectorAll("button")].find(
+          (b) => b.textContent === `Remove post ${n}`,
+        )!;
+        const input = button
+          .closest(".flight-post")!
+          .querySelector<HTMLInputElement>("input")!;
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        )!.set!.call(input, text);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        button.click();
+      },
+      { n, text },
+    );
+  await typeAndRemove(1, "2");
+  await expect(field(w, "Post 2 at (time)")).toHaveCount(0);
+  await prepare(w);
+  await expect(field(w, "Post 1 at (time)")).toHaveValue("3.691");
+  await prepared(w);
+  // The last one goes the same way.
+  await typeAndRemove(1, "2");
+  await expect(field(w, "Post 1 at (time)")).toHaveCount(0);
+  await prepare(w);
+  await prepared(w);
+  expect((await saved(page, w)).settings).not.toHaveProperty("posts");
 });
 
 test("a run that tangles is told at once what keeps it apart, and saves marked as not validated", async ({

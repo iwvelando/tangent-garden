@@ -476,9 +476,15 @@ export function PathWorkshop({
   useEffect(() => {
     if (!blocked) void prepare();
   }, [chosen]);
-  const choose = (change: (s: FlightPhysical) => FlightPhysical) => {
+  // A change that drops posts waits for the entries Go is still reading, which
+  // know theirs by its number.
+  const reshape = async (change: (s: FlightPhysical) => FlightPhysical) => {
+    await Promise.allSettled([...jobs.current]);
     setSettings((s) => change(s as FlightPhysical));
     setPostNote("");
+  };
+  const choose = async (change: (s: FlightPhysical) => FlightPhysical) => {
+    await reshape(change);
     setChosen((n) => n + 1);
   };
   const solid = prepared?.solid;
@@ -798,7 +804,7 @@ export function PathWorkshop({
                       fit={answers.fit}
                       stale={answers.fit?.key !== key}
                       onRemedy={(m: FlightRemedy) =>
-                        choose((s) => withRemedy(s, m))
+                        void choose((s) => withRemedy(s, m))
                       }
                       found={
                         answers.stretches?.key === runKey
@@ -813,7 +819,7 @@ export function PathWorkshop({
                           : void ask("stretches")
                       }
                       onStretch={(stretch) =>
-                        choose((s) => withStretch(s, stretch))
+                        void choose((s) => withStretch(s, stretch))
                       }
                     />
                   )}
@@ -1175,10 +1181,7 @@ export function PathWorkshop({
                                 typeof FlightPosts
                               >[0]["entry"]
                             }
-                            onChange={(change) => {
-                              setPostNote("");
-                              update((s) => change(s as FlightPhysical));
-                            }}
+                            onChange={(change) => void reshape(change)}
                             asking={asking === "post"}
                             disabled={blocked || running}
                             note={postNote}

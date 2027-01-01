@@ -5,7 +5,8 @@ import (
 	"math"
 	"slices"
 	"sort"
-	"strconv"
+
+	"tangentgarden/engine3"
 )
 
 // Posts under a path. A post is visible furniture, never part of the curve:
@@ -44,9 +45,6 @@ func (m *member) place(t float64) (float64, bool) {
 	return m.s[i-1] + (m.s[i]-m.s[i-1])*(t-m.t[i-1])/(m.t[i]-m.t[i-1]), true
 }
 
-// time6 is a time to six digits.
-func time6(t float64) string { return strconv.FormatFloat(t, 'g', 6, 64) }
-
 // along is the member's point at arc length s.
 func (m *member) along(s float64) vec3 {
 	for i := range m.segments() {
@@ -80,7 +78,7 @@ func standPosts(posts []PathPost, ms []*member, r, c, need float64) ([]standingP
 		p := standingPost{PathPost: q, member: k}
 		var on bool
 		if p.s, on = m.place(q.T); !on {
-			return nil, item, nil, &FieldError{at + ".t", fmt.Sprintf("Post %d must stand between t = %s and %s.", i+1, time6(m.t[0]), time6(m.t[len(m.t)-1]))}
+			return nil, item, nil, &FieldError{at + ".t", fmt.Sprintf("Post %d must stand between t = %s and %s.", i+1, engine3.TimeWithin(m.t[0], 6, true), engine3.TimeWithin(m.t[len(m.t)-1], 6, false))}
 		}
 		if !within(q.Diameter, need, 2*r) {
 			return nil, item, nil, &FieldError{at + ".diameter", fmt.Sprintf("A post must be %s–%s mm wide: from the thinnest tube the profile allows to the tube's own width.", mm(need), mm(2*r))}
@@ -208,34 +206,4 @@ func tubeCenter(ms []*member) vec3 {
 		}
 	}
 	return sum.mul(1 / total)
-}
-
-// leastCircle is the least circle, seen from above, round a few points: the
-// smallest of those through two or three of them that holds the rest.
-func leastCircle(ps []vec3) ([2]float64, float64) {
-	best, reach := [2]float64{ps[0][0], ps[0][1]}, math.Inf(1)
-	try := func(x, y float64) {
-		R := 0.
-		for _, p := range ps {
-			R = math.Max(R, math.Hypot(p[0]-x, p[1]-y))
-		}
-		if R < reach {
-			best, reach = [2]float64{x, y}, R
-		}
-	}
-	try(ps[0][0], ps[0][1])
-	for i := range ps {
-		for j := range i {
-			try((ps[i][0]+ps[j][0])/2, (ps[i][1]+ps[j][1])/2)
-			for k := range j {
-				ax, ay := ps[j][0]-ps[i][0], ps[j][1]-ps[i][1]
-				bx, by := ps[k][0]-ps[i][0], ps[k][1]-ps[i][1]
-				if d := 2 * (ax*by - ay*bx); math.Abs(d) > 1e-9 {
-					a, b := ax*ax+ay*ay, bx*bx+by*by
-					try(ps[i][0]+(by*a-ay*b)/d, ps[i][1]+(ax*b-bx*a)/d)
-				}
-			}
-		}
-	}
-	return best, reach
 }

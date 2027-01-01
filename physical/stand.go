@@ -147,12 +147,24 @@ type chain struct {
 	load []float64
 }
 
+// seat is the disk a flight stands on, as its beams meet it: its center, its
+// radius and its top.
+type seat struct {
+	at     [2]float64
+	R, top float64
+}
+
+// seatOf is a request's disk under its seated members.
+func seatOf(ms []*member, q PathSolidRequest) seat {
+	at, R, _ := footing(ms, q)
+	return seat{at, R, q.Base.Thickness}
+}
+
 // newChain cuts a member into beams about half its radius long, at most
-// standNodes of them, held where its underside lies at least a quarter of its
-// width below top, the disk's.
-func newChain(m *member, r, top float64) *chain {
+// standNodes of them, held where the disk grips it.
+func newChain(m *member, r float64, on seat) *chain {
 	n := max(8, min(standNodes, int(math.Ceil(2*m.length/r)))) + 1
-	c := &chain{r: r, p: make([]vec3, n), s: make([]float64, n), hold: make([]bool, n), diag: make([]mat6, n), next: make([]mat6, n), load: make([]float64, n)}
+	c := &chain{r: r, p: make([]vec3, n), s: make([]float64, n), diag: make([]mat6, n), next: make([]mat6, n), load: make([]float64, n)}
 	seg := 0
 	for i := range n {
 		c.s[i] = m.length * float64(i) / float64(n-1)
@@ -162,8 +174,8 @@ func newChain(m *member, r, top float64) *chain {
 		a, b := m.segment(seg)
 		l := b.sub(a).norm()
 		c.p[i] = a.add(b.sub(a).mul(math.Max(0, math.Min(1, (c.s[i]-m.s[seg])/l))))
-		c.hold[i] = top-(c.p[i][2]-r) >= r/2
 	}
+	c.hold = c.grip(m, on)
 	for i := 0; i+1 < n; i++ {
 		aa, ab, bb := beam(c.p[i], c.p[i+1], r)
 		c.diag[i].add(&aa)
@@ -174,6 +186,32 @@ func newChain(m *member, r, top float64) *chain {
 		c.load[i+1] += w
 	}
 	return c
+}
+
+// grip is which nodes the disk holds: those over it whose tube's underside lies
+// at least a quarter of its width below its top. A place too short to hold a
+// node, on a long flight, holds the nearest.
+func (c *chain) grip(m *member, on seat) []bool {
+	held := func(p vec3) bool {
+		return on.top-(p[2]-c.r) >= c.r/2 && math.Hypot(p[0]-on.at[0], p[1]-on.at[1]) <= on.R
+	}
+	out := make([]bool, len(c.p))
+	for i, p := range c.p {
+		out[i] = held(p)
+	}
+	for i := 0; i < len(m.p); i++ {
+		if !held(m.p[i]) {
+			continue
+		}
+		from := m.s[i]
+		for i+1 < len(m.p) && held(m.p[i+1]) {
+			i++
+		}
+		if k := sort.SearchFloat64s(c.s, from); k == len(c.s) || c.s[k] > m.s[i] {
+			out[c.node((from+m.s[i])/2)] = true
+		}
+	}
+	return out
 }
 
 // prop is a post's stiffness where it meets the strand: a round upright beam
@@ -335,10 +373,10 @@ type stand struct {
 	top, r float64
 }
 
-func newStand(ms []*member, r, top float64) *stand {
-	st := &stand{top: top, r: r}
+func newStand(ms []*member, r float64, on seat) *stand {
+	st := &stand{top: on.top, r: r}
 	for _, m := range ms {
-		st.chains = append(st.chains, newChain(m, r, top))
+		st.chains = append(st.chains, newChain(m, r, on))
 	}
 	return st
 }
@@ -432,7 +470,7 @@ func SuggestPost(q PathSolidRequest, lim PathLimits) (*PostSuggestion, error) {
 	if err != nil {
 		return nil, err
 	}
-	st := newStand(ms, r, q.Base.Thickness)
+	st := newStand(ms, r, seatOf(ms, q))
 	was := st.report(now)
 	out := &PostSuggestion{Before: was.Push}
 	only := -1
@@ -443,6 +481,29 @@ func SuggestPost(q PathSolidRequest, lim PathLimits) (*PostSuggestion, error) {
 	each := make([]float64, len(ms))
 	for k, ch := range st.chains {
 		_, each[k], _ = ch.bend(st.props(k, now))
+	}
+	// pushed is the softest place with the posts standing: the smaller disk
+	// grows to reach a post, and may then grip a strand it did not.
+	pushed := func(k int, tried PathSolidRequest, posts []standingPost) (float64, bool) {
+		on, out := seat{}, 0.
+		if q.Base.Feet {
+			on = seatOf(ms, tried)
+		}
+		for j, ch := range st.chains {
+			now := *ch
+			if q.Base.Feet {
+				now.hold = ch.grip(ms[j], on)
+			}
+			push := each[j]
+			if j == k || !slices.Equal(now.hold, ch.hold) {
+				var ok bool
+				if _, push, ok = now.bend(st.props(j, posts)); !ok && j == k {
+					return 0, false
+				}
+			}
+			out = math.Max(out, push)
+		}
+		return out, true
 	}
 	best := math.Inf(1)
 	if only < 0 {
@@ -456,12 +517,6 @@ func SuggestPost(q PathSolidRequest, lim PathLimits) (*PostSuggestion, error) {
 		if only >= 0 && k != only || only < 0 && each[k] < was.Push {
 			continue
 		}
-		others := 0.
-		for j, v := range each {
-			if j != k {
-				others = math.Max(others, v)
-			}
-		}
 		ch := st.chains[k]
 		// Every tube's radius along the strand, at most 200 places.
 		step := max(1, len(ch.p)/200)
@@ -469,17 +524,14 @@ func SuggestPost(q PathSolidRequest, lim PathLimits) (*PostSuggestion, error) {
 			if ch.hold[i] || ch.p[i][2]-r < st.top+r {
 				continue
 			}
-			try := append(slices.Clone(q.Posts), PathPost{Member: m.id, T: ch.time(m, i), Diameter: q.Diameter})
-			posts, item, _, err := standPosts(try, ms, r, c, need)
+			try := q
+			try.Posts = append(slices.Clone(q.Posts), PathPost{Member: m.id, T: ch.time(m, i), Diameter: q.Diameter})
+			posts, item, _, err := standPosts(try.Posts, ms, r, c, need)
 			if err != nil || item.Status != StatusPass {
 				continue
 			}
-			_, push, ok := ch.bend(st.props(k, posts))
-			if !ok {
-				continue
-			}
-			if push = math.Max(push, others); push < best {
-				p := try[len(try)-1]
+			if push, ok := pushed(k, try, posts); ok && push < best {
+				p := try.Posts[len(try.Posts)-1]
 				best, out.Post, out.After = push, &p, push
 			}
 		}

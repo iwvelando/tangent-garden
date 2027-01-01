@@ -21,11 +21,14 @@ func line(ps ...vec3) *member {
 	return m
 }
 
+// nowhere is a disk below everything.
+var nowhere = seat{top: math.Inf(-1)}
+
 // A straight beam held at one end: its tip falls wL⁴/8EI under its own
 // weight and moves L³/3EI for a newton across it.
 func TestStandCantilever(t *testing.T) {
 	const L, r = 100., 1.5
-	c := newChain(line(vec3{}, vec3{L, 0, 0}), r, math.Inf(-1))
+	c := newChain(line(vec3{}, vec3{L, 0, 0}), r, nowhere)
 	c.hold[0] = true
 	sag, push, ok := c.bend(nil)
 	I := math.Pi * r * r * r * r / 4
@@ -37,7 +40,7 @@ func TestStandCantilever(t *testing.T) {
 		t.Fatalf("a newton moves it %g mm, not %g", push, want)
 	}
 	// Turned upright it no longer sags sideways: it shortens by wL²/2EA.
-	c = newChain(line(vec3{}, vec3{0, 0, L}), r, math.Inf(-1))
+	c = newChain(line(vec3{}, vec3{0, 0, L}), r, nowhere)
 	c.hold[0] = true
 	if sag, _, _ = c.bend(nil); math.Abs(sag/(standDensity*gravity*L*L/2/standModulus)-1) > 5e-3 {
 		t.Fatalf("upright it shortens %g mm", sag)
@@ -59,7 +62,7 @@ func TestStandQuarterRing(t *testing.T) {
 		s, c := math.Sincos(math.Pi / 2 * float64(i) / 400)
 		ps = append(ps, vec3{R * c, R * s, 0})
 	}
-	ch := newChain(line(ps...), r, math.Inf(-1))
+	ch := newChain(line(ps...), r, nowhere)
 	ch.hold[0] = true
 	_, push, _ := ch.bend(nil)
 	I := math.Pi * r * r * r * r / 4
@@ -128,7 +131,7 @@ func TestStandNamesALooseStrand(t *testing.T) {
 		// A post under the strand the disk holds does nothing for the other; the
 		// one proposed goes under it.
 		ms := s.members
-		if r := newStand(ms, 2.5, q.Base.Thickness).report([]standingPost{{PathPost: PathPost{Diameter: 5}, member: 1 - high, s: 100, top: ms[1-high].along(100)}}); len(r.Loose) != 1 {
+		if r := newStand(ms, 2.5, seatOf(ms, q)).report([]standingPost{{PathPost: PathPost{Diameter: 5}, member: 1 - high, s: 100, top: ms[1-high].along(100)}}); len(r.Loose) != 1 {
 			t.Fatalf("a post under one strand holds the other: %+v", r)
 		}
 		p, err := SuggestPost(q, DefaultPathLimits)
@@ -145,10 +148,122 @@ func TestStandNamesALooseStrand(t *testing.T) {
 // The disk grips a tube where it is sunk at least a quarter of its width.
 func TestStandGrip(t *testing.T) {
 	const r, top = 3., 4.
-	c := newChain(line(vec3{0, 0, 0}, vec3{100, 0, 10}), r, top)
+	c := newChain(line(vec3{0, 0, 0}, vec3{100, 0, 10}), r, seat{top: top, R: 1e3})
 	for i, p := range c.p {
 		if sunk := top - (p[2] - r); c.hold[i] != (sunk >= r/2) {
 			t.Fatalf("sunk %g mm: held %v", sunk, c.hold[i])
+		}
+	}
+}
+
+// It grips nothing past its own rim. A flat ring on the smaller disk lies as
+// low all the way round, and most of it reaches out over the bed: only the
+// whole disk holds all of it.
+func TestStandGripsOnlyOverTheDisk(t *testing.T) {
+	src := vortexSource(0, 2*math.Pi*0.9)
+	src.Flight.Field.Seeds = src.Flight.Field.Seeds[:1]
+	q := flightRequest(180, 4, src)
+	q.Base = &PathBase{Thickness: 3, Sink: 2, Margin: 4, Feet: true}
+	s := build(t, q)
+	c := newChain(s.members[0], s.Radius, seatOf(s.members, q))
+	past := 0
+	for i, p := range c.p {
+		if out := math.Hypot(p[0]-s.BaseCenter[0], p[1]-s.BaseCenter[1]) > s.BaseRadius; out {
+			past++
+			if c.hold[i] {
+				t.Fatalf("held at %v, past a disk of radius %g", p, s.BaseRadius)
+			}
+		}
+	}
+	if past < len(c.p)/2 || s.Stand.Sag <= 0 || s.Stand.Push <= 0 {
+		t.Fatalf("%d of %d past the disk: %+v", past, len(c.p), s.Stand)
+	}
+	q.Base.Feet = false
+	if whole := build(t, q).Stand; whole.Sag != 0 || whole.Push != 0 {
+		t.Fatalf("on the whole disk: %+v", whole)
+	}
+}
+
+// The smaller disk grows to reach a post, and may then grip a strand further
+// along: what a proposed post promises is what the piece built with it has.
+func TestSuggestedPostCountsTheDiskItBrings(t *testing.T) {
+	src := vortexSource(0.02, 2*math.Pi*0.9)
+	src.Flight.Field.Seeds = src.Flight.Field.Seeds[:1]
+	q := footed(flightRequest(180, 4, src))
+	before := build(t, q)
+	p, err := SuggestPost(q, DefaultPathLimits)
+	if err != nil || p.Post == nil {
+		t.Fatalf("%v: %+v", err, p)
+	}
+	q.Posts = []PathPost{*p.Post}
+	after := build(t, q)
+	if after.BaseRadius < before.BaseRadius+5 {
+		t.Fatalf("the disk grew only from %g to %g", before.BaseRadius, after.BaseRadius)
+	}
+	if math.Abs(after.Stand.Push/p.After-1) > 1e-9 {
+		t.Fatalf("promised %g mm, built %g", p.After, after.Stand.Push)
+	}
+}
+
+// A long flight's beams are longer than the place it sinks: it is held there
+// all the same.
+func TestLongFlightIsHeldWhereItSinks(t *testing.T) {
+	for _, x := range []float64{11.2, 16.9, 17.2, 18.4} {
+		q := flightRequest(180, 2, lorenzSource(engine3.Vec3{X: x, Y: 1, Z: 20}, 30, [2]float64{}))
+		q.Base = &PathBase{Thickness: 2, Sink: 1, Margin: 4, Feet: true}
+		for _, end := range []float64{25, 30} {
+			q.Sources[0].Flight.End = end
+			ms, _, err := placedMembers(&q, DefaultPathLimits)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r := newStand(ms, 1, seatOf(ms, q)).report(nil); len(r.Loose) > 0 {
+				t.Fatalf("from x = %g to t = %g it stands on nothing, with %d contacts", x, end, len(standingPlaces(ms, 1, 2)))
+			}
+		}
+	}
+}
+
+// The smaller disk is the least circle round its contacts, however many: a
+// coil laid on its side has one a turn, in a line.
+func TestSmallerDiskUnderManyContacts(t *testing.T) {
+	const turns = 450
+	src := vortexSource(0.01, 2*math.Pi*turns)
+	src.Flight.Field.Seeds, src.Flight.Field.Escape = src.Flight.Field.Seeds[:1], 1e3
+	src.Flight.Tilt = [2]float64{90, 0}
+	q := flightRequest(180, 2, src)
+	q.Base = &PathBase{Thickness: 2, Sink: 1, Margin: 4, Feet: true}
+	ms, _, err := placedMembers(&q, DefaultPathLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, R, contacts := footing(ms, q)
+	if len(contacts) != turns {
+		t.Fatalf("%d contacts of %d turns", len(contacts), turns)
+	}
+	// The coil's axis lies along y.
+	first, last := contacts[0], contacts[turns-1]
+	if want := math.Abs(first[1]-last[1])/2 + 1 + 4; math.Abs(R-want) > 0.01 {
+		t.Fatalf("a disk of radius %g, not %g", R, want)
+	}
+}
+
+// A post's refusal names times that are themselves accepted.
+func TestPostRefusalNamesTimesThatWork(t *testing.T) {
+	q := footed(flightRequest(160, 7, vortexSource(1, 2*math.Pi)))
+	q.Posts = []PathPost{{Member: "flight/1", T: 7, Diameter: q.Diameter}}
+	_, err := BuildPathSolid(q, DefaultPathLimits)
+	var lo, hi float64
+	if err == nil {
+		t.Fatal("a post past the end stood")
+	}
+	if _, e := fmt.Sscanf(err.Error(), "Post 1 must stand between t = %g and %g.", &lo, &hi); e != nil {
+		t.Fatal(e, err)
+	}
+	for _, at := range []float64{lo, hi} {
+		q.Posts[0].T = at
+		if _, err := BuildPathSolid(q, DefaultPathLimits); err != nil {
+			t.Fatalf("at t = %g: %v", at, err)
 		}
 	}
 }
@@ -232,7 +347,7 @@ func TestSuggestedPosts(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			st := newStand(ms, q.Diameter/2, q.Base.Thickness)
+			st := newStand(ms, q.Diameter/2, seatOf(ms, q))
 			for u := 0.01; u < 4.5; u += 0.018 {
 				posts, item, _, err := standPosts([]PathPost{{Member: "flight/1", T: u, Diameter: q.Diameter}}, ms, q.Diameter/2, q.Clearance, q.Profile.Strut)
 				if err == nil && item.Status == StatusPass {

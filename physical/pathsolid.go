@@ -358,18 +358,20 @@ func footing(ms []*member, q PathSolidRequest) (center [2]float64, R float64, co
 	}
 	contacts = standingPlaces(ms, r, q.Base.Thickness)
 	if q.Base.Feet && q.Separate == nil {
-		around := []vec3{tubeCenter(ms)}
+		mass := tubeCenter(ms)
+		around := [][2]float64{{mass[0], mass[1]}}
 		for _, p := range contacts {
-			around = append(around, p)
+			around = append(around, [2]float64{p[0], p[1]})
 		}
 		for _, p := range q.Posts {
 			for _, m := range ms {
 				if at, on := m.place(p.T); on && m.id == p.Member {
-					around = append(around, m.along(at))
+					top := m.along(at)
+					around = append(around, [2]float64{top[0], top[1]})
 				}
 			}
 		}
-		center, R = leastCircle(around)
+		center, R = enclosing(around)
 	}
 	return center, R + r + q.Base.Margin, contacts
 }
@@ -770,7 +772,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		out.rods = rods
 	}
 	if len(out.Flights) > 0 && base != nil && q.Separate == nil {
-		out.Stand = newStand(ms, r, base.top).report(posts)
+		out.Stand = newStand(ms, r, seat{out.BaseCenter, base.R, base.top}).report(posts)
 		out.Stand.Contacts = len(out.contacts)
 		mass := tubeCenter(ms)
 		out.Stand.Tip = math.Atan2(base.R-math.Hypot(mass[0]-out.BaseCenter[0], mass[1]-out.BaseCenter[1]), mass[2]) * 180 / math.Pi
