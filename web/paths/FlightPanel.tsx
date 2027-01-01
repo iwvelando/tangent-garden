@@ -1,5 +1,5 @@
 // The path workshop's panels for a flight: its interval and tilt, with the
-// stretches of its run that print; its posts; what opens a close pass; and
+// stretches of its run that stay apart; its posts; what opens a close pass; and
 // where the solid came from (docs/mathematics.md#printed-flights).
 import type { ReactNode } from "react";
 import { HelpText, HelpToggle, useHelp, type Field } from "../Field";
@@ -144,15 +144,18 @@ export function FlightInterval({
         />
       )}
       <Ask
-        label={searching ? "Stop searching" : "Find stretches that print"}
-        topic="stretches that print"
+        label={searching ? "Stop searching" : "Find stretches that stay apart"}
+        topic="stretches that stay apart"
         help={flightHelp.stretches}
         disabled={disabled && !searching}
         onClick={onSearch}
       />
       {found &&
         (found.length ? (
-          <ul className="flight-stretches" aria-label="Stretches that print">
+          <ul
+            className="flight-stretches"
+            aria-label="Stretches that stay apart"
+          >
             {found.map((s) => (
               <li key={`${s.start}/${s.end}`}>
                 <button
@@ -310,10 +313,10 @@ function FlightAdvice({
     <div className="flight-advice" data-stale={stale || undefined}>
       <p className="note">
         {fit.remedies.length > 1
-          ? "Strands come too close to print. Any one of these keeps them apart:"
+          ? "Strands come closer than the clearance and may fuse. Any one of these keeps them apart:"
           : fit.remedies.length
-            ? "Strands come too close to print. This keeps them apart:"
-            : "Strands come too close to print, and no single change to the interval, tube, size or seeds keeps them apart. Find stretches that print, below."}
+            ? "Strands come closer than the clearance and may fuse. This keeps them apart:"
+            : "Strands come closer than the clearance and may fuse. No single change to the interval, tube, size or seeds keeps them apart; a stretch of the run may."}
       </p>
       {fit.remedies.length > 0 && (
         <ul className="flight-remedies" aria-label="Ways to keep it apart">

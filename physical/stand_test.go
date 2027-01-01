@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"tangentgarden/engine3"
@@ -95,6 +96,17 @@ func TestStandOfTheRecipe(t *testing.T) {
 	}
 	if ci := check(with, "stand"); ci.Required || ci.Status != StatusPass {
 		t.Fatalf("with posts: %+v", ci)
+	}
+}
+
+// The estimate takes strands apart. Where they fuse it says that it errs soft.
+func TestStandSaysWhenStrandsFuse(t *testing.T) {
+	const says = "strands that fuse stiffen it"
+	if ci := check(build(t, sixTurns(7.25)), "stand"); !strings.Contains(ci.Detail, says) {
+		t.Fatal(ci.Detail)
+	}
+	if ci := check(build(t, sixTurns(4.5)), "stand"); strings.Contains(ci.Detail, says) {
+		t.Fatal(ci.Detail)
 	}
 }
 

@@ -253,7 +253,7 @@ test("Two Wings of Chaos opens on its recipe, saves, and refuses an interval pas
   await expect(field(workshop(page), "End (time)")).toHaveValue("4.5");
 });
 
-test("a run that tangles is told at once what would print, and cannot be saved", async ({
+test("a run that tangles is told at once what keeps it apart, and saves marked as not validated", async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -273,7 +273,7 @@ test("a run that tangles is told at once what would print, and cannot be saved",
   await expect(save(w)).toBeDisabled();
   // So can a search of the run, which needs no solid.
   await expect(
-    w.getByRole("button", { name: "Find stretches that print" }),
+    w.getByRole("button", { name: "Find stretches that stay apart" }),
   ).toBeEnabled();
   // An edit leaves it where it is, so that nothing moves, but out of use.
   const place = await ways.boundingBox();
@@ -291,23 +291,36 @@ test("a run that tangles is told at once what would print, and cannot be saved",
   await expect(save(w)).toBeEnabled();
   await expect(ways).toHaveCount(0);
 
-  // A thicker tube closes a pass: marked, refused, never saved or joined.
+  // A thicker tube closes a pass: marked and named, and still saved, as every
+  // other solid here is, saying that it is not validated.
   await field(w, "Tube diameter (mm)").fill("7");
   await prepare(w);
   await prepared(w, /^Not validated: .*strands of one curve/);
   await expect(w.locator(".paths-mark.self").first()).toBeAttached();
-  await expect(save(w)).toHaveText("Save 3MF ↓");
-  await expect(save(w)).toBeDisabled();
+  await expect(save(w)).toHaveText("Save 3MF (not validated) ↓");
   await expect(ways).toBeVisible();
+  const download = page.waitForEvent("download");
+  await save(w).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe(
+    "lorenz-s-two-wings-180mm-not-validated.3mf",
+  );
+  const fused = readModel(await readFile((await file.path())!));
+  expect(fused.settings.diameter).toBe(7);
+  await expect(
+    w.getByRole("button", { name: "Print a detail…" }),
+  ).toBeEnabled();
 
   // The run's own stretches: a search can be stopped, and one of them prints.
-  const find = w.getByRole("button", { name: "Find stretches that print" });
+  const find = w.getByRole("button", {
+    name: "Find stretches that stay apart",
+  });
   await find.click();
   await w.getByRole("button", { name: "Stop searching" }).click();
   await expect(find).toBeEnabled();
   await find.click();
   const stretch = w
-    .getByRole("list", { name: "Stretches that print" })
+    .getByRole("list", { name: "Stretches that stay apart" })
     .getByRole("button")
     .first();
   await stretch.click({ timeout: 60_000 });

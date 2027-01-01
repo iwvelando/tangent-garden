@@ -290,7 +290,7 @@ export function PathWorkshop({
     (history
       ? historyProblem(settings as HistoryPhysical, history.dimension)
       : undefined);
-  // The stretches that print answer to the whole run: the interval, the posts
+  // The stretches that stay apart answer to the whole run: the interval, the posts
   // and the disk change nothing about them.
   const runKey = useMemo(() => {
     const { base: _, posts: __, ...rest } = request;
@@ -482,11 +482,8 @@ export function PathWorkshop({
     setChosen((n) => n + 1);
   };
   const solid = prepared?.solid;
-  // A flight whose strands come too close is refused, never joined, so a
-  // flight is saved only once every required check passes.
-  const refused = !!run && !!solid && !solid.validated;
   function save(piece?: number) {
-    if (!solid || !current || refused) return;
+    if (!solid || !current) return;
     const part =
       piece === undefined ? "" : `-${slug(solid.separate!.pieces[piece].name)}`;
     const pieces = solid.separate && piece === undefined ? "-pieces" : "";
@@ -1361,10 +1358,10 @@ export function PathWorkshop({
                       <button
                         type="button"
                         className="paths-save"
-                        disabled={!current || running || refused}
+                        disabled={!current || running}
                         onClick={() => save()}
                       >
-                        {solid && current && !solid.validated && !refused
+                        {solid && current && !solid.validated
                           ? "Save 3MF (not validated) ↓"
                           : "Save 3MF ↓"}
                       </button>
@@ -1374,7 +1371,7 @@ export function PathWorkshop({
                         ref={detailOpen}
                         type="button"
                         className="detail-open"
-                        disabled={!current || running || refused}
+                        disabled={!current || running}
                         onClick={() => {
                           if (!region) {
                             setRegion(subject.proposals[0].region);
@@ -1407,7 +1404,7 @@ export function PathWorkshop({
                       {settings.separate
                         ? "Each piece is its own object, standing on its foot as it prints; supports are the slicer's."
                         : run
-                          ? "The file is the solid drawn, with the field, its seeds and every setting. A flight is saved only once every required check passes; supports are the slicer's."
+                          ? "The file is the solid drawn, with the field, its seeds and every setting. Supports are the slicer's."
                           : framework
                             ? "The file is the solid drawn, with its settings and its provenance: the joints where edges meet in four dimensions and, apart from them, any made for printing. Supports are the slicer's."
                             : "The file is the solid drawn, with its settings; orientation and supports are the slicer's."}

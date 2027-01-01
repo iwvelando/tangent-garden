@@ -461,9 +461,9 @@ The examples gallery's **Rolling solids** family opens the oloid over your study
 Over a vector field, **Make physical…** prints its trajectories. Start with **Two Wings of Chaos**, six turns of Lorenz's flow on two posts, or **One turn of a vortex**. Then try **Lorenz's two wings**, a run far too long to print whole. ([Definitions and limits](mathematics.md#printed-flights).)
 
 - **The flight.** **Start** and **End** cut an interval from the run. If you paused the drawing partway, one click ends the flight there. **Tilt** turns it to stand differently, which changes its scale and gaps.
-- **When strands come too close.** They are marked on the drawing, and the flight can't be saved. The workshop lists the changes that would each be enough: an earlier end, a later start, a thinner tube, a larger size or a seed left out. Choose one and it prepares again. When everything fits, it says how much further the flight could run.
-- **Find stretches that print** searches the whole run and lists the longest intervals that fit.
-- **Seeds to print** keeps or leaves out whole trajectories. Two that start close together never print together.
+- **When strands come too close.** They are marked on the drawing, and the flight is not validated, since they may fuse. You can still save it: a fused flight often prints, and the file's name says it was not validated. The workshop also lists the changes that would each keep the strands apart: an earlier end, a later start, a thinner tube, a larger size or a seed left out. Choose one and it prepares again. When everything fits, it says how much further the flight could run.
+- **Find stretches that stay apart** searches the whole run and lists the longest intervals that fit.
+- **Seeds to print** keeps or leaves out whole trajectories. Two that start close together fuse if both are printed.
 - **Standing.** The disk reaches only under what it holds; turn off **Only under what it holds** to extend it under the whole piece. **Add a post** stands a rod where it stiffens the flight most, and you can move it by its time. **How it stands** estimates the sag and never stops a print.
 - **Accuracy.** The report gives the tube's distance from the replayed path, and apart from it the solver's own error. Past a certain time a chaotic path is one of many, and the report says from when.
 

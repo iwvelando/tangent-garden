@@ -283,7 +283,7 @@ export const flightHelp = {
   ),
   seeds: tiered(
     "The trajectories the piece keeps, each its own tube.",
-    "A seed left out is not solved, so where it stops no longer matters. Trajectories that come closer than the clearance are refused, never joined.",
+    "A seed left out is not solved, so where it stops no longer matters. Trajectories that come closer than the clearance fail their check, since they may fuse.",
   ),
   feet: tiered(
     "Keeps the disk to the contacts, the posts and the balance point.",
@@ -299,7 +299,7 @@ export const flightHelp = {
     "The place comes from a bending estimate, among those that clear every other strand. You can move the post afterwards.",
   ),
   stretches: tiered(
-    "Lists the longest intervals that print at this size, tube and tilt.",
+    "Lists the longest intervals whose strands keep the clearance at this size, tube and tilt.",
     "Almost no interval chosen at random keeps the clearance on a chaotic run. The search tries up to 600 starts along the whole run and lists at most five.",
   ),
 };

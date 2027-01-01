@@ -774,7 +774,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		out.Stand.Contacts = len(out.contacts)
 		mass := tubeCenter(ms)
 		out.Stand.Tip = math.Atan2(base.R-math.Hypot(mass[0]-out.BaseCenter[0], mass[1]-out.BaseCenter[1]), mass[2]) * 180 / math.Pi
-		add(out.Stand.item(ms, r))
+		add(out.Stand.item(ms, r, self.Value < 0 || clear.Value < 0))
 	}
 	out.Stats.Phases.Paths = phase()
 

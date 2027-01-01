@@ -380,10 +380,14 @@ func rough(v float64) string {
 }
 
 // item is the estimate as a note among the checks: it never decides whether
-// the solid is validated.
-func (s *StandReport) item(ms []*member, r float64) CheckItem {
+// the solid is validated. Strands that overlap print fused, which it does not
+// count.
+func (s *StandReport) item(ms []*member, r float64, fused bool) CheckItem {
 	ci := CheckItem{ID: "stand", Label: "How it stands", Evidence: Estimated, Value: s.Sag, Limit: r, Status: StatusPass}
 	ci.Detail = fmt.Sprintf("its own weight bends it about %s mm and a light push, one newton, about %s mm; it tips past %.0f°", rough(s.Sag), rough(s.Push), s.Tip)
+	if fused {
+		ci.Detail += "; strands that fuse stiffen it"
+	}
 	if s.Tip < leastTip {
 		ci.Status, ci.Hint = StatusWarn, "It would topple easily: a post, a wider margin or a disk under the whole piece steadies it. This is advice: it never stops a print."
 	}
