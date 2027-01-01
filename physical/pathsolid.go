@@ -763,7 +763,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	add(clear)
 	for _, f := range families {
 		if (self.Status != StatusPass || clear.Status != StatusPass) && q.Sources[f.Source].Family.Meet != MeetJoin && len(q.Sources) == 1 {
-			f.Remedies = familyRemedies(ms, scan, reports[f.Source].Omitted, q, lim)
+			f.Remedies = familyRemedies(ms, scan, f.Slots, reports[f.Source].Omitted, q, lim)
 		}
 		if len(out.Sources) == 1 {
 			out.Family = f

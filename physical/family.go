@@ -437,20 +437,34 @@ func neighborGaps(ms []*member, trees []*boxTree, of []int, r float64) []FamilyG
 
 // familyNear says whether two members of a joined family come within the
 // clearance without meeting. Each stretch of either where they do must hold a
-// joint with a neck of need, when the pair is joined, or lie in a third
-// member's tube, which fills it. It returns the worst stretch that does
-// neither.
+// joint with a neck of need, when the pair is joined, or be filled all along by
+// other members' tubes, to within half the clearance: what that leaves is a
+// groove in tubes already fused. It returns the worst place that is neither;
+// pairs come nearest first.
 func familyNear(ms []*member, trees []*boxTree, pairs []nearPair, joined bool, r, c, need float64) (worst nearPair, found bool) {
 	worst.d = math.Inf(1)
+	short := func(p nearPair) bool { return p.d-2*r-ms[p.a].err-ms[p.b].err < c }
+	filled := func(p nearPair) bool {
+		for k, t := range trees {
+			if k != p.a && k != p.b {
+				if d, _, _ := t.segment(p.at, p.at, r+c/2); !math.IsInf(d, 1) {
+					return true
+				}
+			}
+		}
+		return false
+	}
 	for side := range 2 {
 		var m *member
 		near := map[int]nearPair{}
-		for _, p := range pairs {
+		for i, p := range pairs {
 			if side == 1 {
+				// Seen from the other member.
 				p.a, p.b, p.ai, p.bi = p.b, p.a, p.bi, p.ai
+				pairs[i] = p
 			}
 			m = ms[p.a]
-			if was, ok := near[p.ai]; p.d-2*r-ms[p.a].err-ms[p.b].err < c && (!ok || p.d < was.d) {
+			if _, ok := near[p.ai]; short(p) && !ok {
 				near[p.ai] = p
 			}
 		}
@@ -466,40 +480,37 @@ func familyNear(ms []*member, trees []*boxTree, pairs []nearPair, joined bool, r
 			}
 			from++
 		}
-		var least nearPair
-		in := false
+		// The chords of the stretches that hold a joint.
+		held := map[int]bool{}
+		var stretch []int
+		least := math.Inf(1)
 		end := func() {
-			if !in {
-				return
-			}
-			in = false
-			d := least.d + ms[least.a].err + ms[least.b].err
-			if joined && d < 2*r && 2*math.Sqrt(r*r-d*d/4) >= need {
-				return
-			}
-			for k, t := range trees {
-				if k != least.a && k != least.b {
-					if d, _, _ := t.segment(least.at, least.at, r); !math.IsInf(d, 1) {
-						return
-					}
+			if joined && least < 2*r && 2*math.Sqrt(r*r-least*least/4) >= need {
+				for _, k := range stretch {
+					held[k] = true
 				}
 			}
-			if least.d < worst.d {
-				worst, found = least, true
-			}
+			stretch, least = stretch[:0], math.Inf(1)
 		}
 		for i := range n {
-			p, ok := near[(from+i)%n]
-			switch {
-			case !ok:
+			k := (from + i) % n
+			p, ok := near[k]
+			if !ok {
 				end()
-			case !in:
-				in, least = true, p
-			case p.d < least.d:
-				least = p
+				continue
 			}
+			stretch, least = append(stretch, k), math.Min(least, p.d+ms[p.a].err+ms[p.b].err)
 		}
 		end()
+		for _, p := range pairs {
+			if p.d >= worst.d || !short(p) {
+				break
+			}
+			if !held[p.ai] && !filled(p) {
+				worst, found = p, true
+				break
+			}
+		}
 	}
 	return worst, found
 }
@@ -749,7 +760,7 @@ func (t tieRod) mesh(rt, eps float64) *Mesh {
 // familyRemedies are the changes that are each enough to keep a family's
 // members, and each one's own strands, the clearance apart. Scaling moves the
 // sampled centerlines alike, so each is tried on them, at the whole path error.
-func familyRemedies(ms []*member, scan *pairScan, omit []string, q PathSolidRequest, lim PathLimits) []FamilyRemedy {
+func familyRemedies(ms []*member, scan *pairScan, slots []FamilySlot, omit []string, q PathSolidRequest, lim PathLimits) []FamilyRemedy {
 	out := []FamilyRemedy{}
 	r, c := q.Diameter/2, q.Clearance
 	now := FamilyRemedy{Omit: slices.Clone(omit), Size: q.Size, Diameter: q.Diameter}
@@ -781,8 +792,15 @@ func familyRemedies(ms []*member, scan *pairScan, omit []string, q PathSolidRequ
 			m := now
 			m.Kind, m.Step, m.Omit = "omit", step, slices.Clone(now.Omit)
 			for i, x := range ms {
-				if !slices.Contains(kept, i) {
-					m.Omit = append(m.Omit, x.id)
+				if slices.Contains(kept, i) {
+					continue
+				}
+				m.Omit = append(m.Omit, x.id)
+				// One equal to it would print in its place.
+				for _, slot := range slots {
+					if slot.Of == x.id {
+						m.Omit = append(m.Omit, slot.ID)
+					}
 				}
 			}
 			slices.Sort(m.Omit)

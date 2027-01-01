@@ -213,6 +213,11 @@ func TestFamilyNearContact(t *testing.T) {
 	if m := got["omit"]; m.Step != 1 || !slices.Equal(m.Omit, []string{"family/1"}) {
 		t.Errorf("offered %+v", got)
 	}
+	// With its repeats, which would print in its place.
+	got = offers(pathRequest(PolicyAuto, 180, 4, knots(0.02, 0.02, 0.5, 1)))
+	if m := got["omit"]; m.Step != 1 || !slices.Equal(m.Omit, []string{"family/1", "family/2"}) {
+		t.Errorf("offered %+v", got)
+	}
 }
 
 // Closed curves that share six points: joined there, and nowhere fused that the
@@ -249,6 +254,25 @@ func TestFamilyJoinsWhereItsCurvesMeet(t *testing.T) {
 	s = build(t, pathRequest(PolicyAuto, 200, 4, sheet))
 	if !s.Validated || len(s.Components) != 1 {
 		t.Errorf("a fused sheet: %v", failing(s))
+	}
+	// So do those of sixteen whose outer pairs overlap too little to join: in a
+	// few places the others fall 0.02 mm short of the space between them.
+	wide := knots()
+	for i := range 16 {
+		wide.Family.Values = append(wide.Family.Values, 1.5+0.1*float64(i))
+	}
+	wide.Family.Target, wide.Family.Spatial.Tube, wide.Family.Meet = "radius", 0.5, MeetJoin
+	s = build(t, pathRequest(PolicyAuto, 100, 3, wide))
+	if !s.Validated || len(s.Components) != 1 {
+		t.Errorf("a wide fused sheet: %v", failing(s))
+	}
+	// A third tube excuses only what it fills: two that run 0.5 mm apart for the
+	// whole 200 mm still fail where a third crosses them, even at their closest.
+	rails := curves("t*(1-a*(a-1)/4)", "a*(2-a)*(2.296-0.01*exp(-t^2))+a*(a-1)/4*t", "0", -50, 50, 0, 1, 2)
+	rails.Family.Meet = MeetJoin
+	s = build(t, pathRequest(PolicyAuto, 200, 4, rails))
+	if c := check(s, "clearance"); s.Validated || len(s.Family.Joined) != 2 || c.Status != StatusFail || math.Abs(c.Value-0.5) > 0.05 || !strings.HasPrefix(c.Detail, "curve 1 and curve 2 come within") {
+		t.Errorf("a slit that a third tube crosses: %+v, joined %+v", c, s.Family.Joined)
 	}
 }
 

@@ -312,6 +312,38 @@ test("the catalog's knots open tied on a disk, save by name, and show one agains
     start: Math.PI / 2,
     diameter: 2.5,
   });
+  // A tie or base field still being read when the ties and disk go stays gone
+  // with them.
+  const disk = w.getByLabel("Stand on a disk base");
+  await disk.check();
+  await expect(field(w, "Base margin (mm)")).toBeVisible();
+  await w.evaluate((dialog) => {
+    const enter = (label: string, value: string) => {
+      const input = [...dialog.querySelectorAll("label")]
+        .find((l) => l.textContent === label)!
+        .closest(".field")!
+        .querySelector("input")!;
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    enter("First tie at (t)", "pi/3");
+    enter("Tie width (mm)", "3/2");
+    enter("Ties", "0");
+    enter("Base margin (mm)", "5/2");
+    [...dialog.querySelectorAll("label")]
+      .find((l) => l.textContent === "Stand on a disk base")!
+      .querySelector("input")!
+      .click();
+  });
+  await expect(start).toHaveCount(0);
+  await expect(w.getByRole("button", { name: /^Prepare/ })).toBeEnabled();
+  await expect(disk).not.toBeChecked();
+  await expect(field(w, "Ties")).toHaveValue("0");
+  await field(w, "Ties").fill("2");
+  await expect(width).toHaveValue("4");
   // Empty again finds its own place.
   await start.fill("");
   await expect(w.locator(".field-error")).toHaveCount(0);
@@ -360,6 +392,8 @@ test("a crowded family is offered what keeps it apart, and a canceled one comes 
   ).not.toBeChecked();
   // The study's own knot is still there to print, alone.
   await field(w, "Print").selectOption("curve");
+  // Which offers no knots to choose among, even before it is prepared.
+  await expect(w.getByRole("checkbox", { name: /^Knot/ })).toHaveCount(0);
   await prepare(w);
   await prepared(w);
   const model = await saved(page, save(w));
@@ -422,6 +456,20 @@ test("a member with no curve keeps its place, and overlapping members join when 
     w.getByRole("list", { name: "Gaps between neighbors" }),
   ).toContainText("Curves 1 and 3joined");
   expect((await saved(page, save(w))).parts).toBe(1);
+  // Looked at, the two are one piece in one ink, and the legend says so.
+  await w
+    .getByRole("list", { name: "Gaps between neighbors" })
+    .getByRole("button")
+    .click();
+  const swatches = w
+    .getByRole("list", { name: "Pieces" })
+    .locator("li", { hasText: /^Curve/ })
+    .locator(".paths-swatch");
+  await expect(swatches).toHaveCount(2);
+  const inks = await swatches.evaluateAll((all) =>
+    all.map((e) => getComputedStyle(e).backgroundColor),
+  );
+  expect(inks[1]).toBe(inks[0]);
   // Ties with no room for them are refused under their own field.
   await field(w, "Ties").fill("361");
   await expect(

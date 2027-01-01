@@ -76,6 +76,7 @@ import {
   pathProblem,
   pathSolidRequest,
   type CheckItem,
+  type PathBase,
   type PathPhysical,
   type PathSolid,
   type Policy,
@@ -129,6 +130,9 @@ const rgb = (hex: string): [number, number, number] => [
 const printerName = (name: string) => name.split(", ")[0];
 // The checks of the solid itself, whatever the printer.
 const solidChecks = new Set(["mesh", "identity", "pieces", "volume"]);
+// A base field's value can arrive from Go after the base it was for is gone.
+const withBase = (s: Settings, change: Partial<PathBase>): Settings =>
+  s.base ? { ...s, base: { ...s.base, ...change } } : s;
 // The piece that holds a member, -1 where it did not print.
 const componentOf = (s: PathSolid | undefined, id: string) =>
   s?.members.find((m) => m.id === id)?.component ?? -1;
@@ -797,7 +801,9 @@ export function PathWorkshop({
             labels: slotLabels(family, slots).map((s) => s.name),
             clipped: [] as string[],
           }
-        : (solid?.sources ?? refusedSources)?.[0];
+        : entry.family
+          ? undefined
+          : (solid?.sources ?? refusedSources)?.[0];
   const cannot = family ? slotLabels(family, slots) : [];
   const printed = family
     ? familyLabel("sources.0.omit", family)!
@@ -1324,23 +1330,20 @@ export function PathWorkshop({
                           {length(
                             "base.thickness",
                             settings.base.thickness,
-                            (s, v) => ({
-                              ...s,
-                              base: { ...s.base!, thickness: v },
-                            }),
+                            (s, thickness) => withBase(s, { thickness }),
                             pathHelp.thickness,
                           )}
                           {length(
                             "base.sink",
                             settings.base.sink,
-                            (s, v) => ({ ...s, base: { ...s.base!, sink: v } }),
+                            (s, sink) => withBase(s, { sink }),
                             pathHelp.sink,
                           )}
                         </div>
                         {length(
                           "base.margin",
                           settings.base.margin,
-                          (s, v) => ({ ...s, base: { ...s.base!, margin: v } }),
+                          (s, margin) => withBase(s, { margin }),
                           pathHelp.margin,
                         )}
                         {!settings.separate && (
@@ -1948,7 +1951,11 @@ export function PathWorkshop({
                             <li key={id}>
                               <span
                                 className="paths-swatch"
-                                style={{ background: followInks[i] }}
+                                style={{
+                                  // Two that are joined are one piece's ink.
+                                  background:
+                                    followInks[followed.indexOf(followed[i])],
+                                }}
                               />
                               {solid.members.find((m) => m.id === id)?.label}
                             </li>

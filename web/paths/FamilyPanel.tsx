@@ -19,7 +19,7 @@ import {
   type FamilyReport,
   type FamilySlot,
 } from "./family";
-import { maxTies, type FamilyPrint } from "./model";
+import { maxTies, type FamilyPrint, type FamilyTies } from "./model";
 
 type Entry = (
   field: string,
@@ -27,6 +27,15 @@ type Entry = (
   apply: (s: FamilyPhysical, v: number) => FamilyPhysical,
   help?: Parameters<typeof Field>[0]["help"],
 ) => ReactNode;
+
+// A field's value can arrive from Go after the ties it was for are gone.
+const retie = (
+  s: FamilyPhysical,
+  change: (ties: FamilyTies) => FamilyTies,
+): FamilyPhysical =>
+  s.family.ties
+    ? { ...s, family: { ...s.family, ties: change(s.family.ties) } }
+    : s;
 
 export function FamilyPanel({
   family,
@@ -138,28 +147,16 @@ export function FamilyPanel({
               {entry(
                 "sources.0.family.ties.start",
                 own.ties.start,
-                (s, v) => {
-                  const { start: _, ...ties } = s.family.ties!;
-                  return {
-                    ...s,
-                    family: {
-                      ...s.family,
-                      ties: Number.isNaN(v) ? ties : { ...ties, start: v },
-                    },
-                  };
-                },
+                (s, v) =>
+                  retie(s, ({ start: _, ...ties }) =>
+                    Number.isNaN(v) ? ties : { ...ties, start: v },
+                  ),
                 familyHelp.start,
               )}
               {entry(
                 "sources.0.family.ties.diameter",
                 own.ties.diameter,
-                (s, diameter) => ({
-                  ...s,
-                  family: {
-                    ...s.family,
-                    ties: { ...s.family.ties!, diameter },
-                  },
-                }),
+                (s, diameter) => retie(s, (ties) => ({ ...ties, diameter })),
                 familyHelp.width,
               )}
             </div>
