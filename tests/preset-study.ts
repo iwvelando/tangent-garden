@@ -505,7 +505,8 @@ function spatialTitle(label: string): string {
                       label === "Spirals into a tiny sink"
                     ? "Paths that follow a field"
                     : label === "Four pursuers on a tetrahedron" ||
-                        label === "A chase untangling a trefoil"
+                        label === "A chase untangling a trefoil" ||
+                        label === "A whirlpool of eight pursuers"
                       ? "Pursuers closing in space"
                       : surfaces.includes(label)
                         ? "A surface and its centers of curvature"
