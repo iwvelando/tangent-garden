@@ -530,3 +530,40 @@ func TestJointMakesThePathsWhole(t *testing.T) {
 		}
 	}
 }
+
+// A path is cut where it first curls tighter than the tube, its turn starting at
+// the very point its swept part ends, and only when all of that lies in the
+// joint: one that curls so anywhere else stays whole.
+func TestSplitCutsOnlyInsideTheJoint(t *testing.T) {
+	m := line(vec3{}, vec3{10, 0, 0}, vec3{20, 0, 0}, vec3{30, 0, 0}, vec3{40, 0, 0}, vec3{50, 0, 0})
+	m.kappa = []float64{0, 0, 0, 0.1, 0.9, 2}
+	m.tan = make([]vec3, len(m.p))
+	arm, turn := m.split(map[int]bool{3: true, 4: true}, 2)
+	if arm == nil || arm.p[len(arm.p)-1] != m.p[3] || turn.p[0] != m.p[3] || turn.p[len(turn.p)-1] != m.p[5] || arm.length != 30 || turn.length != 20 || turn.s[0] != 0 {
+		t.Fatalf("%+v, %+v", arm, turn)
+	}
+	if arm, turn = m.split(map[int]bool{4: true}, 2); arm != nil || turn != nil {
+		t.Fatalf("cut before the joint: %+v, %+v", arm, turn)
+	}
+	m.kappa[1] = 2
+	if arm, _ = m.split(map[int]bool{3: true, 4: true}, 2); arm != nil {
+		t.Fatalf("cut at its start: %+v", arm)
+	}
+}
+
+// Parts checked alone make one verdict: an open, inside-out or undecided one
+// spoils it, whichever comes first.
+func TestReportsOfPartsAddUp(t *testing.T) {
+	good := Report{Closed: true, Oriented: true, Components: 1, Volume: 2}
+	for _, bad := range []Report{{Oriented: true}, {Closed: true}, {Closed: true, Oriented: true, Unresolved: true}} {
+		for _, parts := range [][2]Report{{good, bad}, {bad, good}} {
+			got := Report{}.with(parts[0], true).with(parts[1], false)
+			if got.Closed != bad.Closed || got.Oriented != bad.Oriented || got.Unresolved != bad.Unresolved {
+				t.Fatalf("%+v with %+v makes %+v", parts[0], parts[1], got)
+			}
+		}
+	}
+	if got := good.with(good, false); !got.Closed || !got.Oriented || got.Components != 2 || got.Volume != 4 {
+		t.Fatalf("%+v", got)
+	}
+}
