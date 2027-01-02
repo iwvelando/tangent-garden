@@ -57,6 +57,8 @@ type SurfaceSource struct {
 	Name     string                   `json:"name,omitempty"`
 	Patch    *engine3.SurfaceRequest  `json:"patch,omitempty"`
 	Implicit *engine3.ImplicitRequest `json:"implicit,omitempty"`
+	// Ribbon is a framed study, whose ribbon is printed (kind "ribbon").
+	Ribbon *engine3.Request `json:"ribbon,omitempty"`
 }
 
 // SurfaceSolidRequest is everything a printable surface depends on. Size
@@ -76,7 +78,9 @@ type SurfaceSolidRequest struct {
 	// stands it on bases under the places it touches the bed.
 	Orientation string       `json:"orientation,omitempty"`
 	Base        *SurfaceBase `json:"base,omitempty"`
-	Profile     Profile      `json:"profile"`
+	// Ribbon holds a ribbon's own settings.
+	Ribbon  *RibbonSettings `json:"ribbon,omitempty"`
+	Profile Profile         `json:"profile"`
 }
 
 // SurfaceLimits bound a build's work before it is done: samples of the
@@ -200,6 +204,10 @@ type SurfaceSolid struct {
 	Markers     []SurfaceMarker     `json:"markers"`
 	Settings    SurfaceSolidRequest `json:"settings"`
 	Stats       SurfaceStats        `json:"stats"`
+	// Ribbon is what a ribbon became.
+	Ribbon *RibbonReport `json:"ribbon,omitempty"`
+	rings  [][]vec3
+	edgeOf []int32
 	// Solid is the mesh, Parts each triangle's piece, and Package the 3MF.
 	Solid   *Mesh   `json:"-"`
 	Parts   []int32 `json:"-"`
@@ -239,6 +247,11 @@ func (q *SurfaceSolidRequest) validate() error {
 			return &FieldError{"source.implicit", "Choose a level set to print."}
 		}
 		q.Source.Patch = nil
+	case "ribbon":
+		if err := q.validateRibbon(); err != nil {
+			return err
+		}
+		q.Source.Patch, q.Source.Implicit = nil, nil
 	default:
 		return &FieldError{"source.kind", "The source must be a surface patch or a level set."}
 	}
@@ -327,9 +340,12 @@ func BuildSurfaceSolid(q SurfaceSolidRequest, lim SurfaceLimits) (*SurfaceSolid,
 	b := &surfaceBuild{q: q, lim: lim, markers: []SurfaceMarker{}, out: &SurfaceSolid{Treatment: q.Treatment, Side: q.Side, Settings: q, Markers: []SurfaceMarker{}, Bases: []SurfaceBaseReport{}}}
 	b.out.Source.Kind, b.out.Source.Seams, b.out.Source.Components = q.Source.Kind, []string{}, []SurfaceComponent{}
 	var err error
-	if q.Source.Kind == "patch" {
+	switch q.Source.Kind {
+	case "patch":
 		err = b.patch(phase)
-	} else {
+	case "ribbon":
+		err = b.ribbon(phase)
+	default:
 		err = b.implicit(phase)
 	}
 	if err != nil {
@@ -544,6 +560,10 @@ func (b *surfaceBuild) finish() {
 		}
 	}
 	out.Solid = b.mesh
+	if out.edgeOf != nil {
+		// A ribbon's parts are its edge's places in order, for following it.
+		out.Parts = out.edgeOf
+	}
 	out.Stats.Triangles, out.Stats.Vertices = len(b.mesh.T)/3, len(b.mesh.V)/3
 	// The drawing holds the bases too, each in the ink after the pieces.
 	if len(b.parts) > 0 {

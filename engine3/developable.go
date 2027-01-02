@@ -57,6 +57,9 @@ type Request struct {
 	integrated *integratedFamily
 	member     int
 	allowEmpty bool
+	// ribbonAt, when set, receives the framed ribbon's own evaluator and
+	// its curve's domain (see RibbonEvaluator).
+	ribbonAt *ribbonAt
 
 	Format       string `json:"format"`
 	Construction string `json:"construction"`
@@ -785,6 +788,10 @@ func compute(c Request) (Result, error) {
 		}
 		if c.Frame.Width > 0 {
 			frame.ribbon(c, &out, evaluate, lo, hi)
+		}
+		if c.ribbonAt != nil {
+			_, c.ribbonAt.at = framedLine(c, evaluate, lo, hi, frame)
+			c.ribbonAt.lo, c.ribbonAt.hi = lo, hi
 		}
 		if c.SurfaceDiagnostics && c.Frame.Width > 0 {
 			out.Probe, out.surfaceAt = framedProbe(c, evaluate, lo, hi, out.Base, velocities, accelerations, frame)

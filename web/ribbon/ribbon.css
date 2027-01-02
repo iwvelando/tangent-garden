@@ -1,0 +1,81 @@
+.ribbon {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 16px;
+}
+.ribbon h1 {
+  font-size: 1.4rem;
+}
+.ribbon-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+.ribbon-controls label {
+  display: grid;
+  gap: 4px;
+}
+.ribbon-controls select,
+.ribbon-controls input {
+  width: 100%;
+  min-height: 40px;
+  font-size: 16px;
+}
+.ribbon canvas {
+  display: block;
+  width: 100%;
+  height: min(62vh, 640px);
+  touch-action: none;
+}
+.ribbon-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.ribbon-refusal {
+  color: var(--danger, #b3261e);
+  font-weight: 600;
+}
+.ribbon table {
+  overflow-x: auto;
+}
+.ribbon table th,
+.ribbon table td {
+  padding: 4px 12px 4px 0;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.ribbon-controls select,
+.ribbon-controls input {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--text);
+}
+.dark .ribbon-refusal {
+  color: #ff9b8f;
+}
+.ribbon-controls input[type="range"] {
+  border: 0;
+  padding: 0;
+}
+.ribbon-follow {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.ribbon-follow input {
+  width: 100%;
+  min-height: 40px;
+}
+.ribbon-actions .ribbon-play {
+  min-width: 88px;
+}
+.ribbon-actions button {
+  min-height: 40px;
+}
+.ribbon canvas {
+  height: min(52vh, 560px, 88vw);
+}
