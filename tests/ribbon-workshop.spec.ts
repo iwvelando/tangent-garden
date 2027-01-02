@@ -255,6 +255,17 @@ test("an overlap is called one where it happens; a remedy waits for the settings
   await expect(w.locator(".paths-mark.overlap")).toHaveCount(places);
   await expect(w.locator(".paths-mark:not(.overlap)")).toHaveCount(0);
 
+  // Folded at its bends and its seam open, each fault has its own remedies.
+  await field(w, "Half-width w").fill("2");
+  await field(w, "Closed-loop seam").selectOption("seam");
+  await expect(await prepare(w)).toHaveText(/^Not validated: .*seam.*bend/);
+  await expect(
+    w.getByRole("list", { name: "Ways to end the fold" }).getByRole("button"),
+  ).toHaveText([/^Narrow it to w = /]);
+  await expect(mends(w).filter({ hasText: "Narrow" })).toHaveCount(0);
+  await expect(mends(w).first()).toBeEnabled();
+  await field(w, "Closed-loop seam").selectOption("distribute");
+
   await field(w, "Half-width w").fill("0");
   await w.getByRole("button", { name: "Prepare solid" }).click();
   await expect(field(w, "Half-width w")).toHaveAttribute(

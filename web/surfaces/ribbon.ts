@@ -320,7 +320,7 @@ export const ribbonHelp = {
   ),
   gap: tiered(
     "Empty joins the seam; a length leaves it open by that much.",
-    "Up to half the curve's length, shared between the two ends, which are then sealed. Too small a gap fails the narrowest gap check.",
+    "Up to 1,000 mm and under half the curve's length, shared between the two ends, which are then sealed. Too small a gap fails the narrowest gap check.",
   ),
   thickness: tiered(
     "The ribbon's thickness: 0.2–50 mm, at most half the size.",

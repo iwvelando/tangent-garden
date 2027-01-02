@@ -721,7 +721,7 @@ export function SurfaceWorkshop({
                 {s?.ribbon && (
                   <RibbonAdvice
                     report={s.ribbon}
-                    kinds={["base"]}
+                    fault="tips"
                     based={!!p.base}
                     stale={!current || running}
                     onRemedy={(m) => void mend(m)}

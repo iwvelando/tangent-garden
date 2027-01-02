@@ -2665,11 +2665,11 @@ The joined corners must agree within the tolerance. This check stands apart from
 
 An expression curve is joined where its ends and directions agree within `10⁻⁹` of its length, though the notebook never calls one closed. An open curve, and a seam opened by a **gap**, give a strip with sealed ends. A trajectory or a pursuer's path is refused, because its evaluator answers only at its samples.
 
-**Mending a seam.** Each remedy is built and tried on the ribbon before it is offered:
+**Mending a seam.** Each remedy is built and tried on the ribbon before it is offered, and left out if it brings a fold or an overlap the strip did not have. The trial is built no finer than a four-hundredth of the size:
 
 - **Spreading the return angle**, which keeps the twist.
 - **The nearest closing twist on either side.** With `ρ` what is left of `δ` past the nearest half turn, these are `N − ρ/2π` and its neighbor half a turn away, toward the study's own. They are kept to nine decimals, which moves an edge by less than the mesh's rounding.
-- **The least gap**, in half millimeters, that keeps the two end faces the gap need plus twice the tolerance apart.
+- **The least gap**, in half millimeters, that keeps the two end faces, round edges included, the gap need plus twice the tolerance apart.
 
 ### Folds and overlaps
 
@@ -2703,7 +2703,7 @@ The others are the surfaces'.
 
 **Limits and their reasons.** Triangles are the one governing limit: 1,000,000, counted before the grid is sampled. In WebAssembly 1.05 million took 551 MiB and 92 s, and a ribbon left to grow without it ran out of the engine's 4 GiB. A half-twisted trefoil 140 mm across reaches it near a tolerance of 0.002 mm, the finest offered. Samples, evaluations and ray tests stay in proportion to the triangles (1.3 billion ray tests there), so they have no ceiling of their own. Triangle pairs stop at 200 million, twenty times what the largest sound ribbon needs. Only a strip folded over and over passes that, and its check is then unresolved.
 
-**Checks.** Native tests (`physical/ribbon_test.go`, `engine3/ribbon_test.go`) verify the half-twisted circle against its closed form at every vertex; both joints and both edges, and that each other gluing fails; one and two circuits by the Euler characteristic and boundary of the sheet itself; volumes; winding numbers against an independent linking number, with mirrored twists; that every remedy offered prints; folds, overlaps at any tolerance and their places; and the tilt from the file's own triangles. `scripts/ribbon-check.py` reopens the packages with lib3mf and solves the frame again as a differential equation, and `scripts/ribbon-slices.mjs` slices them.
+**Checks.** Native tests (`physical/ribbon_test.go`, `engine3/ribbon_test.go`) verify the half-twisted circle against its closed form at every vertex; both joints and both edges, and that each other gluing fails; one and two circuits by the Euler characteristic and boundary of the sheet itself; volumes; winding numbers against an independent linking number, with mirrored twists; that every remedy offered prints and brings no new fault; folds, overlaps at any tolerance and their places; and the tilt from the file's own triangles. `scripts/ribbon-check.py` reopens the packages with lib3mf and solves the frame again as a differential equation, and `scripts/ribbon-slices.mjs` slices them.
 
 ## Printable 4D sections and frameworks
 

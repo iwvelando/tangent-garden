@@ -101,14 +101,16 @@ export function RibbonControls({
           {departed("closure")}
         </>
       )}
-      {report && (
-        <RibbonAdvice
-          report={report}
-          kinds={["spread", "twist", "gap", "width"]}
-          stale={stale}
-          onRemedy={onRemedy}
-        />
-      )}
+      {report &&
+        (["fold", "seam"] as const).map((fault) => (
+          <RibbonAdvice
+            key={fault}
+            fault={fault}
+            report={report}
+            stale={stale}
+            onRemedy={onRemedy}
+          />
+        ))}
       <div className="pair">
         <Field label={ribbonLabels.edge} help={ribbonHelp.edge}>
           <select
@@ -138,38 +140,50 @@ export function RibbonControls({
   );
 }
 
+// Each fault with what is said of it, its list's name and the changes that
+// mend it. A strip can have several at once, and a change mends only its own.
+const faults: Record<
+  "fold" | "seam" | "tips",
+  { says: string; list: string; kinds: RibbonRemedy["kind"][] }
+> = {
+  fold: {
+    says: "The strip folds over itself at a bend. This ends the fold:",
+    list: "Ways to end the fold",
+    kinds: ["width"],
+  },
+  seam: {
+    says: "The strip's ends do not meet, so they are not joined. Any one of these settles it:",
+    list: "Ways to mend it",
+    kinds: ["spread", "twist", "gap"],
+  },
+  tips: {
+    says: "Its weight is not safely over what it stands on. This steadies it:",
+    list: "Ways to steady it",
+    kinds: ["base"],
+  },
+};
+
 // What is wrong and the changes that mend it, each a button that makes it.
 export function RibbonAdvice({
   report: r,
-  kinds,
+  fault,
   stale,
   based = false,
   onRemedy,
 }: {
   report: RibbonReport;
-  kinds: RibbonRemedy["kind"][];
+  fault: keyof typeof faults;
   stale: boolean;
   based?: boolean;
   onRemedy: (m: RibbonRemedy) => void;
 }) {
+  const { says, list, kinds } = faults[fault];
   const offered = r.remedies.filter((m) => kinds.includes(m.kind));
   if (!offered.length) return null;
-  const seam = offered.some((m) => m.kind !== "width" && m.kind !== "base");
   return (
     <div className="flight-advice" data-stale={stale || undefined}>
-      <p className="note">
-        {offered[0].kind === "base"
-          ? "Its weight is not safely over what it stands on. This steadies it:"
-          : !seam
-            ? "The strip folds over itself at a bend. This ends the fold:"
-            : "The strip's ends do not meet, so they are not joined. Any one of these settles it:"}
-      </p>
-      <ul
-        className="flight-remedies"
-        aria-label={
-          offered[0].kind === "base" ? "Ways to steady it" : "Ways to mend it"
-        }
-      >
+      <p className="note">{says}</p>
+      <ul className="flight-remedies" aria-label={list}>
         {offered.map((m) => (
           <li key={`${m.kind}/${m.twist}`}>
             <button type="button" disabled={stale} onClick={() => onRemedy(m)}>

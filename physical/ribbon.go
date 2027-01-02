@@ -161,6 +161,12 @@ type ribbonStrip struct {
 	length float64
 	gap    float64
 	start  vec3 // the curve's start, where a closed strip's seam is
+	round  int  // the steps from a round edge's tip to a face, 0 for a square one
+}
+
+// roundSteps are the chords of a round edge's half circle, for a wall h thick.
+func roundSteps(h, tolerance float64) int {
+	return max(4, int(math.Ceil(math.Pi/2/math.Acos(1-math.Min(0.3, tolerance/4/(h/2))))))
 }
 
 func ribbonStripOf(q SurfaceSolidRequest, s RibbonSettings) (*ribbonStrip, error) {
@@ -206,6 +212,9 @@ func ribbonStripOf(q SurfaceSolidRequest, s RibbonSettings) (*ribbonStrip, error
 	start, _, _, _, _, _ := p.At(p.UMin, 0)
 	r := &ribbonStrip{rb: rb, g: g, h: q.Thickness, length: rb.Length * g.scale, gap: s.Gap,
 		start: ev(start).sub(g.c).mul(g.scale)}
+	if s.Edge == EdgeRound {
+		r.round = (roundSteps(r.h, q.Tolerance) + 1) / 2
+	}
 	// A gap opens the strip by half of it at each end.
 	if s.Gap > 0 {
 		if s.Gap >= r.length/2 {
@@ -234,14 +243,35 @@ func (r *ribbonStrip) step(p engine3.Patch, t, length float64) float64 {
 // returns is whether the strip's ends are at one place, to be joined there.
 func (r *ribbonStrip) returns() bool { return r.rb.Closed && r.gap == 0 }
 
-// end is the section at t, as the points of its two faces across it.
+// endCells is how many cells across the sheet an end is read by.
+const endCells = 8
+
+// end is the section at t, as the points of its two faces across it, and of
+// its two round edges beyond them, each as many steps from its tip.
 func (r *ribbonStrip) end(t float64) (back, front []vec3) {
-	const n = 8
-	for j := range n + 1 {
-		s := r.g.at(t, r.g.p.VMin+(r.g.p.VMax-r.g.p.VMin)*float64(j)/n)
+	for j := range endCells + 1 {
+		s := r.g.at(t, r.g.p.VMin+(r.g.p.VMax-r.g.p.VMin)*float64(j)/endCells)
 		back, front = append(back, s.P.add(s.N.mul(-r.h/2))), append(front, s.P.add(s.N.mul(r.h/2)))
 	}
-	return back, front
+	if r.round == 0 {
+		return back, front
+	}
+	tip := func(u, side float64) (back, front []vec3) {
+		s := r.g.at(t, u)
+		_, _, xu, _, _, _ := r.g.p.At(t, u)
+		out := ev(xu).unit().mul(side)
+		for k := range r.round {
+			sn, cs := math.Sincos(math.Pi / 2 * float64(k) / float64(r.round))
+			p, n := s.P.add(out.mul(cs*r.h/2)), s.N.mul(sn*r.h/2)
+			back, front = append(back, p.sub(n)), append(front, p.add(n))
+		}
+		return back, front
+	}
+	b0, f0 := tip(r.g.p.VMin, -1)
+	b1, f1 := tip(r.g.p.VMax, 1)
+	slices.Reverse(b1)
+	slices.Reverse(f1)
+	return slices.Concat(b0, back, b1), slices.Concat(f0, front, f1)
 }
 
 // meets says how the returning strip's ends come together: turned over or not,
@@ -272,10 +302,13 @@ func (r *ribbonStrip) apart() float64 {
 	b0, f0 := r.end(r.g.p.UMin)
 	b1, f1 := r.end(r.g.p.UMax)
 	to := func(back, front, b, f []vec3) {
-		const along, up = 8, 4 // between two points across, and through the wall
+		const along, up = 8, 4 // between two points across the sheet, and through the wall
 		mix := func(p, q vec3, t float64) vec3 { return p.mul(1 - t).add(q.mul(t)) }
 		for i := range along*(len(back)-1) + 1 {
 			j := min(i/along, len(back)-2)
+			if i%along > 0 && (j < r.round || j >= r.round+endCells) {
+				continue // a round edge's points are close enough together
+			}
 			t := float64(i-j*along) / along
 			p, q := mix(back[j], back[j+1], t), mix(front[j], front[j+1], t)
 			for k := range up + 1 {
@@ -315,11 +348,13 @@ func toTriangle(p, a, b, c vec3) float64 {
 // remedies are the changes that close the returning strip's seam, or open it
 // for good: spreading the return angle, which keeps the twist, the nearest
 // twist that closes on either side, and the least gap the printer keeps. Each
-// is tried, and left out when it fails or folds a strip that did not fold.
-func (b *surfaceBuild) remedies(r *ribbonStrip, folds bool) []RibbonRemedy {
+// is tried, and left out when it fails or brings a fault the strip did not
+// have (see worsens).
+func (b *surfaceBuild) remedies(r *ribbonStrip) []RibbonRemedy {
 	q := b.q
 	var out []RibbonRemedy
-	try := func(m RibbonRemedy, works func(*ribbonStrip) bool) bool {
+	// It says whether the change does what it is for, and whether it is offered.
+	try := func(m RibbonRemedy, works func(*ribbonStrip) bool) (does, offered bool) {
 		s := *q.Ribbon
 		switch m.Kind {
 		case RemedyTwist:
@@ -330,14 +365,17 @@ func (b *surfaceBuild) remedies(r *ribbonStrip, folds bool) []RibbonRemedy {
 			s.Gap = m.Gap
 		}
 		c, err := ribbonStripOf(q, s)
-		if err != nil || !works(c) || !folds && c.bend().folds {
-			return false
+		if err != nil || !works(c) {
+			return false, false
+		}
+		if b.worsens(s) {
+			return true, false
 		}
 		if c.returns() {
 			m.Turned, _, _ = c.meets()
 		}
 		out = append(out, m)
-		return true
+		return true, true
 	}
 	closes := func(c *ribbonStrip) bool {
 		_, _, miss := c.meets()
@@ -356,14 +394,49 @@ func (b *surfaceBuild) remedies(r *ribbonStrip, folds bool) []RibbonRemedy {
 	try(RibbonRemedy{Kind: RemedyTwist, Twist: twist(first)}, closes)
 	try(RibbonRemedy{Kind: RemedyTwist, Twist: twist(second)}, closes)
 	// Half a millimeter at a time past the printer's need and the chord error
-	// that the gap's check counts on each side.
+	// that the gap's check counts on each side. Where the strip still meets
+	// itself beside its parted ends, a few wider ones are tried, each a build.
 	need := GapNeed(q.Profile) + 2*q.Tolerance
-	for gap := math.Ceil(2*need) / 2; gap < r.length/4; gap += 0.5 {
-		if try(RibbonRemedy{Kind: RemedyGap, Gap: gap}, func(c *ribbonStrip) bool { return c.apart() >= need }) {
+	builds := 0
+	for gap := math.Ceil(2*need) / 2; gap < r.length/4 && builds < 6; gap += 0.5 {
+		does, offered := try(RibbonRemedy{Kind: RemedyGap, Gap: gap}, func(c *ribbonStrip) bool { return c.apart() >= need })
+		if offered {
 			break
+		}
+		if does {
+			builds++
 		}
 	}
 	return out
+}
+
+// worsens is whether the ribbon with these settings has a fault that this one,
+// its mesh checked, has not: a wall or a sheet that folds, or a strip that
+// passes through itself. It is built no finer than a four-hundredth of its
+// size, which is enough to tell.
+func (b *surfaceBuild) worsens(s RibbonSettings) bool {
+	q := b.q
+	q.Ribbon, q.Tolerance = &s, math.Max(q.Tolerance, q.Size/400)
+	c := &surfaceBuild{q: q, lim: b.lim, out: &SurfaceSolid{}}
+	if c.ribbon(func() float64 { return 0 }) != nil {
+		return true
+	}
+	c.validate()
+	passes := map[string]bool{}
+	for _, k := range b.checks {
+		passes[k.ID] = k.Status == StatusPass
+	}
+	return slices.ContainsFunc(c.checks, func(k CheckItem) bool {
+		return k.Required && k.Status != StatusPass && k.ID != "accuracy" && passes[k.ID]
+	})
+}
+
+// mend offers the remedies of a seam that failed, once the strip's own faults
+// are known.
+func (b *surfaceBuild) mend() {
+	if b.loose != nil {
+		b.out.Ribbon.Remedies = append(b.out.Ribbon.Remedies, b.remedies(b.loose)...)
+	}
 }
 
 func (b *surfaceBuild) ribbon(phase func() float64) error {
@@ -398,7 +471,7 @@ func (b *surfaceBuild) ribbon(phase func() float64) error {
 	// The steps round each edge: one chord square, or a half circle's.
 	a := 1
 	if rep.Edge == EdgeRound {
-		a = max(4, int(math.Ceil(math.Pi/2/math.Acos(1-math.Min(0.3, q.Tolerance/4/(h/2))))))
+		a = roundSteps(h, q.Tolerance)
 	}
 	for round := 0; ; round++ {
 		if n := 4 * float64(pg.nu) * float64(pg.nv+a); n > float64(b.lim.Triangles) {
@@ -488,7 +561,7 @@ func (b *surfaceBuild) ribbon(phase func() float64) error {
 		} else {
 			failed, glue = true, nil
 			item.Detail = fmt.Sprintf("the ends meet turned by %s°, and their corners miss by %s mm, so they are not joined", mm(rb.Seam*180/math.Pi), mm(rep.Mismatch))
-			rep.Remedies = append(rep.Remedies, b.remedies(r, folds)...)
+			b.loose = r
 			b.mark("seam", r.start, item.Detail)
 		}
 		b.add(item)

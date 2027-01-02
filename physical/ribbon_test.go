@@ -292,6 +292,51 @@ func TestBadSeamIsNamedNotJoined(t *testing.T) {
 	}
 }
 
+// A remedy must leave the strip no worse: what closes a seam can carry the
+// strip through itself or fold its wall, and a round edge reaches past the
+// sheet, so its ends miss by more and stand nearer.
+func TestRemediesBringNoNewFault(t *testing.T) {
+	round := func(q SurfaceSolidRequest, tolerance, gap float64) SurfaceSolidRequest {
+		q.Ribbon.Edge, q.Tolerance, q.Profile.Gap = EdgeRound, tolerance, gap
+		return q
+	}
+	cinquefoil := trefoilRibbon(-1.99, 0.207, "distribute")
+	cinquefoil.P, cinquefoil.Q = 2, 5
+	usual := DefaultProfiles()[0].Gap
+	for _, c := range []struct {
+		name, kinds string
+		q           SurfaceSolidRequest
+	}{
+		{"a turn that overlaps", "twist gap", round(ribbonRequest(trefoilRibbon(-1.23, 0.68, "seam"), 60, 3, ""), 0.1, usual)},
+		{"a spread already made", "twist twist gap", round(ribbonRequest(cinquefoil, 120, 3, ""), 0.3, usual)},
+		{"round ends", "twist twist gap", round(ribbonRequest(circleRibbon(0.05, 0.6), 30, 3, ""), 0.1, usual)},
+		{"thick round ends", "twist twist gap", round(ribbonRequest(circleRibbon(0.05, 0.15), 30, 6, ""), 0.1, usual)},
+	} {
+		s := buildRibbon(t, c.q)
+		passed := map[string]bool{}
+		for _, k := range s.Checks {
+			passed[k.ID] = k.Status == StatusPass
+		}
+		// Not measured, or what was to be mended, while the ends met unjoined.
+		passed["wall"], passed["gap"], passed["seam"] = true, true, true
+		kinds := ""
+		for _, m := range s.Ribbon.Remedies {
+			if m.Kind == RemedyBase {
+				continue
+			}
+			kinds += m.Kind + " "
+			for _, k := range buildRibbon(t, c.q.with(m.apply)).Checks {
+				if k.Required && k.Status != StatusPass && passed[k.ID] {
+					t.Errorf("%s: %+v brings a fault: %s, %s", c.name, m, k.ID, k.Detail)
+				}
+			}
+		}
+		if strings.TrimSpace(kinds) != c.kinds {
+			t.Errorf("%s: offered %q, want %q", c.name, kinds, c.kinds)
+		}
+	}
+}
+
 // The print's own width, twist and closure take the study's place, and the
 // study goes into the file as it was.
 func TestRibbonSettingsReplaceTheStudys(t *testing.T) {

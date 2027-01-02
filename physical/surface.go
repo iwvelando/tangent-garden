@@ -330,6 +330,7 @@ type surfaceBuild struct {
 	voids   int          // the voids the treatment declares; −1, a level set's own
 	parts   []*Mesh      // the bases, each a part of the object
 	strip   *stripPlaces // a ribbon's triangles along it
+	loose   *ribbonStrip // a ribbon whose returning ends do not meet
 }
 
 func (b *surfaceBuild) add(c CheckItem) { b.checks = append(b.checks, c) }
@@ -387,6 +388,7 @@ func BuildSurfaceSolid(q SurfaceSolidRequest, lim SurfaceLimits) (*SurfaceSolid,
 	b.place()
 	out.Stats.Phases.Build += phase()
 	b.validate()
+	b.mend()
 	out.Stats.Phases.Validate = phase()
 	b.measure()
 	out.Stats.Phases.Measure = phase()
