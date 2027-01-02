@@ -419,3 +419,13 @@ func TestRibbonEdgeKeepsTheTolerance(t *testing.T) {
 		t.Errorf("the edge strays %g mm; the report says %g, the tolerance %g", worst, s.Source.ChordError, q.Tolerance)
 	}
 }
+
+// The twists offered are the nearest that close, one on each side.
+func TestBadSeamOffersTheTwistsEitherSide(t *testing.T) {
+	for twist, want := range map[float64][2]float64{0.45: {0.5, 0}, 0.55: {0.5, 1}, 0.1: {0, 0.5}, -0.1: {0, -0.5}, 1.2: {1, 1.5}, -0.7: {-0.5, -1}} {
+		got := buildRibbon(t, ribbonRequest(circleRibbon(twist, 0.25), 100, 3, EdgeSquare)).Ribbon.Closes
+		if math.Abs(got[0]-want[0]) > 1e-9 || math.Abs(got[1]-want[1]) > 1e-9 {
+			t.Errorf("twist %g: offered %v, want %v", twist, got, want)
+		}
+	}
+}

@@ -283,9 +283,9 @@ func (b *surfaceBuild) ribbon(phase func() float64) error {
 			rep.Mismatch = math.Max(rep.Mismatch, c.sub(rings[0][glue(k, K)]).norm())
 		}
 		near := rb.Twist - rep.Residual/(2*math.Pi)
-		other := near - 0.5
+		other := near + 0.5
 		if rep.Residual < 0 {
-			other = near + 0.5
+			other = near - 0.5
 		}
 		rep.Closes = [2]float64{near, other}
 		item := CheckItem{ID: "seam", Label: "Seam", Required: true, Evidence: Measured, Value: rep.Mismatch, Limit: q.Tolerance, Status: pass(rep.Mismatch <= q.Tolerance)}
@@ -293,7 +293,7 @@ func (b *surfaceBuild) ribbon(phase func() float64) error {
 			item.Detail = "the ends meet " + map[bool]string{true: "exactly, ", false: fmt.Sprintf("within %s mm, ", mm(rep.Mismatch))}[rep.Mismatch < 1e-6] + map[bool]string{true: "turned over: the two faces run into one another", false: "the same way up"}[rep.Turned]
 		} else {
 			item.Detail = fmt.Sprintf("the ends meet turned by %s°, and their corners miss by %s mm", mm(rb.Seam*180/math.Pi), mm(rep.Mismatch))
-			item.Hint = fmt.Sprintf("Spread the frame's return angle along the curve, or set the twist to %.4f or %.4f turns, or leave a gap.", near, other)
+			item.Hint = fmt.Sprintf("Spread the frame's return angle along the curve, or set the twist to %.4f or %.4f turns, or leave a gap.", min(near, other)+0, max(near, other)+0)
 			b.mark("seam", seamAt, item.Detail)
 			closed = q.Ribbon.Glue != ""
 		}
