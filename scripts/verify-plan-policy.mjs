@@ -667,7 +667,7 @@ export const rules = [
   {
     id: "research-tools",
     test: any(
-      /^scripts\/(?:bench-spatial|climb-slices|density-slices|keyhole-slices|oloid-slices|lace-tilings-research|garden-seeds-research)\.mjs$/,
+      /^scripts\/(?:bench-spatial|climb-slices|density-slices|keyhole-slices|oloid-slices|ribbon-slices|lace-tilings-research|garden-seeds-research)\.mjs$/,
       /^scripts\/playback-probe\.js$/,
       /^scripts\/implicit-atlas-research\//,
     ),
