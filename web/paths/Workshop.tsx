@@ -116,6 +116,7 @@ import type {
   FrameworkReport,
 } from "../tesseract/four-print";
 import "../garden/garden.css";
+import { ribbonHelp } from "../surfaces/ribbon";
 import "./paths.css";
 
 const opening: Turn = { yaw: 0.5, pitch: 0.75, zoom: 1 };
@@ -545,6 +546,15 @@ export function PathWorkshop({
   const choose = async <P extends Settings>(change: (s: P) => P) => {
     await reshape(change);
     setChosen((n) => n + 1);
+  };
+  // The ribbon opens in the tube's place once those entries have settled too.
+  const [swapping, setSwapping] = useState(false);
+  useEffect(() => {
+    if (swapping) entry.ribbon!(settings, entry.via);
+  }, [swapping]);
+  const swap = async () => {
+    await Promise.allSettled([...jobs.current]);
+    setSwapping(true);
   };
   const solid = prepared?.solid;
   // One member of a family in a file of its own, at the size it has among the
@@ -1118,6 +1128,14 @@ export function PathWorkshop({
                     <h3 id="paths-settings-title" className="garden-section">
                       The sculpture
                     </h3>
+                    {entry.ribbon && (
+                      <Field label="What prints" help={ribbonHelp.prints}>
+                        <select value="tube" onChange={() => void swap()}>
+                          <option value="ribbon">The ribbon</option>
+                          <option value="tube">The curve, as a tube</option>
+                        </select>
+                      </Field>
+                    )}
                     <div className="pair">
                       {length(
                         "size",

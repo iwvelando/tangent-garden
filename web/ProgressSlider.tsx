@@ -22,8 +22,14 @@ export function ProgressSlider({
   progress,
   disabled,
   onSeek,
+  label = "Animation progress",
+  text,
   ...field
 }: {
+  // What the slider follows, and where that is in words, when it is not an
+  // animation's progress.
+  label?: string;
+  text?: string;
   progress: number;
   disabled: boolean;
   onSeek: (progress: number) => void;
@@ -37,7 +43,8 @@ export function ProgressSlider({
   return (
     <input
       {...field}
-      aria-label="Animation progress"
+      aria-label={label}
+      aria-valuetext={text}
       type="range"
       min="0"
       max="1"

@@ -2645,6 +2645,66 @@ A required check that fails or is unresolved means the solid is not validated; t
 
 `DefaultSurfaceLimits` are checked before the work they bound: 250,000 samples, 8,000,000 evaluations, 500,000 triangles, 20,000,000 triangle pairs, 80,000,000 ray tests and a 64 MiB package. A ceiling that stops a check leaves it unresolved, never passed. Equal requests give equal packages. WebAssembly and amd64 agree bit for bit except on the helicoid–catenoid family, whose `sinh` and `cosh` go through `math.Exp`, whose amd64 path depends on FMA; arm64 differs where it fuses multiply-adds.
 
+## Printed ribbons
+
+Make physical prints a framed study's [ribbon](#spatial-frames-offsets-and-ribbons) `X(t, u) = r(t) + u D(t)`, `|u| ≤ w`, as a band of thickness `h` (`physical/ribbon.go`, `engine3.RibbonEvaluator`). The sheet is the notebook's own, its frame, twist and closure included, scaled as [any surface](#printable-surfaces). The print may set its own width, twist and closure. The request keeps the study's beside them.
+
+### The band
+
+The solid is every point within `h/2` of the sheet along the sheet's own normal `n(t, u)`, which is perpendicular to `D` all along a ruling. So one section is two curves `X ± (h/2)n`, joined past each edge by a segment (**Square**) or a half circle of radius `h/2` (**Round**). Measured across the curve's normal plane instead, a band of constant thickness would thin as it twists, by the cosine of the angle between `n` and that plane. The thickness is always shared evenly, because a half turn carries one side of the sheet onto the other. A wall on one side only would meet its own far side at the seam.
+
+### The seam
+
+Where the curve returns, `D` comes back turned about `T` by the **seam angle** `δ`, and the whole section turns with it. Number the section's `K` corners once around:
+
+- `δ = 0`: corner `k` meets corner `k`. The band has two edges.
+- `δ = ±π`: width and thickness are both reversed, so corner `k` meets corner `k + K/2`. The band has one edge, which passes each place on the curve twice before it returns.
+- Any other `δ`: the ends do not meet and are never joined. Reversing the width alone, or the thickness alone, is a reflection rather than a turn, and closes nothing.
+
+The joined corners must agree within the tolerance. This check stands apart from the others on purpose: a joint forced 2 to 3.5 mm out of place still passes the mesh, wall and gap checks, and a slicer accepts it.
+
+An expression curve is joined where its ends and directions agree within `10⁻⁹` of its length, though the notebook never calls one closed. An open curve, and a seam opened by a **gap**, give a strip with sealed ends. A trajectory or a pursuer's path is refused, because its evaluator answers only at its samples.
+
+**Mending a seam.** Each remedy is built and tried on the ribbon before it is offered, and left out if it brings a fold or an overlap the strip did not have. The trial is built no finer than a four-hundredth of the size:
+
+- **Spreading the return angle**, which keeps the twist.
+- **The nearest closing twist on either side.** With `ρ` what is left of `δ` past the nearest half turn, these are `N − ρ/2π` and its neighbor half a turn away, toward the study's own. They are kept to nine decimals, which moves an edge by less than the mesh's rounding.
+- **The least gap**, in half millimeters, that keeps the two end faces, round edges included, the gap need plus twice the tolerance apart.
+
+### Folds and overlaps
+
+Let `κ` be the curve's bend toward `D`, and `Ω` the rate `D` turns about `T`. Where `|κ|w ≥ 1` one edge runs backward. The sheet then advances least at `u* = κ/(κ² + Ω²)`, with a radius of its own there of `|Ω|/(κ² + Ω²)`. An untwisted band has none and folds flat on itself. A twisting one passes the place like a spiral stair, and prints while that radius is at least `h/2`. A fold is offered the widest half-width that ends it, less 3%.
+
+Every pair of the mesh's triangles that cross or touch is read by where its two triangles lie along the curve. Pairs at an unjoined seam belong to the seam. Pairs within one strip's width of each other are a fold. The rest are an **overlap** of two stretches, gathered into places through the triangles they share, and each place is marked. While the strip meets itself anywhere, walls and gaps are not measured, since a ray there would measure the crossing instead.
+
+### Following the edge
+
+The edge's circuits are counted on the finished solid, through its triangles alone. Followed until it returns, the edge winds around the curve a whole number of times: the Gauss linking integral, exact for each pair of segments, positive for a right-handed screw. A positive twist adds to it, and a mirrored twist reverses it on a plane curve.
+
+### Standing
+
+Supports leave rough patches where they touch, so a new ribbon starts at its least overhang, which often stands it on its edge. The report gives that pose's overhang and height beside the study's own.
+
+The **tilt** before it falls is the angle at which its center of mass passes the outline of its bases, or of what rests on the bed without any. Ribbon and bases count as solid, and supports as gone. Below 10° the workshop says so. **Widen it until the piece stands** takes the least margin, in half millimeters up to 50 mm, that holds through 11°. It is an estimate and never stops a print.
+
+### Accuracy, checks and limits
+
+The grid starts at 48 stations or more and two cells across. It grows as a patch's does, with the edge's own error counted: each square edge cell is split along its shorter diagonal, and its middle is compared with the sheet's edge. The volume is compared with `hA + (h³/12)∫K dA`, and a round edge adds Pappus' theorem for its half disks.
+
+| Check | Required | Rule |
+| --- | --- | --- |
+| Seam | where the curve returns | the joined corners agree within the tolerance |
+| Bend within the sheet | yes | no fold; an edge that runs backward past a twist is a note |
+| Overlap | yes | no two stretches of the strip meet |
+| Offset within the bend | yes | `h/2` is less than the sheet's own least radius of curvature |
+| How it stands | no | it tips 10° or more before it falls |
+
+The others are the surfaces'.
+
+**Limits and their reasons.** Triangles are the one governing limit: 1,000,000, counted before the grid is sampled. In WebAssembly 1.05 million took 551 MiB and 92 s, and a ribbon left to grow without it ran out of the engine's 4 GiB. A half-twisted trefoil 140 mm across reaches it near a tolerance of 0.002 mm, the finest offered. Samples, evaluations and ray tests stay in proportion to the triangles (1.3 billion ray tests there), so they have no ceiling of their own. Triangle pairs stop at 200 million, twenty times what the largest sound ribbon needs. Only a strip folded over and over passes that, and its check is then unresolved.
+
+**Checks.** Native tests (`physical/ribbon_test.go`, `engine3/ribbon_test.go`) verify the half-twisted circle against its closed form at every vertex; both joints and both edges, and that each other gluing fails; one and two circuits by the Euler characteristic and boundary of the sheet itself; volumes; winding numbers against an independent linking number, with mirrored twists; that every remedy offered prints and brings no new fault; folds, overlaps at any tolerance and their places; and the tilt from the file's own triangles. `scripts/ribbon-check.py` reopens the packages with lib3mf and solves the frame again as a differential equation, and `scripts/ribbon-slices.mjs` slices them.
+
 ## Printable 4D sections and frameworks
 
 Make physical reads a 4D dual pair (the 24-cell and its polar, or the tesseract and the 16-cell) in one of two ways ([usage](tesseracts.md#make-a-dual-pair-physical)). A **true section** is a solid the plane cuts from the 4D polytope. A **projected framework** is a shadow's edges made into tubes. They are different objects, named as such in the workshop and the file, and neither is inferred from the other. Only the study's 4D definition reaches a request: object, rotation, projection or plane, and selection, never its 3D camera.
@@ -4086,7 +4146,7 @@ A space curve's tangent T leaves a whole plane of normal directions, so any offs
 
 **Offset direction, twist, ribbon, and strands.** Arc length s is Simpson's rule per sample interval and is not carried across a break; L is the total. The offset direction is `D = cos θ U + sin θ V` with `θ(s) = θ₀ + 2π N s / L`: θ₀ is in radians from U toward V, and the twist N counts turns of D about T over the drawn curve. Because θ depends on arc length, a regular reparameterization leaves the drawing unchanged. The ribbon is `S(s, u) = r(s) + u D(s)` for `|u| ≤ w`; each of m offset strands is `r + d D` with D turned by a further 2πk/m. These are framed constructions, not tangent developables: a ribbon is flat only in special cases, and a strand whose offset exceeds the local radius of curvature can cusp or cross itself. The ribbon's shading uses each drawn triangle's own normal, and its cross-lines join `r ± wD` at the representative samples. Frame twist is geometry; rotating the camera turns only the view.
 
-**Closed loops and the seam.** On an unbroken closed curve (a torus knot, or a harmonic curve over whole periods), the transported U returns rotated about T₀ by the _holonomy_ α, the signed angle from its start, reported in (−π, π]. For a curve with nonzero curvature, `α ≡ −∫τ ds (mod 2π)`: it belongs to the curve and does not depend on N₀. It is never hidden. **Show the seam** (the default) leaves the transported frame as it is, so the ribbon and strands visibly fail to meet at the start, where arms and an arc mark the angle between the start and returned offset directions. **Distribute the correction** turns the frame by `−α s / L`, a uniform extra twist reported as the correction, so it closes. The ribbon then closes when the twist N is a whole number of turns; otherwise the seam reports the remaining angle. A Frenet frame is periodic on a closed loop and has no holonomy.
+**Closed loops and the seam.** On an unbroken closed curve (a torus knot, or a harmonic curve over whole periods), the transported U returns rotated about T₀ by the _holonomy_ α, the signed angle from its start, reported in (−π, π]. For a curve with nonzero curvature, `α ≡ −∫τ ds (mod 2π)`: it belongs to the curve and does not depend on N₀. It is never hidden. **Show the seam** (the default) leaves the transported frame as it is, so the ribbon and strands visibly fail to meet at the start, where arms and an arc mark the angle between the start and returned offset directions. **Distribute the correction** turns the frame by `−α s / L`, a uniform extra twist reported as the correction, so it closes. The ribbon then closes when the twist N is a whole number of turns, and after an odd number of half turns its ends meet turned over, as a band with one edge ([printed](#printed-ribbons), it is joined there); otherwise the seam reports the remaining angle. A Frenet frame is periodic on a closed loop and has no holonomy.
 
 **Checks.** Native tests verify orthonormal right-handed frames, fourth-order convergence to the helix's exact transported normal, exact prescribed twist on a circle (strands and ribbon edges to 10⁻¹²), strands evenly spaced at distance d, continuity with a single stretch through a straight run and a regular inflection (where the Frenet frame is undefined or flips and is broken), a changed N₀ rotating every frame by one angle with the holonomy unchanged, holonomy against the independently integrated total torsion of a closed harmonic loop, the exposed seam, a distributed correction proportional to arc length that closes the ribbon, a half turn of twist that leaves a π seam, restarts after a pole, the tangent-reference fallback, rigid motion and reparameterization, ribbon triangles and cross-lines, strand framing, and validation. The WebAssembly bridge test checks a twisted circle ribbon, its seam, and refusals.
 

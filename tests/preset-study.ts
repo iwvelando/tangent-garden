@@ -342,6 +342,7 @@ const framed = [
   "A coiled trefoil, near and far",
   "Threads twisted round a coiled helix",
   "A ribbon twisted forty times along a trefoil",
+  "A band with one edge",
 ];
 const ruled = [
   "A harmonic loom",

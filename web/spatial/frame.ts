@@ -35,7 +35,15 @@ export function frameNote(
           : "The seam is left visible.",
       );
     }
-    if (q.seam)
+    if (
+      q.seam &&
+      drawn === "ribbon" &&
+      Math.abs(Math.abs(q.seam.angle) - Math.PI) < 1e-6
+    )
+      out.push(
+        "With this twist the ribbon's ends meet turned over: it is a band with one edge.",
+      );
+    else if (q.seam)
       out.push(
         `With this twist the ${drawn} ${drawn === "ribbon" ? "does" : "do"} not close: ${drawn === "ribbon" ? "its" : "their"} ends differ by ${degrees(q.seam.angle)}.`,
       );

@@ -1,7 +1,7 @@
-// Make physical for a 3D study's surface patch or level set
+// Make physical for a 3D study's surface patch, level set or framed ribbon
 // (physical/surface.go): a closed surface as the solid it encloses or as a
-// sealed shell, an open sheet as a band of even thickness, optionally on
-// bases. The request and report Go exchanges with the workshop, the
+// sealed shell, an open sheet or a ribbon (ribbon.ts) as a band of even
+// thickness, optionally on bases. The request and report Go exchanges with the workshop, the
 // settings a study link carries, the source a study offers, and the
 // controls' labels and help.
 import { tiered } from "../help";
@@ -20,7 +20,17 @@ import {
 import { readout } from "../number-format";
 import { surfaceCapabilities, surfaceNames } from "../spatial/surface";
 import type { SurfaceConfig, ImplicitConfig } from "../spatial/types";
+import type { SpatialConfig } from "../spatial/types";
 import { conform, LinkError, type SchemaOf } from "../study-link";
+import {
+  defaultRibbonBase,
+  ribbonLabels,
+  ribbonSchema,
+  studyRibbon,
+  type RibbonPhysical,
+  type RibbonReport,
+  type RibbonStudy,
+} from "./ribbon";
 
 export type { CheckItem };
 
@@ -48,10 +58,11 @@ export type SurfaceLevel = Pick<
 
 // The study's surface, frozen as the workshop opens.
 export type SurfaceSource = {
-  kind: "patch" | "implicit";
+  kind: "patch" | "implicit" | "ribbon";
   name?: string;
   patch?: SurfacePatch;
   implicit?: SurfaceLevel;
+  ribbon?: RibbonStudy;
 };
 
 export type SurfaceTreatment = "solid" | "shell";
@@ -76,6 +87,7 @@ export type SurfaceSolidRequest = {
   tolerance: number;
   orientation?: "study" | "auto";
   base?: SurfaceBase;
+  ribbon?: RibbonPhysical;
   profile: Profile;
 };
 
@@ -83,7 +95,8 @@ export type SurfaceSolidRequest = {
 // treatment, the shell's side and thickness (kept while a solid is
 // chosen), the size and tolerance, a level set's own grid for printing
 // (absent: the study's), the orientation (absent: the study's), the bases
-// (absent: none), the profile's values, and whether the workshop is open.
+// (absent: none), a ribbon's own settings (absent: the study's ribbon, its
+// edge square), the profile's values, and whether the workshop is open.
 export type SurfacePhysical = {
   version: 1;
   open?: boolean;
@@ -95,6 +108,7 @@ export type SurfacePhysical = {
   cells?: number;
   orientation?: "auto";
   base?: SurfaceBase;
+  ribbon?: RibbonPhysical;
   profile: ProfileValues;
 };
 
@@ -120,7 +134,7 @@ export type SurfaceSolid = {
     pairTests: number;
   };
   source: {
-    kind: "patch" | "implicit";
+    kind: "patch" | "implicit" | "ribbon";
     closed: boolean;
     seams: string[];
     poles: number;
@@ -160,6 +174,7 @@ export type SurfaceSolid = {
     contacts: number;
   }[];
   lowest: number;
+  ribbon?: RibbonReport;
   settings: SurfaceSolidRequest;
   stats: {
     samples: number;
@@ -186,13 +201,9 @@ export type SurfaceSolid = {
   package: Uint8Array;
 };
 
-// What a 3D study offers Make physical: its patch or level set, as Go
+// What a 3D study offers Make physical: its patch, level set or ribbon, as Go
 // reads it, or nothing for every other study.
-export function studySurface(config: {
-  format: string;
-  surface?: SurfaceConfig;
-  implicit?: ImplicitConfig;
-}): SurfaceSource | undefined {
+export function studySurface(config: SpatialConfig): SurfaceSource | undefined {
   if (config.format === "surface" && config.surface) {
     const s = config.surface;
     return {
@@ -227,12 +238,17 @@ export function studySurface(config: {
       },
     };
   }
-  return undefined;
+  const ribbon = studyRibbon(config);
+  return ribbon && { kind: "ribbon", ribbon };
 }
 
 // What a study's surface is called when no example names it.
 export const surfaceName = (source: SurfaceSource) =>
-  source.patch ? surfaceNames[source.patch.kind] : "Level set";
+  source.patch
+    ? surfaceNames[source.patch.kind]
+    : source.ribbon
+      ? "Framed ribbon"
+      : "Level set";
 
 // Whether the source can enclose a solid: a level set always (Go reports
 // one that does not close), a patch when its kind's chart can close.
@@ -251,7 +267,8 @@ export const defaultSurfaceBase: SurfaceBase = {
 
 // A new workshop's settings: 100 mm across on the first printer; a patch
 // as a 2 mm shell centered on it, within 0.05 mm, and a level set filled,
-// within its grid's 0.15 mm.
+// within its grid's 0.15 mm. A ribbon is 3 mm thick and stands at its least
+// overhang on a disk.
 export const defaultSurfacePhysical = (
   source: SurfaceSource,
 ): SurfacePhysical => ({
@@ -261,6 +278,13 @@ export const defaultSurfacePhysical = (
   thickness: 2,
   size: 100,
   tolerance: source.kind === "implicit" ? 0.15 : 0.05,
+  ...(source.kind === "ribbon" && {
+    thickness: 3,
+    size: 120,
+    orientation: "auto" as const,
+    base: defaultRibbonBase,
+    ribbon: { holds: true },
+  }),
   profile: profileValues(defaultProfiles[0]),
 });
 
@@ -272,7 +296,9 @@ export function surfaceRequest(
   name: string,
   p: SurfacePhysical,
 ): SurfaceSolidRequest {
-  const shell = p.treatment === "shell";
+  // A ribbon is a band centered on its sheet, whatever a study before it kept.
+  const ribbon = source.kind === "ribbon";
+  const shell = ribbon || p.treatment === "shell";
   return {
     version: physicalVersion,
     source: {
@@ -286,9 +312,14 @@ export function surfaceRequest(
           ...(p.cells !== undefined && { cells: p.cells }),
         },
       }),
+      ...(source.ribbon && { ribbon: structuredClone(source.ribbon) }),
     },
-    treatment: p.treatment,
-    ...(shell && { side: p.side, thickness: p.thickness }),
+    treatment: shell ? "shell" : "solid",
+    ...(shell && {
+      side: ribbon ? "symmetric" : p.side,
+      thickness: p.thickness,
+    }),
+    ...(ribbon && p.ribbon && { ribbon: { ...p.ribbon } }),
     size: p.size,
     tolerance: p.tolerance,
     ...(p.orientation && { orientation: p.orientation }),
@@ -332,6 +363,9 @@ export function surfaceLabel(field: string): string | undefined {
     "profile.strut": "Minimum raised line (mm)",
     "profile.floor": "Minimum floor (mm)",
     "profile.gap": "Minimum gap (mm)",
+    ...Object.fromEntries(
+      Object.entries(ribbonLabels).map(([k, v]) => [`ribbon.${k}`, v]),
+    ),
   };
   return labels[field];
 }
@@ -354,10 +388,14 @@ const profileLengths: readonly ProfileLength[] = [
 // asked, by its field; Go checks every range.
 export function surfaceProblem(
   p: SurfacePhysical,
+  ribbon = false,
 ): { field: string; message: string } | undefined {
+  for (const k of ribbon ? (["width", "twist"] as const) : [])
+    if (p.ribbon?.[k] !== undefined && !Number.isFinite(p.ribbon[k]))
+      return { field: `ribbon.${k}`, message: "Enter a number." };
   const values: [string, number | undefined][] = [
     ["size", p.size],
-    ...(p.treatment === "shell"
+    ...(ribbon || p.treatment === "shell"
       ? ([["thickness", p.thickness]] as [string, number][])
       : []),
     ["tolerance", p.tolerance],
@@ -450,6 +488,7 @@ const surfaceSchema: SchemaOf<SurfacePhysical> = {
         },
       },
     },
+    ribbon: { optional: ribbonSchema },
     profile: profileLinkSchema,
   },
 };
@@ -472,6 +511,7 @@ export const surfaceFileName = (
   name: string,
   p: SurfacePhysical,
   validated: boolean,
+  ribbon = false,
 ) =>
   `${name
     .toLowerCase()
@@ -479,4 +519,4 @@ export const surfaceFileName = (
     .replace(
       /^-|-$/g,
       "",
-    )}-${p.treatment}-${readout(p.size)}mm${validated ? "" : "-not-validated"}.3mf`;
+    )}-${ribbon ? "ribbon" : p.treatment}-${readout(p.size)}mm${validated ? "" : "-not-validated"}.3mf`;

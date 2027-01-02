@@ -3,3 +3,7 @@
 .surfaces-facts {
   overflow-wrap: anywhere;
 }
+/* The follower's button keeps its width as its words change. */
+.ribbon-play {
+  flex: 0 0 9.5rem;
+}

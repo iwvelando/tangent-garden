@@ -29,7 +29,7 @@ func registerSurfaceSolid() {
 		q, err := physical.ParseSurfaceSolidRequest([]byte(args[0].String()))
 		var s *physical.SurfaceSolid
 		if err == nil {
-			s, err = physical.BuildSurfaceSolid(q, physical.DefaultSurfaceLimits)
+			s, err = physical.BuildSurfaceSolid(q, q.Limits())
 		}
 		if err != nil {
 			reply := map[string]any{"error": err.Error()}

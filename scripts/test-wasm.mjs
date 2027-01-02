@@ -6296,7 +6296,7 @@ for (const offset of [1.05, 0.95]) {
 {
   const { createHash } = await import("node:crypto");
   const catalog = spatialPresets.filter((p) => p.surfacePhysical);
-  assert.equal(catalog.length, 7);
+  assert.equal(catalog.length, 8);
   const got = [];
   for (const p of catalog) {
     const q = surfaceRequest(studySurface(p.config), p.name, p.surfacePhysical);
@@ -6328,6 +6328,7 @@ for (const offset of [1.05, 0.95]) {
       "565b021b29778d77",
       "30579403d7302ae4",
       "f35eaa532fe2fb73",
+      "9731131822119fab",
     ],
     "surface catalog package fingerprints",
   );

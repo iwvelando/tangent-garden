@@ -101,10 +101,16 @@ test("a closed loop shows its seam, or distributes the correction, and Frenet is
   await settled(page);
   await expect(note(page)).toContainText("156.619° of twist is spread");
   expect(await pixels(page)).not.toBe(exposed);
-  // Half a turn of twist cannot close, and the seam says so.
-  await field(page, "Twist (turns)").fill("1/2");
+  // A quarter turn of twist cannot close, and the seam says so.
+  await field(page, "Twist (turns)").fill("1/4");
   await settled(page);
   await expect(note(page)).toContainText("does not close: its ends differ by");
+  // Half a turn closes it too, turned over.
+  await field(page, "Twist (turns)").fill("1/2");
+  await settled(page);
+  await expect(note(page)).toContainText(
+    "ends meet turned over: it is a band with one edge",
+  );
   await field(page, "Twist (turns)").fill("0");
   await page.getByLabel("Frame", { exact: true }).selectOption("frenet");
   await settled(page);

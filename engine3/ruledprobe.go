@@ -256,13 +256,31 @@ func developableProbe(c Request, evaluate evaluation, lo, hi float64, closed boo
 // any point (see ruledPoint).
 func framedProbe(c Request, evaluate evaluation, lo, hi float64, base []*Vec3, velocities, accelerations []Vec3, frame carried) (*SurfaceDiagnostics, func(SurfaceQuery) (*SurfaceDiagnostics, error)) {
 	n := len(base) - 1
+	line, between := framedLine(c, evaluate, lo, hi, frame)
+	at := func(i int, u float64) ruledSample {
+		if !frame.ok[i] {
+			return ruledSample{}
+		}
+		f := float64(i) / float64(n)
+		return line(*base[i], velocities[i], accelerations[i], frame.direction(i, 0), lo*(1-f)+hi*f, u)
+	}
+	columns := spanned(-c.Frame.Width, c.Frame.Width)
+	flip := func(float64) bool { return true }
+	d, size := ruledProbe("framed", n, frame.closed, lo, hi, columns, at, flip, false)
+	return d, ruledPoint("framed", n, frame.closed, lo, hi, columns, at, between, flip, false, size)
+}
+
+// framedLine gives the framed ribbon's sample at (t, u), on the cross-line
+// through r with velocity v and acceleration a along D, and the same between
+// samples, with the frame carried to t.
+func framedLine(c Request, evaluate evaluation, lo, hi float64, frame carried) (line func(r, v, a, D Vec3, t, u float64) ruledSample, between func(t, u float64) ruledSample) {
 	third := jerk(c, evaluate, lo, hi)
 	frenet := c.Frame.Kind == "frenet"
 	twist := frame.spin
 	turning := torsionSlope(c, evaluate, lo, hi, third)
 	// The cross-line at t, through r with velocity v and acceleration a,
 	// along D.
-	line := func(r, v, a, D Vec3, t, u float64) ruledSample {
+	line = func(r, v, a, D Vec3, t, u float64) ruledSample {
 		s := ruledSample{X: r.add(D.mul(u)), Su: D, Point: true, Regular: true}
 		j, ok := third(t, v)
 		if !a.valid() || !ok {
@@ -292,15 +310,8 @@ func framedProbe(c Request, evaluate evaluation, lo, hi float64, base []*Vec3, v
 		s.Stt, s.Known = a.add(Dtt.mul(u)), known && finite(omega) && finite(omegaS)
 		return s
 	}
-	at := func(i int, u float64) ruledSample {
-		if !frame.ok[i] {
-			return ruledSample{}
-		}
-		f := float64(i) / float64(n)
-		return line(*base[i], velocities[i], accelerations[i], frame.direction(i, 0), lo*(1-f)+hi*f, u)
-	}
 	carriedTo := frame.along(c, evaluate, lo, hi)
-	between := func(t, u float64) ruledSample {
+	between = func(t, u float64) ruledSample {
 		g, ok := carriedTo(t)
 		if !ok {
 			return ruledSample{}
@@ -308,10 +319,7 @@ func framedProbe(c Request, evaluate evaluation, lo, hi float64, base []*Vec3, v
 		_, _, a, _ := evaluate(t)
 		return line(g.r, g.v, a, g.direction(c.Frame.Angle), t, u)
 	}
-	columns := spanned(-c.Frame.Width, c.Frame.Width)
-	flip := func(float64) bool { return true }
-	d, size := ruledProbe("framed", n, frame.closed, lo, hi, columns, at, flip, false)
-	return d, ruledPoint("framed", n, frame.closed, lo, hi, columns, at, between, flip, false, size)
+	return line, between
 }
 
 // torsionSlope returns dτ/dt. With b = r′ × r″, τ = b·r‴/|b|² and

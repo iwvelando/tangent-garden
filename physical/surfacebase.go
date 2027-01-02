@@ -73,6 +73,9 @@ func (b *SurfaceBase) validate() error {
 	return nil
 }
 
+// restBand is how far above the bed, in millimeters, a piece still rests on it.
+const restBand = 0.4
+
 // downs are the candidate directions that may point down: −z first, so a
 // tie keeps the study's frame, then ±x, ±y, +z and 252 more spread evenly
 // over the sphere (a Fibonacci lattice).
@@ -131,21 +134,40 @@ func rotationTo(d vec3) func(vec3) vec3 {
 	}
 }
 
+// height is the mesh's extent along d.
+func (b *surfaceBuild) height(d vec3) float64 {
+	lo, hi := math.Inf(1), math.Inf(-1)
+	for i := 0; i < len(b.mesh.V); i += 3 {
+		v := vec3{b.mesh.V[i], b.mesh.V[i+1], b.mesh.V[i+2]}.dot(d)
+		lo, hi = math.Min(lo, v), math.Max(hi, v)
+	}
+	return hi - lo
+}
+
 // orient turns the mesh (and its markers) so that the chosen direction
 // points down, before it is placed on the bed.
 func (b *surfaceBuild) orient() {
 	q, out := b.q, b.out
-	band := 0.4
+	band := restBand
 	if q.Base != nil {
 		band = math.Max(band, q.Base.Sink)
 	}
 	best := vec3{0, 0, -1}
 	area, total := overhang(b.mesh, best, band)
-	if q.Orientation == OrientAuto {
+	study := area
+	// A ribbon's report compares the two poses whichever is chosen.
+	if q.Orientation == OrientAuto || b.strip != nil {
+		down, least := best, area
 		for _, d := range downs()[1:] {
-			if a, _ := overhang(b.mesh, d, band); a < area*0.99 {
-				best, area = d, a
+			if a, _ := overhang(b.mesh, d, band); a < least*0.99 {
+				down, least = d, a
 			}
+		}
+		if b.strip != nil {
+			out.Ribbon.Poses = []RibbonPose{{OrientStudy, study, b.height(best)}, {OrientAuto, least, b.height(down)}}
+		}
+		if q.Orientation == OrientAuto {
+			best, area = down, least
 		}
 	}
 	out.Orientation = SurfaceOrientation{Kind: q.Orientation, Down: best, Overhang: area, Share: area / total}
@@ -202,7 +224,11 @@ func ringMesh(r, R, top, eps float64) *Mesh {
 
 // bases stands the placed surface solid on its bases.
 func (b *surfaceBuild) bases() {
-	reports, parts, lift, item := standOnBases(b.mesh, b.q.Base, b.q.Tolerance)
+	base := *b.q.Base
+	if b.q.Ribbon != nil && b.q.Ribbon.Holds {
+		base, _ = holding(b.mesh, base, b.q.Tolerance)
+	}
+	reports, parts, lift, item := standOnBases(b.mesh, &base, b.q.Tolerance)
 	for i := range b.markers {
 		b.markers[i].At[2] += lift
 	}
