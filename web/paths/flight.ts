@@ -7,8 +7,10 @@
 import { tiered } from "../help";
 import { readout } from "../number-format";
 import type { FieldConfig, SpatialFieldResult } from "../spatial/types";
+import type { ChaseEnd } from "./chase";
 import {
   defaultPathPhysical,
+  type ChaseMeet,
   type FlightPrint,
   type PathBase,
   type PathPhysical,
@@ -20,17 +22,20 @@ export type FlightPhysical = PathPhysical & { flight: FlightPrint };
 // The questions Go answers in place of a solid (cmd/wasm/pathsolid.go).
 export type FlightQuestion = "fit" | "stretches" | "post";
 export type FlightRemedy = {
-  kind: "end" | "start" | "diameter" | "size" | "omit";
+  kind: "end" | "start" | "diameter" | "size" | "omit" | "join";
   start: number;
   end: number;
   size: number;
   diameter: number;
   omit: string[] | null;
+  // A chase's alone.
+  meet?: ChaseMeet;
 };
 export type FlightFit = {
   clear: boolean;
   run: number;
   whole: boolean;
+  stop: number;
   remedies: FlightRemedy[];
 };
 export type FlightStretch = { start: number; end: number; length: number };
@@ -46,13 +51,15 @@ export type FlightAnswers = {
 };
 
 // The run as the notebook drew it: its interval, where each seed stopped and
-// why, which seeds rest, and how far a paused reveal had drawn it.
+// why, which seeds rest, and how far a paused reveal had drawn it. A pursuit's
+// (./chase.ts) says it is one, and how it ended where that is known.
 export type FlightRun = {
   min: number;
   max: number;
   ends: { time: number; reason: string }[];
   resting: boolean[];
   drawnTo?: number;
+  chase?: { ended?: ChaseEnd };
 };
 export const flightRun = (
   f: FieldConfig,
@@ -68,7 +75,10 @@ export const flightRun = (
   ...(drawnTo !== undefined && { drawnTo }),
 });
 export const seedId = (i: number) => `flight/${i + 1}`;
-export const seedLabel = (id: string) => `Seed ${id.split("/")[1]}`;
+export const seedLabel = (id: string) => {
+  const [kind, n] = id.split("/");
+  return `${kind === "chase" ? "Pursuer" : "Seed"} ${n}`;
+};
 
 // The disk a flight stands on: under only what it holds, the lowest tube sunk
 // half its width with a millimeter of disk left below.
@@ -87,12 +97,15 @@ const shortTime = (steps: number, step: number) =>
   Number((steps * step).toPrecision(12));
 // Short of a stop by under a millionth of the run, without the solver's last
 // digits.
-const beneath = (t: number, span: number) => {
+export const beneath = (t: number, span: number) => {
   const step = timeStep(span, 6);
   return shortTime(Math.floor(t / step), step);
 };
 // The time a reveal of the run has drawn to.
-export const revealedTo = (f: FieldConfig, progress: number) => {
+export const revealedTo = (
+  f: Pick<FieldConfig, "min" | "max">,
+  progress: number,
+) => {
   const step = timeStep(f.max - f.min, 3);
   return shortTime(
     Math.round((f.min + progress * (f.max - f.min)) / step),
@@ -139,6 +152,7 @@ export function openingFlight(
   const own = defaultFlightPhysical(run);
   if (
     !kept?.flight ||
+    kept.flight.meet ||
     kept.flight.end <= run.min ||
     kept.flight.start >= run.max
   )
@@ -192,17 +206,27 @@ export function withRemedy(
   m: Omit<FlightRemedy, "kind">,
 ): FlightPhysical {
   const lost = over(p, m.start, m.end, m.omit ?? []);
-  const { omit: _, posts, ...rest } = p;
+  const { omit: _, posts, separate, ...rest } = p;
   const kept = posts?.filter((q) => !lost.includes(q));
   return {
     ...withDiameter(
-      { ...rest, ...(kept?.length && { posts: kept }) },
+      {
+        ...rest,
+        ...(kept?.length && { posts: kept }),
+        // Joined paths are one piece.
+        ...(separate && m.meet !== "join" && { separate }),
+      },
       m.diameter,
     ),
     size: m.size,
     tolerance: Math.min(p.tolerance, m.diameter / 4),
     ...(m.omit?.length && { omit: [...m.omit] }),
-    flight: { ...p.flight, start: m.start, end: m.end },
+    flight: {
+      ...p.flight,
+      start: m.start,
+      end: m.end,
+      ...(p.flight.meet && m.meet && { meet: m.meet }),
+    },
   };
 }
 export const withStretch = (p: FlightPhysical, s: FlightStretch) =>
@@ -222,6 +246,8 @@ export function remedyText(m: FlightRemedy, p: FlightPhysical): string {
     : "";
   const t = (v: number) => readout(v, 6);
   switch (m.kind) {
+    case "join":
+      return `Join the paths where they end${m.end !== p.flight.end ? `, at t = ${t(m.end)}` : ""}`;
     case "end":
       return `End at t = ${t(m.end)}${posts}`;
     case "start":

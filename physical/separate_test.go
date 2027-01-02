@@ -200,6 +200,51 @@ func TestSeparateHierarchicalBinaryInterlocks(t *testing.T) {
 	}
 }
 
+// Two linked strands are named however many free ones stand round them, without
+// trying the free ones in every order: a route past many pieces is a route past
+// fewer, so one that comes out can always go first.
+func TestAssemblyNamesALinkAmongManyStrands(t *testing.T) {
+	strand := func(ps ...vec3) routePiece {
+		p := routeShape(ps, 1, 1, routeCylinder{z0: ps[0][2], z1: ps[0][2]})
+		p.feet = nil
+		return p
+	}
+	link := []routePiece{
+		strand(vec3{-6, 0, 5}, vec3{6, 0, 5}, vec3{6, 0, 17}, vec3{-6, 0, 17}, vec3{-6, 0, 5}),
+		strand(vec3{0, -6, 11}, vec3{0, 6, 11}, vec3{0, 6, 23}, vec3{0, -6, 23}, vec3{0, -6, 11}),
+	}
+	search := func(budget int, pieces []routePiece) (Assembly, bool) {
+		rs := &routeSearch{need: 0.5, lift: 1, axes: [][2]float64{{0, 0}, {6, 0}}, budget: budget}
+		return rs.assemble(pieces), rs.stopped
+	}
+	alone, _ := search(1_000_000_000, link)
+	if alone.Found || !slices.Equal(alone.Blocked, []int{0, 1}) {
+		t.Fatalf("the link alone: %+v", alone)
+	}
+	for _, free := range []int{1, 4, MaxSeparate - 2} {
+		pieces := slices.Clone(link)
+		for i := range free {
+			s, c := math.Sincos(2 * math.Pi * float64(i) / float64(free))
+			pieces = append(pieces, strand(vec3{40 * c, 40 * s, 1}, vec3{40 * c, 40 * s, 30}))
+		}
+		got, stopped := search(10*alone.Tests, pieces)
+		if stopped || got.Found || !slices.Equal(got.Blocked, []int{0, 1}) {
+			t.Errorf("%d free: stopped %v after %d tests, %d for the link alone: blocked %v", free, stopped, got.Tests, alone.Tests, got.Blocked)
+		}
+	}
+	// A piece under others is held only until they go: the bar lies under a
+	// lid wider than any turn could take it round.
+	lid := routePiece{r: 1, lo: 19, hi: 21}
+	for y := -30.; y <= 30; y += 2 {
+		lid.seg = append(lid.seg, [2]vec3{{-30, y, 20}, {30, y, 20}})
+	}
+	under := []routePiece{strand(vec3{-5, 0, 5}, vec3{5, 0, 5}), lid, strand(vec3{40, 0, 1}, vec3{40, 0, 30}), strand(vec3{-40, 0, 1}, vec3{-40, 0, 30})}
+	got, _ := search(1_000_000_000, under)
+	if !got.Found || len(got.Steps) != 4 || slices.IndexFunc(got.Steps, func(s AssemblyStep) bool { return s.Piece == 0 }) > slices.IndexFunc(got.Steps, func(s AssemblyStep) bool { return s.Piece == 1 }) {
+		t.Errorf("under a lid: %+v", got)
+	}
+}
+
 // Every foot holds its tube's footprint and sits in a pocket of the disk
 // with the fit on each side: the disk is one closed solid, each foot is,
 // the walls between pockets keep the profile's wall, and the floor under
@@ -439,13 +484,17 @@ func TestSeparateRefusals(t *testing.T) {
 			q.Separate.Together = [][]string{{"body/1", "body/2"}, {"body/2", "body/3"}}
 		}},
 		{"separate", func(q *PathSolidRequest) {
-			pl := q.Sources[0].Polylines
-			extra := pl[0]
-			extra.ID, extra.Points = "body/4", nil
-			for _, p := range pl[0].Points {
-				extra.Points = append(extra.Points, [3]float64{p[0] + 50, p[1], p[2]})
+			// One more than the drawing can pose with the disk.
+			pl := slices.Clone(q.Sources[0].Polylines)
+			for k := len(pl); k <= MaxSeparate; k++ {
+				extra := pl[0]
+				extra.ID, extra.Points = fmt.Sprintf("body/%d", k+1), nil
+				for _, p := range pl[0].Points {
+					extra.Points = append(extra.Points, [3]float64{p[0] + 50*float64(k), p[1], p[2]})
+				}
+				pl = append(pl, extra)
 			}
-			q.Sources[0].Polylines = append(slices.Clone(pl), extra)
+			q.Sources[0].Polylines = pl
 		}},
 	}
 	for _, c := range cases {
@@ -537,7 +586,7 @@ func TestRouteVerifiedFinely(t *testing.T) {
 		t.Fatalf("coarse poses should clear: %+v", tr)
 	}
 	rs := &routeSearch{need: 0.5, axes: [][2]float64{{0, 0}}, budget: 1e9}
-	if st, ok := rs.removal(moving, []routePiece{above}); ok && st.Screw.Hand == 0 {
+	if st, ok := rs.removal(moving, []routePiece{above}, nil); ok && st.Screw.Hand == 0 {
 		t.Fatalf("took the straight lift that grazes: %+v", st)
 	}
 }

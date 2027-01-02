@@ -88,6 +88,7 @@ import { pathHelp } from "../web/spatial/path";
 import { oloidHelp } from "../web/oloid/model";
 import { pathHelp as solidHelp } from "../web/paths/model";
 import { familyHelp as familyPrintHelp } from "../web/paths/family";
+import { chaseHelp as printedChaseHelp } from "../web/paths/chase";
 import { flightHelp as flownHelp } from "../web/paths/flight";
 import { workshopHelp } from "../web/lace/Workshop";
 import { fractalHelp } from "../web/relief/fractal";
@@ -374,6 +375,8 @@ test("every help a setting reveals keeps to the same limits", () => {
   // A printed flight's (#794): its interval, tilt and posts in pairs, the rest
   // in rows of their own.
   table("flight", flownHelp, ["start", "end", "tilt", "post", "width"]);
+  // A printed chase's (#795): its interval and posts in pairs.
+  table("printed chase", printedChaseHelp, ["start", "end", "post"]);
   // A printed engraving's (#796): a place and a width for its ties in a pair.
   table("printed family", familyPrintHelp, ["size", "start", "width"]);
   add("atlas ranges", atlasRangeHelp, true);

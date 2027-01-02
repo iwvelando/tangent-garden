@@ -2433,8 +2433,9 @@ Make physical turns a 3D study's curve or the 4D weave's complete circles into t
 
 ### Members and placement
 
-- **A 3D study** gives its base curve, one member, through `engine3.PathEvaluator`: a torus knot, a parametric curve or a harmonic curve. A pursuit is integrated rather than evaluated, and is refused. A torus knot, and a harmonic curve over whole periods, are known to be closed. A parametric curve is closed when its ends meet within `10⁻⁹` of its size with the same direction; ends meeting at a corner stay two ends.
+- **A 3D study** gives its base curve, one member, through `engine3.PathEvaluator`: a torus knot, a parametric curve or a harmonic curve. A torus knot, and a harmonic curve over whole periods, are known to be closed. A parametric curve is closed when its ends meet within `10⁻⁹` of its size with the same direction; ends meeting at a corner stay two ends.
 - **A vector field** gives each seed's trajectory over an interval, one member each, replayed from the request ([printed flights](#printed-flights)).
+- **A spatial pursuit** gives each pursuer's path over an interval, one member each, replayed from the request ([printed chases](#printed-chases)).
 - **A spatial engraving** gives its source curve at each of its parameter's values, one member each ([printed families](#printed-families)).
 - **A stereographic weave** gives each complete circle, one member each, through `engine4.WeaveCircles`. Each is the exact image `C + ρ(cos θ U + sin θ V)` of its rotated circle on the 3-sphere, found as the circumcircle of three images a third of a turn apart. A circle the window clips, touches or removes has no complete image, so it is listed and left out.
 - **Polylines** are points another source has already sampled, open or closed (see [architecture](architecture.md#printable-paths)). The polyline is the centerline itself, and its declared error is its path error.
@@ -2482,7 +2483,8 @@ A required check that fails or is unresolved means the solid is not validated. T
 | Posts | yes | every post keeps `c` from the strands it does not hold and from the other posts |
 | Build volume | yes | the whole print, base included, fits the profile's envelope |
 | Ties | yes | every tie keeps `c` from the strands it does not hold and from the other ties ([printed families](#printed-families)) |
-| Solver's own error, How it stands | no | a flight's two estimates ([printed flights](#printed-flights)) |
+| Solver's own error, How it stands | no | a flight's or a chase's two estimates ([printed flights](#printed-flights)) |
+| Room for a cutter | no | a chase's tube with no other strand within 3 mm, outside its joints ([printed chases](#printed-chases)) |
 | Grid step, Volume, Pieces | no | `h√3 < c`, so no grid cell joins parts the clearance apart; Weyl's tube formula `πr²L` (plus `4πr³/3` per open member) within 2% where it applies; how many separate pieces print |
 
 Distances `d` between centerlines are exact segment-to-segment distances (Ericson, 5.1.9), found through a bucket grid for every pair within `2r + c + 2 max e`. A chord longer than twice that reach, such as a long polyline segment, is scanned as equal pieces no longer than it. The union field likewise assigns a capsule longer than two blocks to the blocks its pieces meet, evaluating it whole, so the work follows a chord's length rather than its bounding box. Where pairs tie for the nearest, the clearance names the first.
@@ -2535,6 +2537,45 @@ Each is confirmed on the samples a build would use before it is offered. An end 
 **How it stands** (`physical/stand.go`) is an estimate, and never stops a print. Each trajectory is a chain of at most 600 round Euler–Bernoulli beams, held where it lies over the disk and sinks into it by at least a quarter of the tube's width, and on its posts. What reaches past the disk's rim is not held, however low it lies. With `E = 1500` MPa, the softer end of printed plastics, `ν = 0.36` and 1.24 g/cm³, it reports the most the piece's own weight bends it, the most a newton moves its softest place, and the tilt that topples it. Both lengths scale as `1/E`. It notes a sag past `r`, a topple under 10°, and any trajectory that nothing holds. It knows nothing of layers, supports or strength, and takes strands apart: where they fuse the piece is stiffer, and the report says so. **Add a post** tries up to 200 places on the softest trajectory and keeps the one that leaves the least movement.
 
 **The catalog's two.** *Two Wings of Chaos* is Lorenz's system (`σ = 10`, `ρ = 28`, `β = 8/3`) from `(−1.32, −2.43, 13.43)` to `t = 4.5`: three turns on each wing, 180 mm across in a 6 mm tube, tilted `−24°` and `−16°`, on posts at `t = 0.235` and `3.691`. Its strands keep 2.1 mm. The stop is part of the piece: by `t = 4.525` that is 1.0 mm. *One turn of a vortex* follows `(−y, x, 1)` once round from four seeds on the unit circle, 160 mm tall in 7 mm tubes. Each is the helix `(cos t, sin t, t)`, turned.
+
+### Printed chases
+
+A chase is a [spatial cyclic pursuit](#spatial-cyclic-pursuit) over an interval `[t₀, t₁]`, one tube per pursuer (`engine3/chase.go`, `physical/chase.go`). Like a flight it is **replayed** from its request: the starts, the speeds, the capture distance, the interval and the tilt. Members are numbered in chase order, `chase/1` first.
+
+- **Solved whole.** Every path depends on all the others, so the chase is integrated with everyone in it, whoever prints. Leaving a pursuer out moves no other path. One of speed 0 has no path and is refused until it is left out.
+- **Its end.** A chase ends for everyone at once: in a capture, at the end of its interval, or when its steps run out. An interval past that is refused, naming the last time there is. Nothing carries a path on to where it seems to be heading.
+- **The solver's own error** is estimated as a flight's is, against a second solution at a hundredth of the tolerance (10⁻¹⁴ against 10⁻¹²).
+
+**No chase comes round.** Let `d_i` be pursuer `i`'s distance to its target and `θ_i` the angle between its heading and its target's. Then `d_i′ = v_{i+1} cos θ_i − v_i`, and the perimeter falls:
+
+`Σ d_i′ = −Σ v_{i+1} (1 − cos θ_i) ≤ 0`.
+
+It could stand still only if everyone who is chased ran straight away along their pursuer's line, which a closed polygon does not allow: its turns add to at least `2π` (Fenchel). With `1 − cos θ ≥ 2θ²/π²` and the Cauchy–Schwarz inequality, the perimeter falls at least at `8v/n`, with `v` the least speed. So a chase in which everyone moves has no periodic orbit and ends in a capture by `nP₀/8v`, with `P₀` its first perimeter. No printed path is closed.
+
+**How the paths end.** The report keeps four cases apart, from the printed paths' last points:
+
+- **one point**: the ends are equal to within 10⁻⁹ of the piece;
+- **near one place**: every end lies within a tube's width of another, all in one group. This is what a capture leaves: the paths converge, and stop at the capture distance;
+- **some together**: some ends are grouped so, and the rest stop short, as when one pair closes early;
+- **apart**: no two ends lie within a tube's width.
+
+**Meeting.** Kept apart, every two paths must keep the clearance along their whole length. Joined, two paths are joined where they end together and only there. From their common end, follow each path back for as long as it stays within the clearance of the other. If the tubes overlap within those two stretches with a neck `2√(r² − (d + e_i + e_j)²/4)` of at least the tube need, the stretches are a declared joint. Any other place where two paths come within the clearance still fails, unless a third tube fills it to within `c/2`. So a crossing halfway along is never excused by a meeting at the end. A path's own strands are excused only inside a joint, where a tight spiral closes on itself. A common start counts as a common end does.
+
+**Parts.** Each joined path is meshed alone, as one closed part, and the slicer unites the parts as it does a disk or a post. A spiral into a capture ends by curling tighter than the tube, where a sweep would fold. So each path is swept up to where its radius of curvature falls to `1.25r`, if the rest lies inside its joint, and those last turns are built together by the union field as one more part, the **joint**. Paths and joint together are still every point within `r` of the paths. A path that bends so tightly anywhere else is built by the union field whole, and so is every path when that construction is chosen. Each part is checked alone as a closed solid, and a path must hold its own pursuer's start. The file names the parts `Pursuer 1`, `Pursuer 2` and so on in chase order, then `Joint`, the disk and the posts, and records how the chase ended in its `source` metadata. The page draws each path in the notebook's ink for that pursuer. The file holds no color: filaments are chosen in the slicer.
+
+**Printed separately** ([below](#printing-strands-separately)), paths kept apart, at most 15. Each must reach the disk, since a foot holds a path only there; one that never does is refused by name. Where no lift or screw seats them in any order, the report says so and splits nothing.
+
+**How it stands** is a flight's estimate, with the joined ends taken as one rigid point of no size. A path that hangs from the joint is then held by those that stand.
+
+**Room for a cutter** notes how much tube has another strand within 3 mm, outside the joints, and the least such gap: a small flush cutter cannot reach in there to take out a support. It never stops a print.
+
+**What fits** is found as for a flight. Kept apart, the offered changes add joining the paths, if every one would then be joined. Joined, an earlier end is not offered, and a chase cut short is offered its own end.
+
+**The catalog's piece.** *A whirlpool of eight pursuers* starts eight equal pursuers an eighth of a turn apart on a unit circle, alternately 1.2 above and below. A turn by `α` with a reflection carries each to the next, so in cylindrical coordinates `z = h ρ^(1/sin²(α/2))` and `θ = θ₀ + cot(α/2) ln(1/ρ)`. At `α = 45°` the height falls as `ρ^6.8`: the paths come level early and wind together in one plane. It prints 180 mm tall in 5 mm tubes, standing on the four that start low.
+
+**Limits.** The engraved and flown pieces' ceilings hold here too: 16 pursuers are the study's own limit, and every path counts against the same samples, field nodes and triangles.
+
+**Checked by** `engine3/chase_test.go` (the closed form above for three symmetric chases, the whole solve, stops and refusals, and the perimeter's fall over random chases) and `physical/chase_test.go` (a common summit under both constructions, a crossing before it, ends that nearly meet, each way of ending, gaps, moments, feet and the file's parts).
 
 ### Printed families
 
@@ -3555,7 +3596,7 @@ Ray length retains the entry study's reference span. Once maps normalized timeli
 
 ### Printing strands separately
 
-A braid on a disk may print as separate pieces instead of one joined object (`physical/separate.go`, `physical/assembly.go`). Each strand prints alone, with one filament, on a **foot**, and glues into a **pocket** of the disk. Everything above the disk's top is the joined print's tube, unchanged. At most three strands are admitted. The request names the base, no joints, a fit `f` of 0–0.5 mm per side and a glue well `w_e` of 0–1 mm; anything else is refused under its field.
+A braid on a disk may print as separate pieces instead of one joined object (`physical/separate.go`, `physical/assembly.go`). Each strand prints alone, with one filament, on a **foot**, and glues into a **pocket** of the disk. Everything above the disk's top is the joined print's tube, unchanged. At most 15 strands are admitted (`MaxSeparate`): with the disk, as many pieces as the workshop's drawing can pose along their routes. The search itself goes further. Eight strands wound round one another took 4 s, and its distance tests have a ceiling of their own. An orbit has three strands. A [chase](#printed-chases) may have up to 15. The request names the base, no joints, a fit `f` of 0–0.5 mm per side and a glue well `w_e` of 0–1 mm; anything else is refused under its field.
 
 **Feet.** Let `T` be the disk's height, `r` the tube's radius, `c` the clearance and `g = c/2` the gap a route keeps.
 
@@ -3571,7 +3612,7 @@ A braid on a disk may print as separate pieces instead of one joined object (`ph
 
 - **Shapes.** Each piece is bounded by capsules of radius `r` about its centerline segments, at most 2 mm long, and by its foot's circumscribed cylinder. A swept tube's rings lie on the capsules, and the hull of two rings lies inside the capsule between them. A union-field member's capsules grow by its grid step. Distances are exact: segment to segment (Ericson, 5.1.9), segment to cylinder (convex along the segment, found by golden-section search) and cylinder to cylinder.
 - **Bounded motion.** Poses are spaced so that no point of the moving piece travels more than `σ` along its helical arc between them. Between two poses, no point is farther than `σ/2` from where one of them puts it. A route whose poses all keep `g + σ/2` therefore keeps `g` throughout. Candidates are posed at `σ = 2` mm, and the one taken is posed again at `σ = 0.25` mm and must keep `g + 0.125` mm.
-- **The search.** A straight lift is tried first. Then, axis by axis, come the pitches the strands themselves wind at about that axis, fit by least squares to their unwrapped angle against height over their whole length and their first half, and steps of 0.5% about them. Last come 16 pitches from 10 to 400 mm a turn, in both hands. The axes are the disk's center, the source's origin, each foot's center, the feet's centroid and the midpoints of pairs of feet. Orders are tried depth first, and each removal is searched once. The first order that seats every piece is kept. When none does, the report names the smallest set of pieces no removal separates. A search that passes its distance-test ceiling is unresolved, not failed.
+- **The search.** A straight lift is tried first. Then, axis by axis, come the pitches the strands themselves wind at about that axis, fit by least squares to their unwrapped angle against height over their whole length and their first half, and steps of 0.5% about them. Then come 16 pitches from 10 to 400 mm a turn, in both hands, and last the pitches of the strands already taken out. The axes are the disk's center, the source's origin, each foot's center, the feet's centroid and the midpoints of pairs of feet. Pieces are tried in their order, and the first that comes out goes. One order is enough: a route clear of every piece left is clear of any fewer, so a piece that comes out now would also come out later. The pieces that remain when no removal is found are therefore the same in any order, and the report names them. For the same reason, among more than three pieces each is first tried against every other alone: two that interlock are searched once, not again as the others go. A search that passes its distance-test ceiling is unresolved, not failed.
 - **Strands printed together.** Strands no route separates may be named to print together. They then become one piece on one foot, about their footprints together, which joins them below the disk's top. Their own separation is searched again and reported as a note.
 
 **The file of all pieces.** The pieces stand in rows 5 mm apart (`bedRows`, `physical/bed.go`), strands first and the disk last, the first row at the back. Each row is centered, and so are all the rows together. They keep 23 × 33 mm of the bed's front left corner clear, as the zoetrope's tiles do: the X1-Carbon reserves 18 × 28 mm of it, and Bambu Studio refuses the file when an object stands too near.

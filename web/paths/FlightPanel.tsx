@@ -1,9 +1,12 @@
 // The path workshop's panels for a flight: its interval and tilt, with the
 // stretches of its run that stay apart; its posts; what opens a close pass; and
-// where the solid came from (docs/mathematics.md#printed-flights).
+// where the solid came from (docs/mathematics.md#printed-flights). A pursuit's
+// paths share them, with how they meet and how they end
+// (docs/mathematics.md#printed-chases).
 import type { ReactNode } from "react";
-import { HelpText, HelpToggle, useHelp, type Field } from "../Field";
+import { Field, HelpText, HelpToggle, useHelp } from "../Field";
 import type { Help } from "../help";
+import { chaseHelp, chaseNote, endingText, type ChaseEnd } from "./chase";
 import { count, plural, readout } from "../number-format";
 import {
   flightHelp,
@@ -16,7 +19,12 @@ import {
   type FlightRun,
   type FlightStretch,
 } from "./flight";
-import { maxPosts, type PathPost, type PathSolid } from "./model";
+import {
+  maxPosts,
+  type ChaseMeet,
+  type PathPost,
+  type PathSolid,
+} from "./model";
 
 const time = (v: number) => readout(v, 6);
 
@@ -57,6 +65,7 @@ function Ask({
 
 export function FlightInterval({
   run,
+  ended,
   settings,
   entry,
   onChange,
@@ -70,6 +79,8 @@ export function FlightInterval({
   onStretch,
 }: {
   run: FlightRun;
+  // How a chase ended, from its solid, for a link whose drawing never ran.
+  ended?: ChaseEnd;
   settings: FlightPhysical;
   entry: Entry;
   onChange: (change: (s: FlightPhysical) => FlightPhysical) => void;
@@ -86,6 +97,9 @@ export function FlightInterval({
   onStretch: (s: FlightStretch) => void;
 }) {
   const f = settings.flight;
+  const chase = !!run.chase;
+  const at = `sources.0.${chase ? "chase" : "flight"}`;
+  const help = chase ? chaseHelp : flightHelp;
   const set =
     (change: (v: number) => Partial<typeof f>) =>
     (s: FlightPhysical, v: number): FlightPhysical => ({
@@ -99,24 +113,24 @@ export function FlightInterval({
       aria-labelledby="paths-flight-title"
     >
       <h3 id="paths-flight-title" className="garden-section">
-        The flight
+        {chase ? "The chase" : "The flight"}
       </h3>
       <div className="pair">
         {entry(
-          "sources.0.flight.start",
+          `${at}.start`,
           f.start,
           set((start) => ({ start })),
-          flightHelp.start,
+          help.start,
         )}
         {entry(
-          "sources.0.flight.end",
+          `${at}.end`,
           f.end,
           set((end) => ({ end })),
-          flightHelp.end,
+          help.end,
         )}
       </div>
       <p className="note">
-        {runNote(run)}
+        {chase ? chaseNote(run, ended) : runNote(run)}
         {drawn !== undefined && drawn > f.start && drawn !== f.end && (
           <>
             {" "}
@@ -135,21 +149,45 @@ export function FlightInterval({
           </>
         )}
       </p>
+      {chase && f.meet && (
+        <Field label="Where paths end together" help={chaseHelp.meet}>
+          <select
+            value={f.meet}
+            onChange={(e) => {
+              const meet = e.currentTarget.value as ChaseMeet;
+              onChange(({ separate, ...s }) => ({
+                ...s,
+                // Joined paths are one piece.
+                ...(separate && meet === "apart" && { separate }),
+                flight: { ...s.flight, meet },
+              }));
+            }}
+          >
+            <option value="join">Join them there</option>
+            <option value="apart">Keep every path apart</option>
+          </select>
+        </Field>
+      )}
       {fit && (
         <FlightAdvice
+          chase={chase}
           fit={fit.value}
           settings={fit.about}
           stale={stale}
           onRemedy={onRemedy}
         />
       )}
-      <Ask
-        label={searching ? "Stop searching" : "Find stretches that stay apart"}
-        topic="stretches that stay apart"
-        help={flightHelp.stretches}
-        disabled={disabled && !searching}
-        onClick={onSearch}
-      />
+      {!chase && (
+        <Ask
+          label={
+            searching ? "Stop searching" : "Find stretches that stay apart"
+          }
+          topic="stretches that stay apart"
+          help={flightHelp.stretches}
+          disabled={disabled && !searching}
+          onClick={onSearch}
+        />
+      )}
       {found &&
         (found.length ? (
           <ul
@@ -177,13 +215,13 @@ export function FlightInterval({
         ))}
       <div className="pair">
         {entry(
-          "sources.0.flight.tilt.0",
+          `${at}.tilt.0`,
           f.tilt[0],
           set((x) => ({ tilt: [x, f.tilt[1]] })),
           flightHelp.tilt,
         )}
         {entry(
-          "sources.0.flight.tilt.1",
+          `${at}.tilt.1`,
           f.tilt[1],
           set((y) => ({ tilt: [f.tilt[0], y] })),
           flightHelp.tilt,
@@ -194,6 +232,7 @@ export function FlightInterval({
 }
 
 export function FlightPosts({
+  chase,
   settings,
   entry,
   onChange,
@@ -202,6 +241,7 @@ export function FlightPosts({
   note,
   onAdd,
 }: {
+  chase: boolean;
   settings: FlightPhysical;
   entry: Entry;
   onChange: (change: (s: FlightPhysical) => FlightPhysical) => void;
@@ -226,7 +266,7 @@ export function FlightPosts({
               `posts.${i}.t`,
               p.t,
               (s, t) => set(i, { t })(s),
-              flightHelp.post,
+              chase ? chaseHelp.post : flightHelp.post,
             )}
             {entry(
               `posts.${i}.diameter`,
@@ -267,11 +307,13 @@ export function FlightPosts({
 
 // How far the interval can run, or what opens the pass that stops it printing.
 function FlightAdvice({
+  chase,
   fit,
   settings,
   stale,
   onRemedy,
 }: {
+  chase: boolean;
   fit: FlightFit;
   settings: FlightPhysical;
   stale: boolean;
@@ -286,13 +328,15 @@ function FlightAdvice({
     diameter: settings.diameter,
     omit: settings.omit ?? [],
   };
+  const it = chase ? "these paths" : "this flight",
+    run = chase ? "chase" : "run";
   if (fit.clear)
     return (
       <p className="note flight-advice" data-stale={stale || undefined}>
         {fit.run - end > 0.01 * (end - start) ? (
           <>
-            From t = {time(start)} this flight can run to t = {time(fit.run)}
-            {fit.whole ? ", where the run ends" : ""}, at this size and tube.{" "}
+            From t = {time(start)} {it} can run to t = {time(fit.run)}
+            {fit.whole ? `, where the ${run} ends` : ""}, at this size and tube.{" "}
             <button
               type="button"
               className="text-button"
@@ -303,9 +347,11 @@ function FlightAdvice({
             </button>
           </>
         ) : fit.whole && fit.run === end ? (
-          "It prints to where the run ends."
+          `${chase ? "The paths print" : "It prints"} to where the ${run} ends.`
+        ) : chase && settings.flight.meet === "join" ? (
+          "The paths keep their clearance up to where they end."
         ) : (
-          `From t = ${time(start)} this is about as far as it can run at this size and tube.`
+          `From t = ${time(start)} this is about as far as ${chase ? "they can run and stay apart" : "it can run"} at this size and tube.`
         )}
       </p>
     );
@@ -313,10 +359,12 @@ function FlightAdvice({
     <div className="flight-advice" data-stale={stale || undefined}>
       <p className="note">
         {fit.remedies.length > 1
-          ? "Strands come closer than the clearance and may fuse. Any one of these keeps them apart:"
+          ? `Strands come closer than the clearance and may fuse. Any one of these ${chase ? "settles it" : "keeps them apart"}:`
           : fit.remedies.length
-            ? "Strands come closer than the clearance and may fuse. This keeps them apart:"
-            : "Strands come closer than the clearance and may fuse. No single change to the interval, tube, size or seeds keeps them apart; a stretch of the run may."}
+            ? `Strands come closer than the clearance and may fuse. This ${chase ? "settles it" : "keeps them apart"}:`
+            : chase
+              ? "Strands come closer than the clearance and may fuse. No single change to the interval, tube, size or pursuers keeps them apart."
+              : "Strands come closer than the clearance and may fuse. No single change to the interval, tube, size or seeds keeps them apart; a stretch of the run may."}
       </p>
       {fit.remedies.length > 0 && (
         <ul className="flight-remedies" aria-label="Ways to keep it apart">
@@ -344,24 +392,31 @@ export function FlightReport({ solid }: { solid: PathSolid }) {
   const flights = solid.flights!;
   const solver = solid.checks.find((c) => c.id === "solver");
   const path = Math.max(...solid.members.map((m) => m.error));
-  const stops = flights.filter((f) => f.final && f.stop.reason !== "end");
+  const { chase } = solid;
+  const stops = chase
+    ? []
+    : flights.filter((f) => f.final && f.stop.reason !== "end");
+  const title = `From the ${chase ? "chase" : "flow"} to the solid`;
   return (
     <div>
-      <h4 className="paths-group">From the flow to the solid</h4>
-      <ul
-        className="paths-history-report"
-        aria-label="From the flow to the solid"
-      >
+      <h4 className="paths-group">{title}</h4>
+      <ul className="paths-history-report" aria-label={title}>
         <li>
           <strong>Interval</strong>: t = {time(flights[0].start)} to{" "}
           {time(flights[0].end)},{" "}
-          {plural(flights.length, "trajectory", "trajectories")} replayed from{" "}
-          {flights.length > 1 ? "their seeds" : "its seed"}
+          {chase
+            ? `${plural(flights.length, "path")} of the whole chase, replayed from its starts${chase.final ? " to its end" : ""}`
+            : `${plural(flights.length, "trajectory", "trajectories")} replayed from ${flights.length > 1 ? "their seeds" : "its seed"}`}
           {stops.length
             ? `; ${stops.map((f) => `seed ${f.seed}`).join(" and ")} ${stops.length > 1 ? "stop" : "stops"} there`
             : ""}
           .
         </li>
+        {chase && (
+          <li>
+            <strong>Ends</strong>: {endingText(chase, 2 * solid.radius)}.
+          </li>
+        )}
         <li>
           <strong>Path error</strong>: the tube's centerline is within{" "}
           {readout(path, 2)} mm of the replay.

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -466,6 +467,9 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		if paths[j[0]].frame != nil || paths[j[1]].frame != nil {
 			return nil, &FieldError{fmt.Sprintf("joints.%d", i), "A framework's joints are where its edges meet in four dimensions: none can be declared."}
 		}
+		if paths[j[0]].chase != nil || paths[j[1]].chase != nil {
+			return nil, &FieldError{fmt.Sprintf("joints.%d", i), "A chase's paths join only where they end together: none can be declared."}
+		}
 	}
 	// Every joint: the declared ones, then each framework's source joints;
 	// manufactured joints join them after the pair scan.
@@ -478,6 +482,9 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		return nil, &FieldError{"policy", "A swept tube cannot join a framework's edges: choose automatic or the union field."}
 	}
 	for _, src := range q.Sources {
+		if src.joins() && q.Separate != nil {
+			return nil, &FieldError{"separate", "Paths joined where they end print as one piece: keep them apart to print them separately."}
+		}
 		if src.Family == nil {
 			continue
 		}
@@ -527,15 +534,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		return nil, err
 	}
 	out.Stats.Candidates = scan.tests
-	slices.SortFunc(scan.close, func(a, b nearPair) int {
-		if a.d != b.d {
-			if a.d < b.d {
-				return -1
-			}
-			return 1
-		}
-		return 0
-	})
+	nearestFirst(scan.close)
 	joined := map[[2]int]bool{}
 	for _, j := range joints {
 		joined[[2]int{min(j[0], j[1]), max(j[0], j[1])}] = true
@@ -550,6 +549,8 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	var trees []*boxTree
 	excused := map[[2]int]bool{}
 	var passes []nearPair
+	var room []CheckItem
+	heldIn := map[int]map[int]bool{}
 	for i, w := range paths {
 		if w.box != nil {
 			familyOf[w.source] = append(familyOf[w.source], i)
@@ -587,7 +588,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 				if d := p.d + ms[a].err + ms[b].err; d < 2*r && 2*math.Sqrt(r*r-d*d/4) >= need {
 					joined[k] = true
 					joints = append(joints, k)
-					f.Joined = append(f.Joined, FamilyJoin{[2]string{ms[a].id, ms[b].id}, p.d, 2 * math.Sqrt(r*r-d*d/4), p.at})
+					f.Joined = append(f.Joined, FamilyJoin{[2]string{ms[a].id, ms[b].id}, p.d, 2 * math.Sqrt(r*r-d*d/4), p.at, 0})
 				}
 				if miss, found := familyNear(ms, trees, pairs[k], joined[k], r, c, need); found {
 					passes = append(passes, miss)
@@ -596,6 +597,63 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 				}
 			}
 		}
+	}
+	// A chase's paths, by source. Each of a joined chase's is meshed alone, a
+	// part of its own.
+	var chases []*PathChase
+	alone := map[int]bool{}
+	met := map[[2]int]nearPair{}
+	for i, src := range q.Sources {
+		if src.Chase == nil {
+			continue
+		}
+		var of []int
+		for k, w := range paths {
+			if w.source == i {
+				of = append(of, k)
+			}
+		}
+		if trees == nil {
+			for _, m := range ms {
+				trees = append(trees, newBoxTree(m))
+			}
+		}
+		run := paths[of[0]].chase
+		f := &PathChase{Source: i, Reason: run.Reason, Time: run.End, Capture: run.Capture, Final: run.Paths[0].Final,
+			Within: src.Chase.Pursuit.Capture * scale, Meet: MeetApart, Joined: []FamilyJoin{}, Neighbors: []FamilyGap{}}
+		f.endings(ms, of, r)
+		f.Neighbors = neighborGaps(ms, trees, of, r)
+		if len(of) > 2 {
+			f.Neighbors = append(f.Neighbors, neighborGaps(ms, trees, []int{of[len(of)-1], of[0]}, r)...)
+		}
+		chases = append(chases, f)
+		var held map[int]map[int]bool
+		if src.joins() {
+			f.Meet = MeetJoin
+			at := meet(ms, trees, of, scan.close, r, c, need)
+			held = at.held
+			for x, a := range of {
+				alone[a] = true
+				scan.self[a] = at.self[a]
+				for _, b := range of[x+1:] {
+					k := [2]int{a, b}
+					if p, ok := at.joint[k]; ok {
+						met[k], joined[k] = p, true
+						joints = append(joints, k)
+						d := p.d + ms[a].err + ms[b].err
+						f.Joined = append(f.Joined, FamilyJoin{[2]string{ms[a].id, ms[b].id}, p.d, 2 * math.Sqrt(r*r-d*d/4), p.at, at.length[k]})
+					}
+					excused[k] = true
+				}
+			}
+			passes = append(passes, at.passes...)
+			maps.Copy(heldIn, at.held)
+		}
+		item, err := access(ms, of, held, r, c, lim)
+		if err != nil {
+			return nil, err
+		}
+		room = append(room, item)
 	}
 	parent := make([]int, len(ms)+1) // the last is the base
 	for i := range parent {
@@ -644,7 +702,11 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		out.Flights = append(out.Flights, FlightReport{Seed: f.Seed + 1, Start: f.Lo, End: f.Hi, Stop: f.Stop, Final: f.Final, Solver: f.Solver * scale, Parts: parts, Known: f.Known})
 	}
 	if len(out.Flights) > 0 {
-		add(solverItem(out.Flights, q.Tolerance))
+		of := "field"
+		if len(chases) > 0 {
+			of = "chase"
+		}
+		add(solverItem(out.Flights, q.Tolerance, of))
 	}
 
 	// Bends: the sweep folds inside a radius of curvature below r; the
@@ -652,7 +714,12 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	tight := math.Inf(1)
 	tightAt := -1
 	for i, m := range ms {
-		if mr := m.minRadius(); mr < tight {
+		mr := m.minRadius()
+		if len(heldIn[i]) > 0 && q.Policy != PolicySweep {
+			// A bend inside a chase's joint is within the solid there.
+			mr = m.minRadiusBut(heldIn[i])
+		}
+		if mr < tight {
 			tight, tightAt = mr, i
 		}
 	}
@@ -717,7 +784,9 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		self.Hint = hintIf(self.Value < c, "Thin the tube or enlarge the size, so the curve's strands keep the clearance.")
 	}
 	add(self)
-	out.Markers = markers("self", scan.close, func(p nearPair) bool { return p.a == p.b && p.d-2*r-errOf(p) < c }, 4*r,
+	out.Markers = markers("self", scan.close, func(p nearPair) bool {
+		return p.a == p.b && p.d-2*r-errOf(p) < c && !(heldIn[p.a][p.ai] && heldIn[p.a][p.bi])
+	}, 4*r,
 		func(p nearPair) string { return fmt.Sprintf("strands %s mm apart", mm(math.Max(p.d-2*r, 0))) }, out.Markers)
 
 	// Clearance between members not joined, and declared joints.
@@ -739,7 +808,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	}
 	// A family's curves are named by their slots, which outlast those left out.
 	naming := func(a, b int) string {
-		if paths[a].box != nil && paths[b].box != nil {
+		if (paths[a].box != nil || paths[a].chase != nil) && (paths[b].box != nil || paths[b].chase != nil) {
 			return strings.ToLower(ms[a].label) + " and " + strings.ToLower(ms[b].label)
 		}
 		return fmt.Sprintf("curves %d and %d", a+1, b+1)
@@ -758,6 +827,12 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		clear.Hint = hintIf(clear.Value < c, "Thin the tube, enlarge the size, or declare a joint where the curves are meant to meet.")
 		if len(families) > 0 {
 			clear.Hint = hintIf(clear.Value < c, "Leave some out, thin the tube or enlarge the size.")
+		}
+		if len(chases) > 0 {
+			clear.Hint = hintIf(clear.Value < c, "End sooner, join the paths where they end together, leave some out, thin the tube or enlarge the size.")
+			if len(alone) > 0 {
+				clear.Hint = hintIf(clear.Value < c, "A joint excuses only where paths end together. Start later, leave some out, thin the tube or enlarge the size.")
+			}
 		}
 	}
 	add(clear)
@@ -790,6 +865,9 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	for _, j := range joints {
 		k := [2]int{min(j[0], j[1]), max(j[0], j[1])}
 		p := scan.between[k]
+		if at, ok := met[k]; ok {
+			p = &at
+		}
 		if p == nil || !p.found || p.d >= 2*r {
 			jointProblems = append(jointProblems, fmt.Sprintf("curves %d and %d do not meet", k[0]+1, k[1]+1))
 			joint.Value = 0
@@ -801,9 +879,14 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 			jointProblems = append(jointProblems, fmt.Sprintf("curves %d and %d meet with a %s mm neck", k[0]+1, k[1]+1, mm(w)))
 			out.Markers = append(out.Markers, PathMarker{Kind: "joint", At: p.at, Members: []int{k[0], k[1]}, Detail: "a thin joint"})
 		}
-		unite(k[0], k[1])
+		// Parts of their own, which the slicer unites.
+		if !(alone[k[0]] && alone[k[1]]) {
+			unite(k[0], k[1])
+		}
 	}
 	switch {
+	case len(joints) > 0 && len(joints) == len(met) && len(chases) == 1 && len(jointProblems) == 0:
+		joint.Detail = fmt.Sprintf("%s where they end together, the thinnest neck %s mm", chases[0].joinedPaths(ms), mm(joint.Value))
 	case len(joints) == 0:
 		joint.Value, joint.Detail = 0, "no joints declared"
 	case len(jointProblems) > 0:
@@ -857,6 +940,24 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		}
 		add(bc)
 	}
+	if q.Separate != nil {
+		var afloat []string
+		for _, m := range ms {
+			if !m.base {
+				afloat = append(afloat, m.label)
+			}
+		}
+		if len(afloat) > 0 {
+			verb := "never reaches"
+			if len(afloat) > 1 {
+				verb = "never reach"
+			}
+			return nil, &FieldError{"separate", fmt.Sprintf("%s %s the disk, so no foot can hold it there. Leave it out, tilt the piece, or print it joined.", listed(afloat), verb)}
+		}
+	}
+	for _, item := range room {
+		add(item)
+	}
 	var rods []*Mesh
 	var rodNames []string
 	var posts []standingPost
@@ -905,7 +1006,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		out.rods = rods
 	}
 	if len(out.Flights) > 0 && base != nil && q.Separate == nil {
-		out.Stand = newStand(ms, r, seat{out.BaseCenter, base.R, base.top}).report(posts)
+		out.Stand = newStand(ms, r, seat{out.BaseCenter, base.R, base.top}, endJoints(met, ms)).report(posts)
 		out.Stand.Contacts = len(out.contacts)
 		mass := tubeCenter(ms)
 		out.Stand.Tip = math.Atan2(base.R-math.Hypot(mass[0]-out.BaseCenter[0], mass[1]-out.BaseCenter[1]), mass[2]) * 180 / math.Pi
@@ -934,19 +1035,85 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		}
 	}
 	mesh := &Mesh{}
+	// A joined chase's paths are parts of their own, each swept or a union by
+	// itself. One that curls tighter than the tube only where it is joined is
+	// swept as far as that, and its last turn built with the others' it meets:
+	// the joint, one more part, in the union field.
+	var lone, turns [][]*member
+	arms := map[int]*member{}
+	if len(alone) > 0 {
+		own := func(list []*member) (rest, mine []*member) {
+			for _, m := range list {
+				if alone[slices.Index(ms, m)] {
+					mine = append(mine, m)
+				} else {
+					rest = append(rest, m)
+				}
+			}
+			return rest, mine
+		}
+		var bent, smooth []*member
+		swept, smooth = own(swept)
+		unioned, bent = own(unioned)
+		for _, m := range smooth {
+			arms[slices.Index(ms, m)] = m
+		}
+		ends := map[int][]*member{}
+		var order []int
+		for _, m := range bent {
+			i := slices.Index(ms, m)
+			arm, turn := m.split(heldIn[i], r)
+			if arm == nil || q.Policy != PolicyAuto {
+				lone = append(lone, []*member{m})
+				continue
+			}
+			arms[i] = arm
+			first := i
+			for k := range met {
+				if k[0] == i || k[1] == i {
+					first = min(first, k[0], k[1])
+				}
+			}
+			if ends[first] == nil {
+				order = append(order, first)
+			}
+			ends[first] = append(ends[first], turn)
+		}
+		for _, k := range order {
+			turns = append(turns, ends[k])
+		}
+	}
+	// bodies are where the solids meshed apart from one another start: the
+	// tubes together, then each of a joined chase's alone, in order, and its
+	// joints.
+	type body struct{ v, t int }
+	var bodies []body
+	begin := func() { bodies = append(bodies, body{len(mesh.V), len(mesh.T)}) }
+	bodyOf, jointBody := map[int]int{}, len(ms)+1
+	sides := sweepSides(r, q.Tolerance)
+	if len(swept)+len(arms) > 0 {
+		out.Sides = sides
+	}
+	if len(swept)+len(unioned) > 0 {
+		begin()
+	}
 	if len(swept) > 0 {
-		out.Sides = sweepSides(r, q.Tolerance)
-		sw, err := sweepMesh(swept, r, out.Sides, lim)
+		sw, err := sweepMesh(swept, r, sides, lim)
 		if err != nil {
 			return nil, err
 		}
 		mesh.append(sw)
 	}
+	var apartMade []*Mesh
 	entered := q.Grid
 	q.Grid = 0
+	// A joined chase's paths are each a union of their own, and so are its joints.
+	var batches [][]*member
 	if len(unioned) > 0 {
-		left := lim
-		left.Triangles -= len(mesh.T) / 3
+		batches = append(batches, unioned)
+	}
+	batches = slices.Concat(batches, lone, turns)
+	if len(batches) > 0 {
 		h := entered
 		auto := h == 0
 		if auto {
@@ -954,9 +1121,9 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 			// apart (c/2), coarsened to keep the estimated triangles, about
 			// nine per h² of surface (measured on tori and knots), within
 			// 70% of what unionTriangles leaves. It never passes r/2.
-			aim := max(1000, min(left.Triangles, unionTriangles-len(mesh.T)/3))
+			aim := max(1000, min(lim.Triangles-len(mesh.T)/3, unionTriangles-len(mesh.T)/3))
 			area := 0.
-			for _, m := range unioned {
+			for _, m := range slices.Concat(batches...) {
 				area += 2 * math.Pi * r * m.length
 				if !m.closed {
 					area += 4 * math.Pi * r * r
@@ -965,15 +1132,28 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 			h = math.Max(0.05, math.Min(0.5, math.Min(r/4, c/2)))
 			h = math.Min(r/2, math.Max(h, math.Sqrt(unionDensity*area/(0.7*float64(aim)))))
 		}
-		var un *Mesh
+		made := make([]*Mesh, len(batches))
 		for {
-			var work unionWork
-			un, work, err = unionMesh(unioned, r, h, left)
-			out.Stats.Blocks, out.Stats.Nodes, out.Stats.Evaluations = work.blocks, work.nodes, work.evaluations
+			left := lim
+			left.Triangles -= len(mesh.T) / 3
+			out.Stats.Blocks, out.Stats.Nodes, out.Stats.Evaluations = 0, 0, 0
+			for k, batch := range batches {
+				var work unionWork
+				made[k], work, err = unionMesh(batch, r, h, left)
+				out.Stats.Blocks += work.blocks
+				out.Stats.Nodes += work.nodes
+				out.Stats.Evaluations += work.evaluations
+				if err != nil {
+					break
+				}
+				left.Nodes -= work.nodes
+				left.Evaluations -= work.evaluations
+				left.Triangles -= len(made[k].T) / 3
+			}
 			// An automatic step coarsens toward r/2 when the field would
 			// pass its ceilings; an entered one is refused.
-			if auto && err != nil && errors.Is(err, ErrLimit) && un == nil && work.nodes > 0 && h*1.25 <= r/2 &&
-				(work.nodes > lim.Nodes || work.evaluations > lim.Evaluations) {
+			if auto && err != nil && errors.Is(err, ErrLimit) && out.Stats.Nodes > 0 && h*1.25 <= r/2 &&
+				(out.Stats.Nodes > lim.Nodes || out.Stats.Evaluations > lim.Evaluations) {
 				h *= 1.25
 				continue
 			}
@@ -982,11 +1162,20 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		if err != nil {
 			return nil, err
 		}
-		if n, v := fillPockets(un, h*h*h); n > 0 {
-			add(CheckItem{ID: "pockets", Label: "Sub-cell pockets", Evidence: Measured, Status: StatusWarn, Value: float64(n), Limit: h * h * h,
-				Detail: fmt.Sprintf("%d sealed pockets, %.2g mm³ in all, each smaller than one grid cell, were filled: they sit in creases narrower than the grid resolves", n, v)})
+		filled, volume := 0, 0.
+		for _, un := range made {
+			n, v := fillPockets(un, h*h*h)
+			filled, volume = filled+n, volume+v
 		}
-		mesh.append(un)
+		if filled > 0 {
+			add(CheckItem{ID: "pockets", Label: "Sub-cell pockets", Evidence: Measured, Status: StatusWarn, Value: float64(filled), Limit: h * h * h,
+				Detail: fmt.Sprintf("%d sealed pockets, %.2g mm³ in all, each smaller than one grid cell, were filled: they sit in creases narrower than the grid resolves", filled, volume)})
+		}
+		if len(unioned) > 0 {
+			mesh.append(made[0])
+			made = made[1:]
+		}
+		apartMade = made
 		out.Grid = h
 		q.Grid = h
 		grid := CheckItem{ID: "grid", Label: "Grid step", Evidence: Exact, Value: h, Limit: c / math.Sqrt(3)}
@@ -996,6 +1185,34 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 			grid.Status, grid.Detail = StatusWarn, fmt.Sprintf("%s mm is coarse for the clearance; the measured gap still decides", mm(h))
 		}
 		add(grid)
+	}
+	// A joined chase's paths, each alone, in chase order.
+	for i := range ms {
+		if !alone[i] {
+			continue
+		}
+		bodyOf[i] = len(bodies)
+		begin()
+		arm := arms[i]
+		if arm == nil {
+			mesh.append(apartMade[0])
+			apartMade = apartMade[1:]
+			continue
+		}
+		left := lim
+		left.Triangles -= len(mesh.T) / 3
+		sw, err := sweepMesh([]*member{arm}, r, sides, left)
+		if err != nil {
+			return nil, err
+		}
+		mesh.append(sw)
+	}
+	if len(apartMade) > 0 {
+		jointBody = len(bodies)
+	}
+	for _, m := range apartMade {
+		begin()
+		mesh.append(m)
 	}
 	// The base is an exact disk, a part of its own: the slicer unions it
 	// with the tubes sunk into it.
@@ -1024,7 +1241,26 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	out.Stats.Phases.Build = phase()
 
 	// The mesh alone, then what each piece holds.
-	rep := Check(mesh, Limits{PairTests: lim.PairTests, Triangles: lim.Triangles})
+	var rep Report
+	if len(alone) == 0 {
+		rep = Check(mesh, Limits{PairTests: lim.PairTests, Triangles: lim.Triangles})
+	} else {
+		// Parts that overlap where they are joined: each is checked alone.
+		tests := lim.PairTests
+		for k, b := range bodies {
+			end := body{len(mesh.V), len(mesh.T)}
+			if k+1 < len(bodies) {
+				end = bodies[k+1]
+			}
+			one := &Mesh{V: mesh.V[b.v:end.v], T: slices.Clone(mesh.T[b.t:end.t])}
+			for i := range one.T {
+				one.T[i] -= int32(b.v / 3)
+			}
+			part := Check(one, Limits{PairTests: max(1, tests), Triangles: lim.Triangles})
+			tests -= part.PairTests
+			rep = rep.with(part, k == 0)
+		}
+	}
 	out.Mesh = rep
 	out.Stats.PairTests = rep.PairTests
 	meshItem := CheckItem{ID: "mesh", Label: "Closed solid", Required: true, Evidence: Measured, Value: float64(rep.SelfIntersections + rep.Touching)}
@@ -1059,6 +1295,9 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	for t := range len(mesh.T) / 3 {
 		a, b, cc := mesh.vertex(mesh.T[3*t]), mesh.vertex(mesh.T[3*t+1]), mesh.vertex(mesh.T[3*t+2])
 		out.Components[parts[t]].Volume += a.dot(b.cross(cc)) / 6
+		if jointBody < len(bodies) && 3*t >= bodies[jointBody].t {
+			out.Components[parts[t]].Joint = true
+		}
 	}
 	// Membership by ray parity from each centerline's first sample, inside
 	// its own tube, and from the base's center.
@@ -1076,7 +1315,16 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		pieceGroup := map[int]int{}
 		held := make([]bool, pieces)
 		assign := func(who int, label string, p vec3) {
-			k := owner(p)
+			k := -1
+			if b, ok := bodyOf[who]; ok {
+				// Another path's tube may hold this place too.
+				out.Stats.RayTests += len(mesh.T) / 3
+				if own := int(parts[bodies[b].t/3]); insideParity(mesh, parts, pieces, p)[own] {
+					k = own
+				}
+			} else {
+				k = owner(p)
+			}
 			if k < 0 {
 				problems = append(problems, label+" is in no piece")
 				return
@@ -1099,7 +1347,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 			assign(i, fmt.Sprintf("curve %d", i+1), m.p[0])
 		}
 		for k, h := range held {
-			if !h {
+			if !h && !out.Components[k].Joint {
 				problems = append(problems, fmt.Sprintf("piece %d holds no curve", k+1))
 			}
 		}
@@ -1118,6 +1366,9 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 			identity.Detail = "the piece holds every curve"
 			if pieces > 1 {
 				identity.Detail = fmt.Sprintf("%d pieces, each holding the curves it should", pieces)
+			}
+			if len(met) > 0 {
+				identity.Detail = fmt.Sprintf("%d paths, each a closed part that holds its own", len(ms))
 			}
 		}
 	}
@@ -1155,7 +1406,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	for k := range groups {
 		groups[k] = k
 	}
-	meet := func(a, b int) {
+	unify := func(a, b int) {
 		if a, b = groups[a], groups[b]; a != b {
 			for k := range groups {
 				if groups[k] == a {
@@ -1168,13 +1419,51 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		for k := range pieces {
 			for _, i := range out.Components[k].Members {
 				if ms[i].base {
-					meet(k, pieces)
+					unify(k, pieces)
 				}
 			}
 		}
 	}
 	for _, t := range tied {
-		meet(out.Members[t.from[0]].Component, out.Members[t.from[1]].Component)
+		unify(out.Members[t.from[0]].Component, out.Members[t.from[1]].Component)
+	}
+	// Parts joined where they end are one piece; pieceOf says which.
+	pieceOf := slices.Clone(parts)
+	if len(met) > 0 {
+		one := make([]int32, pieces)
+		for k := range one {
+			one[k] = int32(k)
+		}
+		for _, j := range joints {
+			if _, ok := met[j]; !ok {
+				continue
+			}
+			a, b := out.Members[j[0]].Component, out.Members[j[1]].Component
+			unify(a, b)
+			for k, from := range one {
+				if from == one[b] && k != b {
+					one[k] = one[a]
+				}
+			}
+			one[b] = one[a]
+		}
+		// A joint is the piece of the paths whose last turns it holds.
+		for k := range out.Components {
+			if !out.Components[k].Joint {
+				continue
+			}
+			at := 3 * slices.Index(parts, int32(k))
+			for i, turn := range turns {
+				if bodies[jointBody+i].t <= at && (jointBody+i+1 == len(bodies) || at < bodies[jointBody+i+1].t) {
+					with := slices.IndexFunc(ms, func(m *member) bool { return m.id == turn[0].id })
+					unify(out.Members[with].Component, k)
+					one[k] = one[out.Members[with].Component]
+				}
+			}
+		}
+		for t, k := range parts {
+			pieceOf[t] = one[k]
+		}
 	}
 	if plate == nil {
 		groups = groups[:pieces]
@@ -1183,6 +1472,8 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	printed := len(slices.Compact(groups))
 	pieceItem := CheckItem{ID: "pieces", Label: "Pieces", Evidence: Measured, Value: float64(printed), Status: StatusPass, Detail: "one piece"}
 	switch {
+	case printed == 1 && len(met) > 0:
+		pieceItem.Detail = "one piece: the slicer joins the paths where they end together"
 	case printed == 1 && len(tied) > 0:
 		pieceItem.Detail = "one piece: the slicer joins the curves through their ties"
 	case plate != nil && printed == 1:
@@ -1194,8 +1485,9 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 
 	// The measured gap between pieces. Flights and families already refused by
 	// the clearance need no measuring, which is slow where they overlap all along.
-	if pieces > 1 && (len(out.Flights) == 0 && len(families) == 0 || clear.Status == StatusPass) {
-		g, at, found, tests, unresolved := pieceGap(mesh, parts, 2*c, lim.PairTests)
+	severed := slices.ContainsFunc(pieceOf, func(k int32) bool { return k != pieceOf[0] })
+	if severed && (len(out.Flights) == 0 && len(families) == 0 || clear.Status == StatusPass) {
+		g, at, found, tests, unresolved := pieceGap(mesh, pieceOf, 2*c, lim.PairTests)
 		out.Stats.GapTests = tests
 		gi := CheckItem{ID: "gap", Label: "Measured gap", Required: true, Evidence: Measured, Limit: c, Value: g}
 		switch {
@@ -1304,6 +1596,18 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 	add(CheckItem{ID: "envelope", Label: "Build volume", Required: true, Status: pass(fits), Evidence: Measured, Value: math.Max(extent[0], math.Max(extent[1], extent[2])),
 		Limit: math.Min(env[0], math.Min(env[1], env[2])), Detail: fmt.Sprintf("%s × %s × %s mm", mm(extent[0]), mm(extent[1]), mm(extent[2])),
 		Hint: hintIf(!fits, "Reduce the size, or turn the piece in the slicer.")})
+	for _, f := range chases {
+		of := []int{}
+		for k, w := range paths {
+			if w.source == f.Source {
+				of = append(of, k)
+			}
+		}
+		f.moments(ms, of)
+		if len(out.Sources) == 1 {
+			out.Chase = f
+		}
+	}
 	out.Stats.Phases.Validate = phase()
 
 	out.Checks = checks
@@ -1329,6 +1633,20 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 		}
 		parts3mf = append(parts3mf, rods...)
 		info := PackageInfo{Title: "Tangent Garden path solid", Settings: settings, Translate: [2]float64{env[0] / 2, env[1] / 2}}
+		// writeNamed writes the curves' parts, then the disk and the rods.
+		writeNamed := func(named []modelPart) error {
+			if plate != nil {
+				named = append(named, modelPart{mesh: plate, name: "Base"})
+			}
+			for k, m := range rods {
+				named = append(named, modelPart{mesh: m, name: rodNames[k]})
+			}
+			model, long, err := writeModel(named, info, Limits{Package: lim.Package})
+			if err != nil {
+				return err
+			}
+			return writePackage(&pkg, model, long, Limits{Package: lim.Package})
+		}
 		if out.Framework != nil {
 			// A framework's provenance: its source joints and, apart, any
 			// joints made for printing.
@@ -1343,18 +1661,27 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 			if info.Source, err = json.Marshal(out.Family); err != nil {
 				return nil, err
 			}
-			named := out.Family.familyParts(mesh, parts, ms, out.Components[:pieces])
-			if plate != nil {
-				named = append(named, modelPart{mesh: plate, name: "Base"})
-			}
-			for k, m := range rods {
-				named = append(named, modelPart{mesh: m, name: rodNames[k]})
-			}
-			model, long, err := writeModel(named, info, Limits{Package: lim.Package})
-			if err != nil {
+			named := namedParts(mesh, parts, ms, out.Components[:pieces], func(held []int) string { return out.Family.partName(ms, held) })
+			if err := writeNamed(named); err != nil {
 				return nil, err
 			}
-			if err := writePackage(&pkg, model, long, Limits{Package: lim.Package}); err != nil {
+		} else if out.Chase != nil {
+			// Each pursuer's path is a part, in chase order, then the disk and the
+			// posts. What it is drawn in on the page is no property of the file.
+			info.Title = "Tangent Garden chase"
+			if info.Source, err = json.Marshal(out.Chase); err != nil {
+				return nil, err
+			}
+			if err := writeNamed(namedParts(mesh, parts, ms, out.Components[:pieces], func(held []int) string {
+				if len(held) == 0 {
+					return "Joint"
+				}
+				names := make([]string, len(held))
+				for i, k := range held {
+					names[i] = ms[k].label
+				}
+				return listed(names)
+			})); err != nil {
 				return nil, err
 			}
 		} else if err := Write3MFParts(&pkg, parts3mf, info, Limits{Package: lim.Package}); err != nil {
@@ -1373,7 +1700,7 @@ func BuildPathSolid(q PathSolidRequest, lim PathLimits) (_ *PathSolid, err error
 
 // solverItem reports the solver's own error over every flight, in
 // millimeters, against the path error, and from when it passes that.
-func solverItem(flights []FlightReport, tolerance float64) CheckItem {
+func solverItem(flights []FlightReport, tolerance float64, of string) CheckItem {
 	ci := CheckItem{ID: "solver", Label: "Solver's own error", Status: StatusPass, Evidence: Sampled, Limit: tolerance}
 	parts, known := math.Inf(1), math.Inf(1)
 	for _, f := range flights {
@@ -1389,14 +1716,14 @@ func solverItem(flights []FlightReport, tolerance float64) CheckItem {
 	switch {
 	case !math.IsInf(parts, 1):
 		ci.Status = StatusWarn
-		ci.Detail = fmt.Sprintf("past t = %s the replay strays from the field's true path by more than the path error, by about %s mm at most: a real path of the solver, one of many near this start", at(parts), mm(ci.Value))
+		ci.Detail = fmt.Sprintf("past t = %s the replay strays from the %s's true path by more than the path error, by about %s mm at most: a real path of the solver, one of many near this start", at(parts), of, mm(ci.Value))
 	case !math.IsInf(known, 1):
 		ci.Status = StatusWarn
 		ci.Detail = fmt.Sprintf("past t = %s it could not be estimated: a finer solution runs out of steps there", at(known))
 	case ci.Value < 0.001:
-		ci.Detail = "the replay lies within about 0.001 mm of the field's true path"
+		ci.Detail = fmt.Sprintf("the replay lies within about 0.001 mm of the %s's true path", of)
 	default:
-		ci.Detail = fmt.Sprintf("the replay lies within about %s mm of the field's true path", mm(ci.Value))
+		ci.Detail = fmt.Sprintf("the replay lies within about %s mm of the %s's true path", mm(ci.Value), of)
 	}
 	return ci
 }

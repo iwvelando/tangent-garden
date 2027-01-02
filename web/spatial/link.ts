@@ -82,6 +82,7 @@ import {
 import { maxPhases, maxPhraseTracks, phraseDuration } from "../phrase-timeline";
 import { storyIds, type StoryId } from "./story";
 import { defaultFamilyPhysical, familyEntry } from "../paths/family";
+import { chaseRun, defaultChasePhysical } from "../paths/chase";
 import { defaultFlightPhysical, flightRun } from "../paths/flight";
 import {
   defaultPathPhysical,
@@ -1057,9 +1058,11 @@ linkedGroups("3d", spatialStudy, {
   physical: (_: unknown, study) =>
     study.config.format === "field"
       ? defaultFlightPhysical(flightRun(study.config.field))
-      : familyEntry(study.config, study.family)
-        ? defaultFamilyPhysical()
-        : defaultPathPhysical("spatial"),
+      : study.config.format === "pursuit"
+        ? defaultChasePhysical(chaseRun(study.config.pursuit))
+        : familyEntry(study.config, study.family)
+          ? defaultFamilyPhysical()
+          : defaultPathPhysical("spatial"),
   surfacePhysical: (_: unknown, study) => {
     const source = studySurface(study.config);
     return defaultSurfacePhysical(source ?? ({ kind: "patch" } as never));

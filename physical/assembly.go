@@ -416,10 +416,12 @@ type routeSearch struct {
 // the simplest first: a straight lift; then, axis by axis in the order
 // given, screws at the pitches the strands themselves wind at about that
 // axis, and steps of half a percent about them; then a coarse range of
-// pitches about each axis. Each candidate is posed coarsely, at 2 mm; the
+// pitches about each axis, and last the pitches of the strands already gone.
+// So every set of pieces left is searched over the same candidates. Each
+// candidate is posed coarsely, at 2 mm; the
 // first that clears is posed again at 0.25 mm and taken if it keeps
 // need + 0.125 mm, so that it keeps need between poses.
-func (rs *routeSearch) removal(p routePiece, field []routePiece) (AssemblyStep, bool) {
+func (rs *routeSearch) removal(p routePiece, field, gone []routePiece) (AssemblyStep, bool) {
 	f := newRouteField(field, 4)
 	const reach = 3.
 	defer func() { rs.tests += f.tests }()
@@ -444,8 +446,8 @@ func (rs *routeSearch) removal(p routePiece, field []routePiece) (AssemblyStep, 
 	if st, ok := try(Screw{}); ok {
 		return st, true
 	}
-	all := append([]routePiece{p}, field...)
-	for _, a := range rs.axes {
+	// wound tries the pitches the strands of all wind at about one axis.
+	wound := func(a [2]float64, all []routePiece) (AssemblyStep, bool) {
 		var pitches []float64
 		hands := map[float64]int{}
 		for _, fr := range []float64{1, 0.5} {
@@ -473,6 +475,13 @@ func (rs *routeSearch) removal(p routePiece, field []routePiece) (AssemblyStep, 
 				}
 			}
 		}
+		return AssemblyStep{}, false
+	}
+	all := append([]routePiece{p}, field...)
+	for _, a := range rs.axes {
+		if st, ok := wound(a, all); ok {
+			return st, true
+		}
 	}
 	for _, a := range rs.axes {
 		for k := range 16 {
@@ -484,88 +493,95 @@ func (rs *routeSearch) removal(p routePiece, field []routePiece) (AssemblyStep, 
 			}
 		}
 	}
+	for _, a := range rs.axes {
+		if st, ok := wound(a, gone); ok {
+			return st, true
+		}
+	}
 	return AssemblyStep{}, false
 }
 
 // assemble finds an order that seats every piece: the last piece seated
 // is the first taken out of the whole assembly, and so on down to the
-// first, which only the disk holds. Orders are tried depth first, pieces
-// in their order, each removal searched once; the first order that seats
-// every piece is kept. When none does, Blocked is the smallest set of
-// pieces no removal separates.
+// first, which only the disk holds. Pieces are tried in their order, and
+// the first that comes out goes. No other order need be tried: a route
+// clear of every piece left is clear of any fewer, so a piece that comes
+// out now still would later, and taking it blocks nothing. When pieces
+// remain that no removal separates, they are the same whatever the order,
+// and Blocked.
 func (rs *routeSearch) assemble(pieces []routePiece) Assembly {
 	out := Assembly{Need: rs.need, Step: 0.25, Steps: []AssemblyStep{}, Blocked: []int{}}
-	type key struct {
-		i    int
-		left uint32
-	}
-	memo := map[key]*AssemblyStep{}
-	removal := func(i int, left uint32) *AssemblyStep {
-		k := key{i, left}
-		if st, ok := memo[k]; ok {
-			return st
-		}
-		var field []routePiece
+	// removal takes piece i from the others of left.
+	removal := func(i int, left []int) *AssemblyStep {
+		var field, gone []routePiece
 		for j := range pieces {
-			if j != i && left&(1<<j) != 0 {
+			switch {
+			case j == i:
+			case slices.Contains(left, j):
 				field = append(field, pieces[j])
+			default:
+				gone = append(gone, pieces[j])
 			}
 		}
-		var st *AssemblyStep
 		if len(field) == 0 {
-			st = &AssemblyStep{Piece: i, Lift: rs.lift}
-		} else if found, ok := rs.removal(pieces[i], field); ok {
-			found.Piece = i
-			st = &found
+			return &AssemblyStep{Piece: i, Lift: rs.lift}
 		}
-		memo[k] = st
-		return st
+		st, ok := rs.removal(pieces[i], field, gone)
+		if !ok {
+			return nil
+		}
+		st.Piece = i
+		return &st
 	}
-	// order returns removals emptying left, or the smallest set of pieces
-	// it got stuck at.
-	var order func(left uint32) ([]AssemblyStep, uint32)
-	order = func(left uint32) ([]AssemblyStep, uint32) {
-		if left == 0 {
-			return nil, 0
+	// holder is a piece that alone keeps another in, by the same argument as
+	// long as it is there. Among more than three it is looked for first, since a
+	// search that fails is the long one and would be repeated as the others go.
+	holder, cleared := map[int]int{}, map[[2]int]bool{}
+	held := func(i int, left []int) bool {
+		if k, ok := holder[i]; ok {
+			return slices.Contains(left, k)
 		}
-		stuck := left
-		for i := range pieces {
-			if left&(1<<i) == 0 {
+		if len(left) <= 3 {
+			return false
+		}
+		for _, k := range left {
+			if k == i || cleared[[2]int{i, k}] {
 				continue
+			}
+			if removal(i, []int{i, k}) == nil && !rs.stopped {
+				holder[i] = k
+				return true
+			}
+			cleared[[2]int{i, k}] = true
+		}
+		return false
+	}
+	left := make([]int, len(pieces))
+	for i := range left {
+		left[i] = i
+	}
+	for len(left) > 0 {
+		at := slices.IndexFunc(left, func(i int) bool {
+			if held(i, left) {
+				return false
 			}
 			st := removal(i, left)
-			if st == nil {
-				continue
+			if st != nil {
+				out.Steps = append(out.Steps, *st)
 			}
-			rest, at := order(left &^ (1 << i))
-			if at == 0 {
-				return append([]AssemblyStep{*st}, rest...), 0
-			}
-			if popcount(at) < popcount(stuck) {
-				stuck = at
-			}
+			return st != nil
+		})
+		if at < 0 {
+			break
 		}
-		return nil, stuck
+		left = slices.Delete(left, at, at+1)
 	}
-	removed, stuck := order(1<<len(pieces) - 1)
 	out.Tests = rs.tests
-	if stuck != 0 {
-		for i := range pieces {
-			if stuck&(1<<i) != 0 {
-				out.Blocked = append(out.Blocked, i)
-			}
-		}
+	if len(left) > 0 {
+		out.Steps, out.Blocked = []AssemblyStep{}, left
 		return out
 	}
-	slices.Reverse(removed)
-	out.Steps, out.Found = removed, true
+	slices.Reverse(out.Steps)
+	out.Found = true
 	return out
-}
-
-func popcount(x uint32) int {
-	n := 0
-	for ; x != 0; x &= x - 1 {
-		n++
-	}
-	return n
 }

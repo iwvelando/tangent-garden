@@ -17,22 +17,25 @@ import (
 // a whole run. They read only the centerlines, by the same rule as the
 // solid's own checks (self and clearance), and build nothing.
 
-// FlightFit is what the clearance allows a requested flight. Run is the
-// latest time the interval can end, from its start, at this size, tube and
-// tilt, and Whole whether that is where the run itself ends. When the
+// FlightFit is what the clearance allows a requested flight or chase. Run is
+// the latest time the interval can end, from its start, at this size, tube and
+// tilt, and Whole whether that is where the run itself ends, at Stop. When the
 // interval does not keep the clearance, Remedies are the changes that are
-// each enough alone; there may be none.
+// each enough alone; there may be none. Paths joined where they end run as far
+// as the chase does.
 type FlightFit struct {
 	Clear    bool           `json:"clear"`
 	Run      float64        `json:"run"`
 	Whole    bool           `json:"whole"`
+	Stop     float64        `json:"stop"`
 	Remedies []FlightRemedy `json:"remedies"`
 }
 
 // FlightRemedy is one change that makes the strands keep the clearance: an
-// earlier "end", a later "start", a thinner "diameter", a larger "size", or a
-// seed to "omit", which may need an earlier end too. Every field holds its
-// value after the change.
+// earlier "end", a later "start", a thinner "diameter", a larger "size", a
+// seed or pursuer to "omit", which may need an earlier end too, or, for a
+// chase, a "join" where its paths end together. Every field holds its value
+// after the change.
 type FlightRemedy struct {
 	Kind     string   `json:"kind"`
 	Start    float64  `json:"start"`
@@ -40,6 +43,8 @@ type FlightRemedy struct {
 	Size     float64  `json:"size"`
 	Diameter float64  `json:"diameter"`
 	Omit     []string `json:"omit"`
+	// Meet is a chase's own, and empty for a flight.
+	Meet string `json:"meet,omitempty"`
 }
 
 // FlightStretch is an interval that keeps the clearance and cannot be
@@ -54,9 +59,11 @@ type FlightStretch struct {
 // with the tube.
 func (m FlightRemedy) apply(q PathSolidRequest) PathSolidRequest {
 	src := q.Sources[0]
-	flight := *src.Flight
-	flight.Start, flight.End = m.Start, m.End
-	src.Flight, src.Omit = &flight, m.Omit
+	src = src.over(m.Start, m.End)
+	src.Omit = m.Omit
+	if src.Chase != nil && m.Meet != "" {
+		src.Chase.Meet = m.Meet
+	}
 	q.Sources = []PathSource{src}
 	q.Size, q.Diameter = m.Size, m.Diameter
 	if q.Base != nil {
@@ -74,6 +81,65 @@ func (m FlightRemedy) apply(q PathSolidRequest) PathSolidRequest {
 	}
 	q.Posts = posts
 	return q
+}
+
+// over is a replayed source with another interval.
+func (s PathSource) over(start, end float64) PathSource {
+	if s.Flight != nil {
+		f := *s.Flight
+		f.Start, f.End = start, end
+		s.Flight = &f
+	}
+	if s.Chase != nil {
+		c := *s.Chase
+		c.Start, c.End = start, end
+		s.Chase = &c
+	}
+	return s
+}
+
+// interval is a replayed source's interval, and the times its run is asked for.
+func (s PathSource) interval() (start, end, min, max float64) {
+	if s.Chase != nil {
+		return s.Chase.Start, s.Chase.End, s.Chase.Pursuit.Min, s.Chase.Pursuit.Max
+	}
+	return s.Flight.Start, s.Flight.End, s.Flight.Field.Min, s.Flight.Field.Max
+}
+
+// replayed is which kind of source it is, and the ID of its path k.
+func (s PathSource) replayed() (kind string, member func(k int) string) {
+	if s.Chase != nil {
+		return "chase", chaseID
+	}
+	return "flight", flightID
+}
+
+// replay is the kept paths over the interval.
+func (s PathSource) replay() ([]engine3.Flight, error) {
+	_, id := s.replayed()
+	keep := func(k int) bool { return !slices.Contains(s.Omit, id(k)) }
+	if s.Chase != nil {
+		c, err := s.Chase.Chase(keep)
+		if err != nil {
+			return nil, err
+		}
+		return c.Paths, nil
+	}
+	return s.Flight.Flights(keep)
+}
+
+// reach is the last time every kept path has a state.
+func (s PathSource) reach() (float64, error) {
+	if s.Chase != nil {
+		end, err := s.Chase.Reach()
+		if err != nil {
+			return 0, err
+		}
+		// Short of the chase's own end by its last digits, for a field to show.
+		step := math.Pow(10, math.Floor(math.Log10(end-s.Chase.Pursuit.Min))-6)
+		return short(end, step, false), nil
+	}
+	return s.Flight.Reach(func(k int) bool { return !slices.Contains(s.Omit, flightID(k)) })
 }
 
 // leastBow is the least length of a stretch worth printing, in sizes: a
@@ -111,24 +177,22 @@ const fitSamples = 60_000
 // newFlightRuns follows the kept seeds from the given time to the run's end
 // or the sample bound, within about half the path error once printed.
 func newFlightRuns(q PathSolidRequest, lim PathLimits, from float64) (*flightRuns, error) {
-	if len(q.Sources) != 1 || q.Sources[0].Flight == nil {
-		return nil, &FieldError{"sources", "Only a vector field's trajectories have an interval to fit."}
+	if len(q.Sources) != 1 || q.Sources[0].Flight == nil && q.Sources[0].Chase == nil {
+		return nil, &FieldError{"sources", "Only a vector field's trajectories or a pursuit's paths have an interval to fit."}
 	}
 	src := q.Sources[0]
-	keep := func(k int) bool { return !slices.Contains(src.Omit, flightID(k)) }
-	stop, err := src.Flight.Reach(keep)
+	kind, id := src.replayed()
+	stop, err := src.reach()
 	if err != nil {
-		return nil, flightError(0, err)
+		return nil, replayError(0, kind, err)
 	}
 	f := &flightRuns{q: q, lim: lim, from: from, to: stop, stop: stop}
 	if !(stop > from) {
-		return nil, &FieldError{"sources.0.flight.start", "The run stops before this start."}
+		return nil, &FieldError{"sources.0." + kind + ".start", "The run stops before this start."}
 	}
-	whole := *src.Flight
-	whole.Start, whole.End = from, stop
-	flights, err := whole.Flights(keep)
+	flights, err := src.over(from, stop).replay()
 	if err != nil {
-		return nil, flightError(0, err)
+		return nil, replayError(0, kind, err)
 	}
 	if len(flights) == 0 {
 		return nil, &FieldError{"sources.0.omit", "Every curve is left out: keep at least one."}
@@ -145,7 +209,7 @@ func newFlightRuns(q PathSolidRequest, lim PathLimits, from float64) (*flightRun
 	}
 	eps := q.Tolerance / (q.Size - q.Diameter) / 2 * math.Max(hi[0]-lo[0], math.Max(hi[1]-lo[1], hi[2]-lo[2]))
 	for _, fl := range flights {
-		l := &runLine{id: flightID(fl.Seed)}
+		l := &runLine{id: id(fl.Seed)}
 		put := func(t float64, p vec3) {
 			if n := len(l.p); n > 0 {
 				d := p.sub(l.p[n-1]).norm()
@@ -196,13 +260,15 @@ func newFlightRuns(q PathSolidRequest, lim PathLimits, from float64) (*flightRun
 	return f, nil
 }
 
-// flightError names a flight's refusal by its request path.
-func flightError(i int, err error) error {
+// replayError names the refusal of a replayed source, a "flight" or a "chase",
+// by its request path.
+func replayError(i int, kind string, err error) error {
+	at := fmt.Sprintf("sources.%d.%s", i, kind)
 	var fe *engine3.FieldError
 	if errors.As(err, &fe) {
-		return &FieldError{fmt.Sprintf("sources.%d.flight.%s", i, fe.Field), fe.Message}
+		return &FieldError{at + "." + fe.Field, fe.Message}
 	}
-	return &FieldError{fmt.Sprintf("sources.%d.flight", i), err.Error()}
+	return &FieldError{at, err.Error()}
 }
 
 // trial is an interval at a size and tube: whether its strands keep the
@@ -264,7 +330,17 @@ func (f *flightRuns) tryPairs(lo, hi, size, diameter float64, count func(nearPai
 		m.err = e
 		out.length += m.length
 	}
-	pass, broken, err := closePass(ms, r, c, f.lim, count)
+	var pass nearPair
+	var broken bool
+	var err error
+	if f.q.Sources[0].joins() {
+		var m meeting
+		if m, err = meetAll(ms, r, c, math.Max(f.q.Profile.Strut, f.q.Profile.XYDetail), f.lim); err == nil {
+			pass, broken = m.breaks()
+		}
+	} else {
+		pass, broken, err = closePass(ms, r, c, f.lim, count)
+	}
 	if broken {
 		out.clash = [2]string{ms[pass.a].id, ms[pass.b].id}
 	}
@@ -318,6 +394,22 @@ func confirmed(q PathSolidRequest, m FlightRemedy, lim PathLimits) bool {
 	return strandsClear(ms, q, lim)
 }
 
+// meets is whether every kept path is joined to another after the change.
+func (m FlightRemedy) meets(q PathSolidRequest, lim PathLimits) bool {
+	q = m.apply(q)
+	ms, _, err := placedMembers(&q, lim)
+	if err != nil {
+		return false
+	}
+	ends, err := q.endsJoined(ms, lim)
+	for k := range ms {
+		if err != nil || !slices.ContainsFunc(ends, func(e [2]int) bool { return e[0] == k || e[1] == k }) {
+			return false
+		}
+	}
+	return true
+}
+
 // closePass finds a pass closer than the clearance c between strands of radius
 // r, among the pairs count accepts, by the solid's own rule for one curve's
 // strands and for curves kept apart.
@@ -335,8 +427,14 @@ func closePass(ms []*member, r, c float64, lim PathLimits, count func(nearPair) 
 	return pass, broken, err
 }
 
-// strandsClear is whether every strand keeps the clearance.
+// strandsClear is whether every strand keeps the clearance, apart from a joined
+// chase's where its paths end together.
 func strandsClear(ms []*member, q PathSolidRequest, lim PathLimits) bool {
+	if len(q.Sources) == 1 && q.Sources[0].joins() {
+		m, err := meetAll(ms, q.Diameter/2, q.Clearance, math.Max(q.Profile.Strut, q.Profile.XYDetail), lim)
+		_, broken := m.breaks()
+		return err == nil && !broken
+	}
 	_, broken, err := closePass(ms, q.Diameter/2, q.Clearance, lim, func(nearPair) bool { return true })
 	return err == nil && !broken
 }
@@ -405,9 +503,13 @@ func FitFlight(q PathSolidRequest, lim PathLimits) (*FlightFit, error) {
 		return nil, err
 	}
 	src := q.Sources[0]
-	lo, hi := src.Flight.Start, src.Flight.End
+	if src.Flight == nil && src.Chase == nil {
+		_, err := newFlightRuns(q, lim, 0)
+		return nil, err
+	}
+	lo, hi, from, to := src.interval()
 	if lo == 0 && hi == 0 {
-		lo, hi = src.Flight.Field.Min, src.Flight.Field.Max
+		lo, hi = from, to
 	}
 	f, err := newFlightRuns(q, lim, lo)
 	if err != nil {
@@ -415,8 +517,13 @@ func FitFlight(q PathSolidRequest, lim PathLimits) (*FlightFit, error) {
 	}
 	hi = math.Min(hi, f.to)
 	step := fineStep(hi - lo)
-	out := &FlightFit{Clear: strandsClear(ms, q, lim), Remedies: []FlightRemedy{}}
+	out := &FlightFit{Clear: strandsClear(ms, q, lim), Stop: f.stop, Remedies: []FlightRemedy{}}
 	now := FlightRemedy{Start: lo, End: hi, Size: q.Size, Diameter: q.Diameter, Omit: slices.Clone(src.Omit)}
+	if src.Chase != nil {
+		if now.Meet = MeetApart; src.joins() {
+			now.Meet = MeetJoin
+		}
+	}
 	// offer confirms a change on the solid's own samples, easing it a few
 	// steps where the lines were a hair more generous.
 	offer := func(m FlightRemedy, ease func(*FlightRemedy)) (FlightRemedy, bool) {
@@ -434,8 +541,16 @@ func FitFlight(q PathSolidRequest, lim PathLimits) (*FlightFit, error) {
 	earlier := func(m *FlightRemedy) { m.End = short(m.End-step, step, false) }
 	end := now
 	end.Kind = "end"
-	end.End, out.Whole = f.runTo(lo, hi, step)
-	if end.End == hi && out.Clear {
+	if src.joins() {
+		// Joined paths run to the chase's own end, if they can be joined there.
+		out.Run, end.End = hi, f.stop
+		if confirmed(q, end, lim) {
+			out.Run, out.Whole = f.stop, true
+			if !out.Clear {
+				out.Remedies = append(out.Remedies, end)
+			}
+		}
+	} else if end.End, out.Whole = f.runTo(lo, hi, step); end.End == hi && out.Clear {
 		out.Run = hi
 	} else if m, ok := offer(end, earlier); ok {
 		out.Run, out.Whole = m.End, out.Whole && m.End == end.End
@@ -446,6 +561,17 @@ func FitFlight(q PathSolidRequest, lim PathLimits) (*FlightFit, error) {
 	if out.Clear {
 		out.Run = math.Max(out.Run, hi)
 		return out, nil
+	}
+	// A chase's paths joined, where the interval ends or where the chase does.
+	if src.Chase != nil && !src.joins() {
+		for _, t := range []float64{hi, f.stop} {
+			m := now
+			m.Kind, m.Meet, m.End = "join", MeetJoin, t
+			if confirmed(q, m, lim) && m.meets(q, lim) {
+				out.Remedies = append(out.Remedies, m)
+				break
+			}
+		}
 	}
 	// A later start, to the same end.
 	if n := int(math.Floor((hi - lo) / step)); n > 1 {
@@ -515,7 +641,7 @@ func FlightStretches(q PathSolidRequest, lim PathLimits) ([]FlightStretch, error
 		return nil, err
 	}
 	if len(q.Sources) != 1 || q.Sources[0].Flight == nil {
-		return nil, &FieldError{"sources", "Only a vector field's trajectories have an interval to fit."}
+		return nil, &FieldError{"sources", "Only a vector field's trajectories have stretches to find."}
 	}
 	field := q.Sources[0].Flight.Field
 	f, err := newFlightRuns(q, lim, field.Min)

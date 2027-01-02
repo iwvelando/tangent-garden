@@ -84,12 +84,14 @@ type FamilyGap struct {
 	Linking  *int       `json:"linking,omitempty"`
 }
 
-// FamilyJoin is a pair of members joined where their tubes overlap.
+// FamilyJoin is a pair of members joined where their tubes overlap. Length is
+// how far back from a chase's common end the two run within the clearance.
 type FamilyJoin struct {
 	IDs      [2]string  `json:"ids"`
 	Distance float64    `json:"distance"`
 	Neck     float64    `json:"neck"`
 	At       [3]float64 `json:"at"`
+	Length   float64    `json:"length,omitempty"`
 }
 
 // FamilyTie is one place tied: its parameter and how many rods it took.
@@ -242,7 +244,7 @@ func (f *FamilyReport) partName(ms []*member, held []int) string {
 	for i, k := range held {
 		names[i] = ms[k].label
 	}
-	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+	return listed(names)
 }
 
 // boxTree is a member's chords in a binary tree of bounding boxes, halved
@@ -444,16 +446,6 @@ func neighborGaps(ms []*member, trees []*boxTree, of []int, r float64) []FamilyG
 func familyNear(ms []*member, trees []*boxTree, pairs []nearPair, joined bool, r, c, need float64) (worst nearPair, found bool) {
 	worst.d = math.Inf(1)
 	short := func(p nearPair) bool { return p.d-2*r-ms[p.a].err-ms[p.b].err < c }
-	filled := func(p nearPair) bool {
-		for k, t := range trees {
-			if k != p.a && k != p.b {
-				if d, _, _ := t.segment(p.at, p.at, r+c/2); !math.IsInf(d, 1) {
-					return true
-				}
-			}
-		}
-		return false
-	}
 	for side := range 2 {
 		var m *member
 		near := map[int]nearPair{}
@@ -506,7 +498,7 @@ func familyNear(ms []*member, trees []*boxTree, pairs []nearPair, joined bool, r
 			if p.d >= worst.d || !short(p) {
 				break
 			}
-			if !held[p.ai] && !filled(p) {
+			if !held[p.ai] && !filledBy(trees, p, r, c) {
 				worst, found = p, true
 				break
 			}
@@ -847,9 +839,9 @@ func familyRemedies(ms []*member, scan *pairScan, slots []FamilySlot, omit []str
 	return out
 }
 
-// familyParts splits a family's tubes into named parts in the members' order,
-// for the file.
-func (f *FamilyReport) familyParts(mesh *Mesh, label []int32, ms []*member, components []ComponentReport) []modelPart {
+// namedParts splits tubes into parts in the members' order, each named by the
+// members it holds, for the file.
+func namedParts(mesh *Mesh, label []int32, ms []*member, components []ComponentReport, name func(held []int) string) []modelPart {
 	order := make([]int, len(components))
 	for i := range order {
 		order[i] = i
@@ -865,7 +857,7 @@ func (f *FamilyReport) familyParts(mesh *Mesh, label []int32, ms []*member, comp
 	at := make([]int, len(components))
 	for i, k := range order {
 		at[k] = i
-		parts[i] = modelPart{mesh: &Mesh{}, name: f.partName(ms, components[k].Members)}
+		parts[i] = modelPart{mesh: &Mesh{}, name: name(components[k].Members)}
 	}
 	moved := make([]int32, len(mesh.V)/3)
 	for i := range moved {

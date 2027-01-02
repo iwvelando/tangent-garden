@@ -6740,6 +6740,7 @@ for (const offset of [1.05, 0.95]) {
       clear: true,
       run: p.config.field.max,
       whole: true,
+      stop: p.config.field.max,
       remedies: [],
     });
     got.push(
@@ -6775,6 +6776,59 @@ for (const offset of [1.05, 0.95]) {
   assert.match(ask("nonsense").error, /ask for/);
   console.log(
     `Printed flights WASM: fit, stretches and posts in ${(performance.now() - start).toFixed(0)} ms`,
+  );
+}
+
+// The catalog's printed chase (#795), from its preset's own settings: eight paths, each
+// a part of its own, joined where they end, standing on the four that start low, and the
+// package's bits pinned. Kept apart to the same end, they fail, and the call offers to end
+// sooner or to join them.
+{
+  const { createHash } = await import("node:crypto");
+  const p = spatialPresets.find(
+    (x) => x.name === "A whirlpool of eight pursuers",
+  );
+  const q = pathSolidRequest(spatialPathSource(p.config), p.physical);
+  const start = performance.now();
+  const raw = globalThis.tangentGardenPathSolid(JSON.stringify(q));
+  assert.equal(typeof raw, "object", raw);
+  const report = JSON.parse(raw.json);
+  assert.equal(report.validated, true);
+  assert.equal(report.chase.ending, "close");
+  assert.equal(report.chase.final, true);
+  assert.equal(report.chase.met[0].length, 8);
+  assert.deepEqual(report.stand.loose, []);
+  assert.deepEqual(
+    report.members.map((m) => [m.id, m.component, m.closed]),
+    Array.from({ length: 8 }, (_, i) => [`chase/${i + 1}`, i, false]),
+  );
+  assert.equal(
+    createHash("sha256").update(raw.package).digest("hex").slice(0, 16),
+    "87badf732da8ab17",
+    "printed chase's package fingerprint",
+  );
+  const apart = structuredClone(q);
+  apart.sources[0].chase.meet = "apart";
+  const fit = JSON.parse(
+    globalThis.tangentGardenPathSolid(JSON.stringify(apart), "fit"),
+  );
+  assert.equal(fit.clear, false);
+  assert.deepEqual(
+    fit.remedies.slice(0, 2).map((r) => [r.kind, r.meet]),
+    [
+      ["end", "apart"],
+      ["join", "join"],
+    ],
+  );
+  const late = structuredClone(q);
+  late.sources[0].chase.end = 3.25;
+  assert.equal(
+    JSON.parse(globalThis.tangentGardenPathSolid(JSON.stringify(late), "fit"))
+      .field,
+    "sources.0.chase.end",
+  );
+  console.log(
+    `Printed chase WASM: eight paths, and what settles them, in ${(performance.now() - start).toFixed(0)} ms`,
   );
 }
 
