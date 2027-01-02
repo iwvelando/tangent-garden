@@ -257,13 +257,19 @@ export default function Research() {
   const [turn, setTurn] = useState(views["Three quarters"]);
   const [trips, setTrips] = useState(0.35);
   const [playing, setPlaying] = useState(false);
+  const [resized, setResized] = useState(0);
   const drag = useRef<[number, number] | null>(null);
   const [running, setRunning] = useState<EngineClient>();
   const canceled = useRef(false);
 
   useEffect(() => {
     viewer.current = createMeshViewer(canvas.current!);
-    return () => viewer.current?.dispose();
+    const watch = new ResizeObserver(() => setResized((n) => n + 1));
+    watch.observe(canvas.current!);
+    return () => {
+      watch.disconnect();
+      viewer.current?.dispose();
+    };
   }, []);
   useEffect(() => {
     const client = new EngineClient();
@@ -338,8 +344,10 @@ export default function Research() {
         continue;
       }
       if (!solid.parts[t]) continue;
-      // From the edge at u = w, the upper one where a trefoil starts.
-      const place = (solid.parts[t] - 1 + n) % (2 * n);
+      // From whichever edge the opening view shows: a circle's inner one,
+      // a trefoil's upper one.
+      const from = pieces[s.piece].curve === "circle" ? 0 : n;
+      const place = (solid.parts[t] - 1 + from) % (2 * n);
       // An open strip's second side is walked back from the far end.
       const along =
         place < n || solid.ribbon.turned ? place : n + (2 * n - 1 - place);
@@ -353,7 +361,7 @@ export default function Research() {
       [1, 0.9, 0.45],
       [0.85, 0.16, 0.16],
     ]);
-  }, [solid, shape, travelled, dark]);
+  }, [solid, shape, travelled, dark, s.piece]);
   useEffect(() => {
     const v = viewer.current;
     if (!v) return;
@@ -364,7 +372,7 @@ export default function Research() {
       paper,
       true,
     );
-  }, [solid, shape, travelled, turn, dark]);
+  }, [solid, shape, travelled, turn, dark, resized]);
 
   const p = pieces[s.piece];
   const number = (
