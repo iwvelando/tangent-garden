@@ -325,6 +325,16 @@ export function SurfaceWorkshop({
     setSettings((s) => withRibbonRemedy(s, ribbon!, m));
     setChosen((n) => n + 1);
   };
+  // The curve's tube opens in this one's place once those entries have settled
+  // too, so that the last one typed is kept.
+  const [swapping, setSwapping] = useState(false);
+  useEffect(() => {
+    if (swapping) entry.tube!(settings, entry.via);
+  }, [swapping]);
+  const swap = async () => {
+    await Promise.allSettled([...jobs.current]);
+    setSwapping(true);
+  };
   const s = prepared?.solid;
   function save() {
     if (!s || !current) return;
@@ -547,10 +557,7 @@ export function SurfaceWorkshop({
                 </h3>
                 {ribbon && entry.tube && (
                   <Field label="What prints" help={ribbonHelp.prints}>
-                    <select
-                      value="ribbon"
-                      onChange={() => entry.tube!(settings, entry.via)}
-                    >
+                    <select value="ribbon" onChange={() => void swap()}>
                       <option value="ribbon">The ribbon</option>
                       <option value="tube">The curve, as a tube</option>
                     </select>

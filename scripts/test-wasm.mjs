@@ -6328,7 +6328,7 @@ for (const offset of [1.05, 0.95]) {
       "565b021b29778d77",
       "30579403d7302ae4",
       "f35eaa532fe2fb73",
-      "d0bd599f1ed1d2e7",
+      "9731131822119fab",
     ],
     "surface catalog package fingerprints",
   );

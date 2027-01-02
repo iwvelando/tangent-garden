@@ -547,6 +547,15 @@ export function PathWorkshop({
     await reshape(change);
     setChosen((n) => n + 1);
   };
+  // The ribbon opens in the tube's place once those entries have settled too.
+  const [swapping, setSwapping] = useState(false);
+  useEffect(() => {
+    if (swapping) entry.ribbon!(settings, entry.via);
+  }, [swapping]);
+  const swap = async () => {
+    await Promise.allSettled([...jobs.current]);
+    setSwapping(true);
+  };
   const solid = prepared?.solid;
   // One member of a family in a file of its own, at the size it has among the
   // others: the print that leaves the rest out, prepared as it is saved.
@@ -1121,10 +1130,7 @@ export function PathWorkshop({
                     </h3>
                     {entry.ribbon && (
                       <Field label="What prints" help={ribbonHelp.prints}>
-                        <select
-                          value="tube"
-                          onChange={() => entry.ribbon!(settings, entry.via)}
-                        >
+                        <select value="tube" onChange={() => void swap()}>
                           <option value="ribbon">The ribbon</option>
                           <option value="tube">The curve, as a tube</option>
                         </select>

@@ -79,7 +79,7 @@ A pole on the curve stops its tangent-foot curve in a cusp at the pole: a constr
 
 A space curve's tangent leaves a whole plane of normal directions, so a ribbon along it needs a _frame_ to say which way it leans. Choose **Framed ribbon · offset strands**. The default **Rotation-minimizing** frame is carried along like a bead's orientation on a wire, never turning about the tangent unless the curve forces it. **Frenet** follows the curvature instead; keep it as a diagnostic, since it is undefined on a straight run and reverses at an inflection, where its ribbon breaks. At representative samples, short arms mark U (the longer) and V, with the tangent in gray. The ribbon leans along D, turned θ₀ from U and twisted a chosen number of turns over the curve; offset strands wind around the curve at distance d.
 
-**A band around the trefoil** carries a twisted band and two outer strands around the knot. **Strands braided on a helix** turns three strands five times around a staircase. **The seam of a carried frame** shows something no camera can: carried once around a (3, 4) knot, the frame comes back turned by about 157°. Arms and an arc mark that seam where the loop starts. Choose **Distribute the correction** to spread the opposite twist evenly and close the band, and the note says by how much. Animate **Twist (turns)** or **Angle θ₀** to wring the ribbon, or **N₀** to see the frame turn as a whole. See [the definitions and checks](mathematics.md#spatial-frames-offsets-and-ribbons).
+**A band around the trefoil** carries a twisted band and two outer strands around the knot. **Strands braided on a helix** turns three strands five times around a staircase. **The seam of a carried frame** shows something no camera can: carried once around a (3, 4) knot, the frame comes back turned by about 157°. Arms and an arc mark that seam where the loop starts. Choose **Distribute the correction** to spread the opposite twist evenly and close the band, and the note says by how much. **A band with one edge** is a ring turned half a turn as it goes, a Möbius band. Animate **Twist (turns)** or **Angle θ₀** to wring the ribbon, or **N₀** to see the frame turn as a whole. A ribbon also [prints](#make-a-ribbon-physical). See [the definitions and checks](mathematics.md#spatial-frames-offsets-and-ribbons).
 
 ## Ruled surfaces and chord families
 
@@ -437,7 +437,7 @@ The examples gallery's **Rolling solids** family opens the oloid over your study
 
 ## Make physical
 
-**Make physical…**, beside the exports, opens a workshop over the study for a torus knot, a parametric curve or a harmonic curve, for a [vector field's trajectories](#make-a-flight-physical), for a [pursuit's paths](#make-a-chase-physical), for a [finite engraving's members](#make-an-engraving-physical), for a [surface or level set](#make-a-surface-physical), over [three bodies in space](#three-bodies-in-space) for their paths, over the [Menger construction](#make-a-recursive-solid-physical), and over the [rolling oloid](#make-the-oloid-physical). The study stays beneath it unchanged, and **Return to study** goes back to it. The workshop prints base curves only: constructions, layers and the camera stay in the notebook. The curve is frozen as the workshop opens. In the examples gallery, **3D printable** lists every example whose curve, surface or level set Make physical accepts; the report says whether it validates and what it needs. ([Definitions and checks](mathematics.md#printable-spatial-paths).)
+**Make physical…**, beside the exports, opens a workshop over the study for a torus knot, a parametric curve or a harmonic curve, for a [vector field's trajectories](#make-a-flight-physical), for a [pursuit's paths](#make-a-chase-physical), for a [finite engraving's members](#make-an-engraving-physical), for a [surface or level set](#make-a-surface-physical), for a [framed ribbon](#make-a-ribbon-physical), over [three bodies in space](#three-bodies-in-space) for their paths, over the [Menger construction](#make-a-recursive-solid-physical), and over the [rolling oloid](#make-the-oloid-physical). The study stays beneath it unchanged, and **Return to study** goes back to it. The workshop prints base curves only: constructions, layers and the camera stay in the notebook. A framed ribbon has a workshop of its own. The curve is frozen as the workshop opens. In the examples gallery, **3D printable** lists every example whose curve, ribbon, surface or level set Make physical accepts; the report says whether it validates and what it needs. ([Definitions and checks](mathematics.md#printable-spatial-paths).)
 
 - **The sculpture.**
   - The curve becomes a tube of the chosen **Tube diameter**, scaled as one so its largest extent is the **Size**.
@@ -512,6 +512,24 @@ For a surface patch or a level set, **Make physical…** opens a workshop that p
 - **Printer.** The printer, its minimums and its bed are the plaque workshop's. They set what the checks require, never the shape.
 - **Preparing and saving.** As for a curve: the solid is prepared when the workshop opens, **Prepare solid** builds it again after an edit, and **Cancel** stops it. A level set can take several seconds. The drawing is the solid's own triangles standing as they print, the bases in a neutral ink, with markers where a check fails. The report lists every check, the overhang as a note, and the work. **Save 3MF** saves exactly what is drawn. Supports are the slicer's: the helicoid staircase's outer treads overhang and need them.
 - **Links.** **Copy link** in the workshop saves its settings over the study and reopens the workshop. The notebook's own link keeps the settings without opening it.
+
+### Make a ribbon physical
+
+Over a framed ribbon with a width, **Make physical…** prints the ribbon itself, as a band of even thickness. Start with **A band with one edge**, which stands on its edge in a disk. Press **Follow the edge** under the drawing: after one trip round the ring you are on the other side of the band, and only after two are you back where you began. Then open **The seam of a carried frame**, whose ends do not meet, and choose how to close it. ([Definitions and checks](mathematics.md#printed-ribbons).)
+
+- **What prints**: **The ribbon**, or **The curve, as a tube**, the [ordinary sculpture](#make-physical) of the study's base curve. Each keeps settings of its own.
+- **Half-width w**, **Twist (turns)** and **Closed-loop seam** open with the study's values. Change one and the print departs from the study, which stays as it was. A line says what the study has, and **Use the study's…** goes back to it.
+- **The seam.** A closed strip is joined only where its ends meet: the same way up after a whole turn, with two edges, or turned over after a half turn, with one. Otherwise its ends stay apart, the place is marked, and the workshop lists what settles it. Each is a button that sets the exact value and prepares the print again:
+  - spread the return angle along the loop;
+  - twist it to the nearest turn that closes, on either side;
+  - leave a gap.
+- **Other faults.** A strip too wide for a bend folds over itself, and a button narrows it. A strip that passes through itself is marked at each place as an overlap. Narrow or thin it.
+- **Edge** is square, or round with half the wall's thickness added on each side.
+- **On the bed.** A new ribbon stands at its least overhang on a disk, because support leaves rough patches where it touches. Under **Orientation** the workshop compares that pose's overhang with the study's own. **Widen it until the piece stands** gives the base the margin it needs to hold the piece once its supports are off. Turned off, the workshop says when a piece would fall, with a button for the margin that holds it.
+- **The edge in the drawing** has an ink of its own, and the stretch followed so far has another. Drag the slider to go to any place on it.
+- A ribbon along a vector field's trajectory or a pursuit prints only as its tube: those paths are known at their samples alone.
+
+Size, tolerance, printer, saving and links work as [for a surface](#make-a-surface-physical).
 
 ### Make a recursive solid physical
 

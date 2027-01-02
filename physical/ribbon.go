@@ -161,7 +161,6 @@ type ribbonStrip struct {
 	length float64
 	gap    float64
 	start  vec3 // the curve's start, where a closed strip's seam is
-	along  vec3 // the curve's direction there
 }
 
 func ribbonStripOf(q SurfaceSolidRequest, s RibbonSettings) (*ribbonStrip, error) {
@@ -204,9 +203,9 @@ func ribbonStripOf(q SurfaceSolidRequest, s RibbonSettings) (*ribbonStrip, error
 	}
 	g := &patchGeometry{scale: q.Size / largest, c: lo.add(hi).mul(0.5)}
 	g.tiny = 1e-10 * q.Size * q.Size / ((p.UMax - p.UMin) * 2 * w)
-	start, tangent, _, _, _, _ := p.At(p.UMin, 0)
+	start, _, _, _, _, _ := p.At(p.UMin, 0)
 	r := &ribbonStrip{rb: rb, g: g, h: q.Thickness, length: rb.Length * g.scale, gap: s.Gap,
-		start: ev(start).sub(g.c).mul(g.scale), along: ev(tangent).unit()}
+		start: ev(start).sub(g.c).mul(g.scale)}
 	// A gap opens the strip by half of it at each end.
 	if s.Gap > 0 {
 		if s.Gap >= r.length/2 {
@@ -266,18 +265,51 @@ func (r *ribbonStrip) meets() (turned bool, residual, miss float64) {
 	return turned, residual, miss
 }
 
-// apart is how far a gap keeps the two ends from each other, measured along
-// the curve's direction at the seam: no more than their distance.
+// apart is how far a gap keeps the strip's two end faces from each other: the
+// least distance from a fine grid on either to the other's triangles.
 func (r *ribbonStrip) apart() float64 {
-	from := func(t, sign float64) float64 {
-		least := math.Inf(1)
-		back, front := r.end(t)
-		for _, p := range append(back, front...) {
-			least = math.Min(least, sign*p.sub(r.start).dot(r.along))
+	least := math.Inf(1)
+	b0, f0 := r.end(r.g.p.UMin)
+	b1, f1 := r.end(r.g.p.UMax)
+	to := func(back, front, b, f []vec3) {
+		const along, up = 8, 4 // between two points across, and through the wall
+		mix := func(p, q vec3, t float64) vec3 { return p.mul(1 - t).add(q.mul(t)) }
+		for i := range along*(len(back)-1) + 1 {
+			j := min(i/along, len(back)-2)
+			t := float64(i-j*along) / along
+			p, q := mix(back[j], back[j+1], t), mix(front[j], front[j+1], t)
+			for k := range up + 1 {
+				x := mix(p, q, float64(k)/up)
+				for c := range len(b) - 1 {
+					least = min(least, toTriangle(x, b[c], b[c+1], f[c+1]), toTriangle(x, b[c], f[c+1], f[c]))
+				}
+			}
 		}
-		return least
 	}
-	return from(r.g.p.UMin, 1) + from(r.g.p.UMax, -1)
+	to(b0, f0, b1, f1)
+	to(b1, f1, b0, f0)
+	return least
+}
+
+// toTriangle is the distance from p to the triangle a, b, c: to its plane where
+// p stands over it, or else to the nearest of its sides.
+func toTriangle(p, a, b, c vec3) float64 {
+	n := b.sub(a).cross(c.sub(a))
+	over := n.norm() > 0
+	least := math.Inf(1)
+	for _, e := range [][2]vec3{{a, b}, {b, c}, {c, a}} {
+		d, v := e[1].sub(e[0]), p.sub(e[0])
+		over = over && d.cross(v).dot(n) >= 0
+		t := 0.
+		if l := d.dot(d); l > 0 {
+			t = max(0, min(1, v.dot(d)/l))
+		}
+		least = min(least, v.sub(d.mul(t)).norm())
+	}
+	if over {
+		return math.Abs(p.sub(a).dot(n.unit()))
+	}
+	return least
 }
 
 // remedies are the changes that close the returning strip's seam, or open it
@@ -312,9 +344,7 @@ func (b *surfaceBuild) remedies(r *ribbonStrip, folds bool) []RibbonRemedy {
 		return miss <= q.Tolerance
 	}
 	_, residual, _ := r.meets()
-	if r.rb.Correction == 0 && r.rb.Holonomy != 0 {
-		try(RibbonRemedy{Kind: RemedySpread}, closes)
-	}
+	try(RibbonRemedy{Kind: RemedySpread}, closes)
 	// To nine decimals of a turn, which moves an edge by less than the mesh's
 	// own rounding; adding 0 makes −0 zero.
 	twist := func(x float64) float64 { return math.Round(x*1e9)/1e9 + 0 }
@@ -325,9 +355,9 @@ func (b *surfaceBuild) remedies(r *ribbonStrip, folds bool) []RibbonRemedy {
 	}
 	try(RibbonRemedy{Kind: RemedyTwist, Twist: twist(first)}, closes)
 	try(RibbonRemedy{Kind: RemedyTwist, Twist: twist(second)}, closes)
-	// Half a millimeter at a time past the printer's need and the faces'
-	// chord errors.
-	need := GapNeed(q.Profile) + 3*q.Tolerance
+	// Half a millimeter at a time past the printer's need and the chord error
+	// that the gap's check counts on each side.
+	need := GapNeed(q.Profile) + 2*q.Tolerance
 	for gap := math.Ceil(2*need) / 2; gap < r.length/4; gap += 0.5 {
 		if try(RibbonRemedy{Kind: RemedyGap, Gap: gap}, func(c *ribbonStrip) bool { return c.apart() >= need }) {
 			break
@@ -537,13 +567,12 @@ func (pg *patchGrid) ribbonEdgeError(h float64) float64 {
 func (r *ribbonStrip) bend() (out struct {
 	radius          float64 // the tightest bend within the sheet
 	backward, folds bool
-	least           float64 // the sheet's least radius where an edge runs backward
-	at              vec3    // and its place
 	width           float64 // the half-width, in the study's units, at which the folds end
+	at              vec3    // and the place that sets it
 }) {
 	const n = 2048
 	g, w := r.g, r.g.p.VMax
-	out.radius, out.least, out.width = math.Inf(1), math.Inf(1), math.Inf(1)
+	out.radius, out.width = math.Inf(1), math.Inf(1)
 	for i := range n + 1 {
 		t := g.p.UMin + (g.p.UMax-g.p.UMin)*float64(i)/n
 		x, xt, d, _, dt, _ := g.p.At(t, 0)
@@ -555,12 +584,11 @@ func (r *ribbonStrip) bend() (out struct {
 			continue
 		}
 		out.backward = true
-		own := g.scale * math.Abs(omega) / (kappa*kappa + omega*omega)
-		if own < out.least {
-			out.least, out.at = own, ev(x).sub(g.c).mul(g.scale)
-		}
-		if own < r.h/2 {
-			out.folds, out.width = true, math.Min(out.width, 1/math.Abs(kappa))
+		if own := g.scale * math.Abs(omega) / (kappa*kappa + omega*omega); own < r.h/2 {
+			out.folds = true
+			if bend := 1 / math.Abs(kappa); bend < out.width {
+				out.width, out.at = bend, ev(x).sub(g.c).mul(g.scale)
+			}
 		}
 	}
 	return out
@@ -641,8 +669,8 @@ func (s *stripPlaces) station(t int32, triangles int) int {
 
 // sort tells each pair of triangles that meet: the ends left unjoined at the
 // seam, a fold of one stretch on itself, or an overlap of two. The overlaps
-// are gathered into places through the triangles' corners, each at the pair
-// nearest its middle.
+// are gathered into places through the triangles they share, since a crossing
+// runs on from one to the next, each at the pair nearest its middle.
 func (s *stripPlaces) sort(m *Mesh) {
 	total := s.arc[s.n]
 	parent := map[int32]int32{}
@@ -655,7 +683,6 @@ func (s *stripPlaces) sort(m *Mesh) {
 		parent[v] = v
 		return v
 	}
-	join := func(a, b int32) { parent[find(a)] = find(b) }
 	var pairs [][2]int32
 	for _, p := range s.met {
 		d := math.Abs(s.arc[s.station(p[0], len(m.T)/3)] - s.arc[s.station(p[1], len(m.T)/3)])
@@ -666,11 +693,7 @@ func (s *stripPlaces) sort(m *Mesh) {
 			s.folds++
 		default:
 			pairs = append(pairs, p)
-			for _, t := range p {
-				join(m.T[3*t], m.T[3*t+1])
-				join(m.T[3*t], m.T[3*t+2])
-			}
-			join(m.T[3*p[0]], m.T[3*p[1]])
+			parent[find(p[0])] = find(p[1])
 		}
 	}
 	center := func(p [2]int32) vec3 {
@@ -689,7 +712,7 @@ func (s *stripPlaces) sort(m *Mesh) {
 	places := map[int32]*place{}
 	var roots []int32
 	for _, p := range pairs {
-		root := find(m.T[3*p[0]])
+		root := find(p[0])
 		if places[root] == nil {
 			places[root] = &place{}
 			roots = append(roots, root)
@@ -699,7 +722,7 @@ func (s *stripPlaces) sort(m *Mesh) {
 	for _, root := range roots {
 		mid, best, at := places[root].sum.mul(1/float64(places[root].n)), math.Inf(1), vec3{}
 		for _, p := range pairs {
-			if c := center(p); find(m.T[3*p[0]]) == root && c.sub(mid).norm() < best {
+			if c := center(p); find(p[0]) == root && c.sub(mid).norm() < best {
 				best, at = c.sub(mid).norm(), c
 			}
 		}

@@ -150,7 +150,7 @@ test("the half-twist example stands on a disk, its one edge takes two trips, and
     source: {
       kind: "ribbon",
       name: "A band with one edge",
-      ribbon: { construction: "framed", frame: { twist: 0.5, width: 0.6 } },
+      ribbon: { construction: "framed", frame: { twist: 0.5, width: 0.7 } },
     },
     ribbon: { edge: "square", holds: true },
   });

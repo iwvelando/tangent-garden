@@ -241,6 +241,9 @@ func TestBadSeamIsNamedNotJoined(t *testing.T) {
 		{"trefoil as carried", trefoilRibbon(0, 0.3, "seam"), 120, "spread twist twist gap", vec3{2.8, 0, 0}},
 		{"trefoil spread, a little twist", trefoilRibbon(0.2, 0.3, "distribute"), 120, "twist twist gap", vec3{2.8, 0, 0}},
 		{"circle short of a half turn", circleRibbon(0.45, 0.25), 100, "twist twist gap", vec3{1, 0, 0}},
+		// Its ends lie along the radius, so a gap is narrower at their inner
+		// corners.
+		{"wide circle past no turn", circleRibbon(0.05, 0.8), 100, "twist twist gap", vec3{1, 0, 0}},
 		// Spreading closes only a whole number of half turns.
 		{"trefoil as carried, a little twist", trefoilRibbon(0.1, 0.3, "seam"), 120, "twist twist gap", vec3{2.8, 0, 0}},
 	} {
@@ -265,6 +268,9 @@ func TestBadSeamIsNamedNotJoined(t *testing.T) {
 			r := buildRibbon(t, q.with(m.apply))
 			if !r.Validated {
 				t.Errorf("%s: the remedy %+v does not print: %+v", c.name, m, r.Checks)
+			}
+			if m.Kind == RemedyGap && m.Gap > 2 {
+				t.Errorf("%s: a gap of %g mm is wider than it need be", c.name, m.Gap)
 			}
 			if m.Kind == RemedyTwist {
 				turned[r.Ribbon.Turned]++
@@ -406,6 +412,14 @@ func TestFoldsAndOverlapsAreNamed(t *testing.T) {
 			t.Errorf("%s beside an overlap: %+v", id, c)
 		}
 	}
+	// However finely it is cut, they are three places.
+	for _, tolerance := range []float64{0.3, 0.015} {
+		q := ribbonRequest(trefoilRibbon(0, 0.85, "distribute"), 140, 3, EdgeSquare)
+		q.Tolerance = tolerance
+		if c := checkOf(t, buildRibbon(t, q).Checks, "overlap"); c.Value != 3 {
+			t.Errorf("within %g mm it overlaps in %g places", tolerance, c.Value)
+		}
+	}
 	if c := checkOf(t, buildRibbon(t, ribbonRequest(trefoilRibbon(0, 0.3, "distribute"), 140, 3, EdgeSquare)).Checks, "overlap"); !c.Required || c.Status != StatusPass {
 		t.Errorf("a clear trefoil: %+v", c)
 	}
@@ -418,10 +432,14 @@ func TestFoldsAndOverlapsAreNamed(t *testing.T) {
 	// A bend's inner side: an ellipse's end, its curvature radius b²/a less
 	// than the half-width, the band flat in its plane.
 	tight := circleRibbon(0, 0.3)
-	tight.Harmonic.Terms[0].Sine.Y = 0.5
+	tight.Harmonic.Terms[0] = engine3.HarmonicTerm{Frequency: 1, Cosine: engine3.Vec3{Y: 0.5}, Sine: engine3.Vec3{X: 1}}
+	tight.Frame.Reference = engine3.Vec3{Y: 1}
 	s := buildRibbon(t, ribbonRequest(tight, 90, 3, EdgeSquare))
 	if c := checkOf(t, s.Checks, "bend"); s.Validated || c.Status != StatusFail || math.Abs(c.Value-0.25*s.Scale) > 0.05 {
 		t.Errorf("a flat band past its bend: %+v", c)
+	}
+	if c := checkOf(t, s.Checks, "mesh"); c.Status != StatusFail {
+		t.Errorf("a folded band's mesh: %+v", c)
 	}
 	// The width offered is the widest that does not fold, less a little.
 	if r := s.Ribbon.Remedies; len(r) != 1 || r[0].Kind != RemedyWidth || r[0].Width >= 0.25 || r[0].Width < 0.23 {
@@ -636,7 +654,7 @@ func TestRibbonCeilings(t *testing.T) {
 	}
 	fine.Ribbon.Edge, fine.Tolerance = EdgeRound, 0.002
 	_, err := BuildSurfaceSolid(fine, fine.Limits())
-	if !errors.Is(err, ErrLimit) || !strings.Contains(err.Error(), "triangles") || !strings.Contains(err.Error(), "raise the tolerance") {
+	if !errors.Is(err, ErrLimit) || !strings.Contains(err.Error(), "a phone's memory") || !strings.Contains(err.Error(), "raise the tolerance") {
 		t.Errorf("past the ceiling: %v", err)
 	}
 }

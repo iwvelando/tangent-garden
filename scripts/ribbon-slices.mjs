@@ -1,4 +1,4 @@
-// A ribbon's slices (#799): slice packages with Bambu Studio's CLI, supports
+// A ribbon's slices (#799, #800): slice packages with Bambu Studio's CLI, supports
 // on, and read back what the supports cost and where they touch. Usage:
 //
 //   RIBBON_REPORT=1 RIBBON_OUT=<dir> go test ./physical -run TestRibbonReport

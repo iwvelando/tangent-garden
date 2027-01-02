@@ -1,5 +1,5 @@
 """Reopen a ribbon's 3MF with lib3mf's strict reader and measure it against
-an independent solution (#799). Usage:
+an independent solution (#799, #800). Usage:
 
   python scripts/ribbon-check.py <dir> <name>...
 
@@ -156,11 +156,15 @@ def faces(V, T, sharp=40):
 for name in sys.argv[2:]:
     info = json.load(open(f"{sys.argv[1]}/{name}.json"))
     q, rep = info["settings"]["source"]["ribbon"], info["ribbon"]
+    # The print's own width, twist and closure stand in for the study's.
+    q["frame"].update({k: v for k, v in info["settings"]["ribbon"].items() if k in ("width", "twist", "closure")})
     V, T, ok = read(f"{sys.argv[1]}/{name}.3mf")[0]
     k, off, h = info["scale"], np.array(info["offset"]), info["settings"]["thickness"]
     Nt, w = 20000, q["frame"]["width"]
     print(f"{name}: {len(V)} vertices, {len(T)} triangles, manifold and oriented {ok}, V-E+F = {len(V) - len(T) // 2}")
-    if q["frame"]["kind"] == "frenet":
+    if q["frame"]["kind"] == "frenet" or info["orientation"]["down"] != [0, 0, -1]:
+        n, areas, loops, tangled = faces(V, T)
+        print(f"   {n} faces of {', '.join(f'{a:.0f}' for a in areas)} mm2, {len(loops)} creases")
         continue
     t, r, tan, D, alpha = frame(q, Nt)
     r = r * k + off

@@ -26,8 +26,8 @@ func (c ribbonCase) with(name string, change func(*SurfaceSolidRequest)) ribbonC
 	return ribbonCase{name, q}
 }
 
-// ribbonCases are #799's evidence: the references, the edges, and what was
-// built to fail.
+// ribbonCases are the ribbons' evidence: the gallery's example and a knot as
+// the workshop opens them, the references, the edges, and what fails.
 func ribbonCases() []ribbonCase {
 	sq := func(name string, src *engine3.Request, size, h float64) ribbonCase {
 		return ribbonCase{name, ribbonRequest(src, size, h, EdgeSquare)}
@@ -43,7 +43,23 @@ func ribbonCases() []ribbonCase {
 	ellipse.Harmonic.Terms[0].Sine.Y = 0.5
 	turning := circleRibbon(2, 0.3)
 	turning.Harmonic.Terms[0].Sine.Y = 0.5
+	opened := func(q *SurfaceSolidRequest) {
+		q.Orientation, q.Base, q.Ribbon.Holds = OrientAuto, &SurfaceBase{Kind: BaseDisk, Thickness: 3, Sink: 2, Margin: 4}, true
+	}
+	one := sq("one-edge", circleRibbon(0.5, 0.35), 120, 3)
+	band := sq("band", trefoilRibbon(2, 0.35, "distribute"), 120, 3)
+	spread := sq("knot-half", trefoilRibbon(0.5, 0.3, "distribute"), 120, 3)
 	return []ribbonCase{
+		one,
+		one.with("one-edge-opened", opened),
+		band,
+		band.with("band-opened", opened),
+		spread,
+		spread.with("knot-half-opened", opened),
+		seam.with("trefoil-mended", func(q *SurfaceSolidRequest) {
+			twist := 0.337062117
+			q.Ribbon.Twist = &twist
+		}),
 		sq("circle", circleRibbon(0, 0.25), 100, 3),
 		mobius,
 		mobius.with("mobius-round", func(q *SurfaceSolidRequest) { q.Ribbon.Edge = EdgeRound }),
