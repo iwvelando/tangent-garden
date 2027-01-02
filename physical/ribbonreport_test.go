@@ -48,6 +48,13 @@ func ribbonCases() []ribbonCase {
 		mobius,
 		mobius.with("mobius-round", func(q *SurfaceSolidRequest) { q.Ribbon.Edge = EdgeRound }),
 		mobius.with("mobius-auto", func(q *SurfaceSolidRequest) { q.Orientation = OrientAuto }),
+		mobius.with("mobius-stand", func(q *SurfaceSolidRequest) {
+			q.Orientation, q.Base = OrientAuto, &SurfaceBase{Kind: BaseDisk, Thickness: 3, Sink: 2, Margin: 6}
+		}),
+		trefoil.with("trefoil-half-stand", func(q *SurfaceSolidRequest) {
+			q.Source.Ribbon.Frame.Twist = 0.5
+			q.Orientation, q.Base = OrientAuto, &SurfaceBase{Kind: BaseDisk, Thickness: 3, Sink: 2, Margin: 6}
+		}),
 		mobius.with("mobius-thick", func(q *SurfaceSolidRequest) { q.Thickness = 5 }),
 		sq("mobius-mirror", circleRibbon(-0.5, 0.25), 100, 3),
 		sq("full-twist", circleRibbon(1, 0.25), 100, 3),
