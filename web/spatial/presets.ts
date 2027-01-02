@@ -14,6 +14,7 @@ import type { Probe, ProbeMotion } from "./probe";
 import type { StoryId } from "./story";
 import { defaultProfiles, profileValues } from "../print-settings";
 import type { SurfaceBase, SurfacePhysical } from "../surfaces/model";
+import { defaultRibbonBase } from "../surfaces/ribbon";
 import type { PathPhysical } from "../paths/model";
 const base: SpatialConfig = {
   format: "torus",
@@ -7383,6 +7384,58 @@ export const spatialPresets: {
       size: 180,
       diameter: 5,
       flight: { start: 0, end: 3.216455, tilt: [0, 0], meet: "join" },
+    }),
+  },
+  // A band round a circle, turned half a turn as it goes: its two ends meet
+  // turned over, so its edge passes every place twice before it returns. Play
+  // draws it round until they meet. Its print stands on its edge in a disk.
+  {
+    name: "A band with one edge",
+    detail:
+      "Half a turn joins a ring to itself turned over: in Make physical, follow its edge twice round to come back",
+    view: {
+      ...initialView,
+      yaw: 0.55,
+      pitch: 0.5,
+      zoom: 1.15,
+      panX: 0,
+      panY: 0,
+    },
+    config: {
+      ...base,
+      format: "harmonic",
+      construction: "framed",
+      samples: 480,
+      lines: 48,
+      harmonic: {
+        center: { x: 0, y: 0, z: 0 },
+        terms: [
+          {
+            frequency: 1,
+            cosine: { x: 2, y: 0, z: 0 },
+            sine: { x: 0, y: 2, z: 0 },
+          },
+        ],
+        min: 0,
+        max: 2 * Math.PI,
+      },
+      frame: {
+        ...base.frame,
+        reference: { x: 1, y: 0, z: 0 },
+        twist: 0.5,
+        width: 0.6,
+        strands: 0,
+        closure: "distribute",
+      },
+    },
+    layers: { frames: false, seam: false, vectors: false, ellipses: false },
+    flight: revealInPlace,
+    surfacePhysical: printed({
+      size: 120,
+      thickness: 3,
+      orientation: "auto",
+      base: defaultRibbonBase,
+      ribbon: { holds: true },
     }),
   },
 ];

@@ -5315,11 +5315,23 @@ function Notebook() {
                           value={{ begin: setRecursiveSolid }}
                         >
                           <OloidContext.Provider value={{ begin: setOloid }}>
+                            {/* A framed study's two prints take each
+                                other's place. */}
                             <PathWorkshopContext.Provider
-                              value={{ begin: setPathWorkshop }}
+                              value={{
+                                begin: (entry) => {
+                                  setSurfaceWorkshop(null);
+                                  setPathWorkshop(entry);
+                                },
+                              }}
                             >
                               <SurfaceWorkshopContext.Provider
-                                value={{ begin: setSurfaceWorkshop }}
+                                value={{
+                                  begin: (entry) => {
+                                    setPathWorkshop(null);
+                                    setSurfaceWorkshop(entry);
+                                  },
+                                }}
                               >
                                 <SpatialApp
                                   active={mode === "3d"}

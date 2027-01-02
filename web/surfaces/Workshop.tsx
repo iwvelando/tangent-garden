@@ -1,4 +1,4 @@
-// Make physical for a 3D study's surface patch or level set
+// Make physical for a 3D study's surface patch, level set or framed ribbon
 // (docs/spatial-study.md, Make physical): a workshop over the notebook. It
 // holds the source frozen as it opened, edits the print's settings (a link
 // saves them), prepares the solid in its own worker, one job at a time,
@@ -17,7 +17,7 @@ import {
 import { WorkspaceHeader, useWorkspaceViewport } from "../Workspace";
 import { EngineClient, EngineError } from "../engine-client";
 import { saveFile } from "../export-image";
-import { Field, FieldErrorContext, StudyError } from "../Field";
+import { CheckSetting, Field, FieldErrorContext, StudyError } from "../Field";
 import {
   defaultProfile,
   defaultProfiles,
@@ -51,6 +51,18 @@ import {
   type SurfaceSide,
   type SurfaceSolid,
 } from "./model";
+import { FollowEdge, RibbonAdvice, RibbonControls } from "./RibbonPanel";
+import {
+  edgeParts,
+  nearerSide,
+  ribbonHelp,
+  ribbonPoses,
+  ribbonShape,
+  ribbonTrips,
+  withRibbon,
+  withRibbonRemedy,
+  type RibbonRemedy,
+} from "./ribbon";
 import "../garden/garden.css";
 import "../paths/paths.css";
 import "./surfaces.css";
@@ -82,6 +94,8 @@ const solidChecks = new Set([
   "chart",
   "seam",
   "offset",
+  "bend",
+  "overlap",
   "level",
   "mesh",
   "volume",
@@ -122,12 +136,20 @@ export function SurfaceWorkshop({
   const viewer = useRef<ReturnType<typeof createMeshViewer> | null>(null);
   const source = entry.source;
   const level = source.kind === "implicit";
+  const ribbon = source.ribbon;
   const closes = surfaceCloses(source);
+  // A ribbon is slighter than the sphere that frames it.
+  const opens = ribbon ? { ...opening, zoom: 1.2 } : opening;
   const [settings, setSettings] = useState<SurfacePhysical>(() => {
     const { open: _, ...s } = structuredClone(entry.settings);
     // A level set prints only filled, and offers no Treatment: a shell
-    // kept from a sheet the study has since replaced becomes its solid.
-    return level ? { ...s, treatment: "solid" } : s;
+    // kept from a sheet the study has since replaced becomes its solid, as a
+    // solid's becomes a ribbon's band.
+    return level
+      ? { ...s, treatment: "solid" }
+      : ribbon
+        ? { ...s, treatment: "shell" }
+        : s;
   });
   const [prepared, setPrepared] = useState<Prepared>();
   const [running, setRunning] = useState(false);
@@ -137,7 +159,9 @@ export function SurfaceWorkshop({
     field?: string;
     key: string;
   }>();
-  const [turn, setTurn] = useState<Turn>(opening);
+  const [turn, setTurn] = useState<Turn>(opens);
+  // How far along a ribbon's edge the drawing has followed it, from 0 to 1.
+  const [followed, setFollowed] = useState(0);
   const [viewError, setViewError] = useState<string>();
   const job = useRef<EngineClient | null>(null);
   const jobId = useRef(0);
@@ -190,7 +214,7 @@ export function SurfaceWorkshop({
   );
   const key = JSON.stringify(request);
   const current = prepared?.key === key;
-  const problem = surfaceProblem(p);
+  const problem = surfaceProblem(p, !!ribbon);
   const scalarError = Object.values(scalars).find((s) => s.error);
   const scalarPending = Object.values(scalars).some((s) => s.pending);
   const engineError = error?.key === key ? error : undefined;
@@ -290,12 +314,23 @@ export function SurfaceWorkshop({
   useEffect(() => {
     if (!blocked) void prepare();
   }, []);
+  // A remedy is made and prepared in one press, once the entries Go is still
+  // reading have settled.
+  const [chosen, setChosen] = useState(0);
+  useEffect(() => {
+    if (chosen) void prepare();
+  }, [chosen]);
+  const mend = async (m: RibbonRemedy) => {
+    await Promise.allSettled([...jobs.current]);
+    setSettings((s) => withRibbonRemedy(s, ribbon!, m));
+    setChosen((n) => n + 1);
+  };
   const s = prepared?.solid;
   function save() {
     if (!s || !current) return;
     saveFile(
       new Blob([s.package as BlobPart], { type: "model/3mf" }),
-      surfaceFileName(entry.name, p, s.validated),
+      surfaceFileName(entry.name, p, s.validated, !!ribbon),
     );
   }
   const leave = (via: "keyboard" | "pointer") => onReturn(settings, via);
@@ -316,17 +351,57 @@ export function SurfaceWorkshop({
   }, []);
   useEffect(() => {
     if (!s || !viewer.current) return;
+    if (s.ribbon) {
+      // The faces in the piece's ink, the edge ahead in the third, and the base
+      // in its own.
+      const n = s.ribbon.stations;
+      const edge = edgeParts(
+        s.parts,
+        s.ribbon,
+        nearerSide(s, s.ribbon, turnBasis(opening, true).back),
+      );
+      viewer.current.upload(s.vertices, s.triangles, edge, [], 0, (part) =>
+        part === 0
+          ? rgb(inks[0])
+          : part === 2 * n + 2
+            ? rgb(palette.incident)
+            : rgb(inks[2]),
+      );
+      return;
+    }
     const pieces = s.mesh.components;
     viewer.current.upload(s.vertices, s.triangles, s.parts, [
       ...Array.from({ length: pieces }, (_, i) => rgb(inks[i % inks.length])),
       rgb(palette.incident),
     ]);
   }, [s, theme.dark, theme.scheme]);
+  const paint = () => {
+    const r = s?.ribbon;
+    const length = r ? r.stations * ribbonTrips(r) : 0;
+    viewer.current?.draw(
+      turn,
+      rgb(palette.bg),
+      true,
+      undefined,
+      false,
+      undefined,
+      r && followed > 0
+        ? {
+            trail: {
+              to: followed * length,
+              head: r.stations / 36,
+              ink: rgb(inks[1]),
+              headInk: rgb(palette.probe),
+            },
+          }
+        : {},
+    );
+  };
   useEffect(() => {
-    viewer.current?.draw(turn, rgb(palette.bg), true);
+    paint();
   });
   useEffect(() => {
-    const redraw = () => viewer.current?.draw(turn, rgb(palette.bg), true);
+    const redraw = () => paint();
     window.addEventListener("resize", redraw);
     return () => window.removeEventListener("resize", redraw);
   });
@@ -414,11 +489,13 @@ export function SurfaceWorkshop({
     });
   const printer = defaultProfiles.findIndex((d) => d.id === p.profile.id);
   const shell = p.treatment === "shell";
-  const intro = level
-    ? "The level set becomes the solid it encloses, its nested pieces sealed voids. The drawing is the solid the 3MF file holds, standing as it prints."
-    : closes
-      ? "The surface becomes a shell of even thickness, or the solid it encloses. The drawing is the solid the 3MF file holds, standing as it prints."
-      : "The sheet becomes a band of even thickness, its rims the band's own edge. The drawing is the solid the 3MF file holds, standing as it prints.";
+  const intro = ribbon
+    ? "The study's ribbon becomes a band of even thickness, joined only where its ends meet. The drawing is the solid the 3MF file holds, standing as it prints."
+    : level
+      ? "The level set becomes the solid it encloses, its nested pieces sealed voids. The drawing is the solid the 3MF file holds, standing as it prints."
+      : closes
+        ? "The surface becomes a shell of even thickness, or the solid it encloses. The drawing is the solid the 3MF file holds, standing as it prints."
+        : "The sheet becomes a band of even thickness, its rims the band's own edge. The drawing is the solid the 3MF file holds, standing as it prints.";
 
   return (
     <dialog
@@ -442,7 +519,7 @@ export function SurfaceWorkshop({
           </button>
         }
         eyebrow={<>Make physical · {entry.name}</>}
-        title="A printable surface"
+        title={ribbon ? "A printable ribbon" : "A printable surface"}
         titleId="surfaces-title"
       >
         <ShareLink
@@ -468,7 +545,29 @@ export function SurfaceWorkshop({
                 <h3 id="surfaces-solid-title" className="garden-section">
                   The solid
                 </h3>
-                {!level && (closes || p.treatment === "solid") && (
+                {ribbon && entry.tube && (
+                  <Field label="What prints" help={ribbonHelp.prints}>
+                    <select
+                      value="ribbon"
+                      onChange={() => entry.tube!(settings, entry.via)}
+                    >
+                      <option value="ribbon">The ribbon</option>
+                      <option value="tube">The curve, as a tube</option>
+                    </select>
+                  </Field>
+                )}
+                {ribbon && (
+                  <RibbonControls
+                    study={ribbon}
+                    settings={p}
+                    report={s?.ribbon}
+                    stale={!current || running}
+                    entry={length}
+                    onChange={update}
+                    onRemedy={(m) => void mend(m)}
+                  />
+                )}
+                {!level && !ribbon && (closes || p.treatment === "solid") && (
                   <Field label="Treatment" help={surfaceHelp.treatment}>
                     <select
                       value={p.treatment}
@@ -484,7 +583,7 @@ export function SurfaceWorkshop({
                     </select>
                   </Field>
                 )}
-                {shell && !level && (
+                {shell && !level && !ribbon && (
                   <Field label="Wall side" help={surfaceHelp.side}>
                     <select
                       value={p.side}
@@ -505,7 +604,7 @@ export function SurfaceWorkshop({
                     "size",
                     p.size,
                     (s, v) => ({ ...s, size: v }),
-                    surfaceHelp.size,
+                    ribbon ? ribbonHelp.size : surfaceHelp.size,
                   ),
                   shell &&
                     !level &&
@@ -513,15 +612,17 @@ export function SurfaceWorkshop({
                       "thickness",
                       p.thickness,
                       (s, v) => ({ ...s, thickness: v }),
-                      surfaceHelp.thickness,
+                      ribbon ? ribbonHelp.thickness : surfaceHelp.thickness,
                     ),
                   length(
                     "tolerance",
                     p.tolerance,
                     (s, v) => ({ ...s, tolerance: v }),
-                    level
-                      ? surfaceHelp.tolerance.implicit
-                      : surfaceHelp.tolerance.patch,
+                    ribbon
+                      ? ribbonHelp.tolerance
+                      : level
+                        ? surfaceHelp.tolerance.implicit
+                        : surfaceHelp.tolerance.patch,
                   ),
                   level &&
                     length(
@@ -557,6 +658,16 @@ export function SurfaceWorkshop({
                     <option value="auto">The least overhang</option>
                   </select>
                 </Field>
+                {s?.ribbon && (
+                  <p
+                    className="note"
+                    data-testid="ribbon-poses"
+                    data-stale={!current || undefined}
+                  >
+                    {ribbonPoses(s.ribbon)} Support leaves rough patches where
+                    it touches.
+                  </p>
+                )}
                 <Field label="Base" help={surfaceHelp.base}>
                   <select
                     value={p.base?.kind ?? "none"}
@@ -587,7 +698,27 @@ export function SurfaceWorkshop({
                       baseField("sink", surfaceHelp.sink),
                       baseField("margin", surfaceHelp.margin),
                     ])}
+                    {ribbon && (
+                      <CheckSetting
+                        label="Widen it until the piece stands"
+                        topic="widening the base"
+                        help={ribbonHelp.holds}
+                        checked={!!p.ribbon?.holds}
+                        onChange={(holds) =>
+                          update((s) => withRibbon(s, ribbon, { holds }))
+                        }
+                      />
+                    )}
                   </>
+                )}
+                {s?.ribbon && (
+                  <RibbonAdvice
+                    report={s.ribbon}
+                    kinds={["base"]}
+                    based={!!p.base}
+                    stale={!current || running}
+                    onRemedy={(m) => void mend(m)}
+                  />
                 )}
                 <Field label="Printer" help={surfaceHelp.printer}>
                   <select
@@ -746,7 +877,7 @@ export function SurfaceWorkshop({
                           ArrowDown: {
                             pitch: Math.max(-1.55, turn.pitch - step),
                           },
-                          Home: opening,
+                          Home: opens,
                         };
                         if (map[e.key]) {
                           e.preventDefault();
@@ -775,7 +906,7 @@ export function SurfaceWorkshop({
                           className={`paths-mark ${m.kind}`}
                           style={{
                             stroke:
-                              m.kind === "offset"
+                              ribbon || m.kind === "offset"
                                 ? palette.probe
                                 : palette.incident,
                           }}
@@ -804,8 +935,28 @@ export function SurfaceWorkshop({
                           />
                           {s.mesh.components - Math.max(0, s.voids) > 1
                             ? "Separate pieces, in alternating inks"
-                            : "The solid"}
+                            : ribbon
+                              ? "The strip"
+                              : "The solid"}
                         </li>
+                        {s.ribbon && (
+                          <>
+                            <li>
+                              <span
+                                className="paths-swatch"
+                                style={{ background: inks[2] }}
+                              />
+                              Its edge
+                            </li>
+                            <li>
+                              <span
+                                className="paths-swatch"
+                                style={{ background: inks[1] }}
+                              />
+                              The edge followed so far
+                            </li>
+                          </>
+                        )}
                         {s.voids > 0 && (
                           <li>
                             <span
@@ -832,17 +983,28 @@ export function SurfaceWorkshop({
                           <li>
                             <span
                               className="paths-swatch paths-mark-swatch"
-                              style={{ borderColor: palette.incident }}
+                              style={{
+                                borderColor: ribbon
+                                  ? palette.probe
+                                  : palette.incident,
+                              }}
                             />
                             Where a check fails
                           </li>
                         )}
                       </ul>
                     )}
-                    <button type="button" onClick={() => setTurn(opening)}>
+                    <button type="button" onClick={() => setTurn(opens)}>
                       Reset view
                     </button>
                   </div>
+                  {s?.ribbon && (
+                    <FollowEdge
+                      report={s.ribbon}
+                      progress={followed}
+                      onProgress={setFollowed}
+                    />
+                  )}
                 </div>
               </div>
             </section>
@@ -868,8 +1030,9 @@ function Report({
     : `Not validated: ${failing.map((c) => c.label.toLowerCase()).join(", ")}.`;
   const d = s.dimensions;
   const src = s.source;
-  const shape =
-    src.kind === "patch"
+  const shape = s.ribbon
+    ? ribbonShape(s.ribbon)
+    : src.kind === "patch"
       ? `${src.closed ? "A closed patch" : "An open patch"}${
           src.seams.length ? `, its ${src.seams.join(" and ")} seam welded` : ""
         }${src.poles ? `, ${plural(src.poles, "pole")}` : ""}`
@@ -898,8 +1061,9 @@ function Report({
         {s.treatment === "shell"
           ? `, a ${readout(s.band[1] - s.band[0], 3)} mm wall`
           : ", filled"}
-        {s.voids > 0 ? ` with ${plural(s.voids, "sealed void")}` : ""}. {shape},
-        at {readout(s.scale, 4)} mm per unit of the study.{" "}
+        {s.voids > 0 ? ` with ${plural(s.voids, "sealed void")}` : ""}. {shape}
+        {s.ribbon ? " Printed at" : ", at"} {readout(s.scale, 4)} mm per unit of
+        the study.{" "}
         {s.orientation.kind === "auto"
           ? `Turned to the least overhang: ${percent(s.orientation.share)} of its surface overhangs.`
           : `As the study stands: ${percent(s.orientation.share)} of its surface overhangs.`}{" "}

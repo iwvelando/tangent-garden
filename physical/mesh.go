@@ -75,9 +75,13 @@ func (m *Mesh) vertex(i int32) vec3 { return vec3{m.V[3*i], m.V[3*i+1], m.V[3*i+
 const noArea = 1e-12
 
 // Check examines the mesh as a solid.
-func Check(m *Mesh, lim Limits) Report {
+func Check(m *Mesh, lim Limits) Report { return checkMeeting(m, lim, nil) }
+
+// checkMeeting is Check, telling met of every pair of triangles that cross or
+// touch.
+func checkMeeting(m *Mesh, lim Limits, met func(s, t int32)) Report {
 	r := shape(m)
-	r.SelfIntersections, r.Touching, r.PairTests, r.Unresolved = intersections(m, lim)
+	r.SelfIntersections, r.Touching, r.PairTests, r.Unresolved = meetings(m, lim, met)
 	return r
 }
 
@@ -650,10 +654,16 @@ func pair(m *Mesh, s, t int) int {
 	return worst
 }
 
-// intersections tests every pair of triangles whose boxes overlap, found
-// through a bucket grid; each pair is tested once, in the first bucket
-// both occupy. It stops at the pair ceiling and reports itself unresolved.
+// intersections counts the pairs of triangles that cross and that touch.
 func intersections(m *Mesh, lim Limits) (crossing, touching, tests int, unresolved bool) {
+	return meetings(m, lim, nil)
+}
+
+// meetings tests every pair of triangles whose boxes overlap, found
+// through a bucket grid; each pair is tested once, in the first bucket
+// both occupy, and met, unless nil, is told of those that meet. It stops at
+// the pair ceiling and reports itself unresolved.
+func meetings(m *Mesh, lim Limits, met func(s, t int32)) (crossing, touching, tests int, unresolved bool) {
 	nt := len(m.T) / 3
 	if nt == 0 {
 		return
@@ -742,11 +752,15 @@ func intersections(m *Mesh, lim Limits) (crossing, touching, tests int, unresolv
 				if tests > lim.PairTests {
 					return crossing, touching, tests, true
 				}
-				switch pair(m, int(s), int(t)) {
+				kind := pair(m, int(s), int(t))
+				switch kind {
 				case 2:
 					crossing++
 				case 1:
 					touching++
+				}
+				if kind > 0 && met != nil {
+					met(s, t)
 				}
 			}
 		}
@@ -777,11 +791,15 @@ func intersections(m *Mesh, lim Limits) (crossing, touching, tests int, unresolv
 			if tests > lim.PairTests {
 				return crossing, touching, tests, true
 			}
-			switch pair(m, int(s), t) {
+			kind := pair(m, int(s), t)
+			switch kind {
 			case 2:
 				crossing++
 			case 1:
 				touching++
+			}
+			if kind > 0 && met != nil {
+				met(s, int32(t))
 			}
 		}
 	}

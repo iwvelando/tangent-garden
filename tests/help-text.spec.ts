@@ -90,6 +90,7 @@ import { pathHelp as solidHelp } from "../web/paths/model";
 import { familyHelp as familyPrintHelp } from "../web/paths/family";
 import { chaseHelp as printedChaseHelp } from "../web/paths/chase";
 import { flightHelp as flownHelp } from "../web/paths/flight";
+import { ribbonHelp } from "../web/surfaces/ribbon";
 import { workshopHelp } from "../web/lace/Workshop";
 import { fractalHelp } from "../web/relief/fractal";
 import { mountHelp } from "../web/relief/KeyholeView";
@@ -379,6 +380,16 @@ test("every help a setting reveals keeps to the same limits", () => {
   table("printed chase", printedChaseHelp, ["start", "end", "post"]);
   // A printed engraving's (#796): a place and a width for its ties in a pair.
   table("printed family", familyPrintHelp, ["size", "start", "width"]);
+  // A printed ribbon's (#800): its width and twist, edge and gap, size and
+  // thickness in pairs.
+  table("printed ribbon", ribbonHelp, [
+    "width",
+    "twist",
+    "edge",
+    "gap",
+    "size",
+    "thickness",
+  ]);
   add("atlas ranges", atlasRangeHelp, true);
   add("atlas whole-number ranges", atlasWholeRangeHelp, true);
   add("atlas entry", atlasEntryHelp);

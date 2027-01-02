@@ -262,6 +262,7 @@ import {
   surfaceName,
   type SurfacePhysical,
 } from "../surfaces/model";
+import { studyRibbon } from "../surfaces/ribbon";
 import {
   defaultPathPhysical,
   spatialCurveName,
@@ -697,6 +698,7 @@ export default function SpatialApp({
     // An atlas adoption keeps the workshop's settings; anything else that
     // replaces the study brings its own, or none.
     if (!edit) {
+      printed.current = undefined;
       setPhysical(
         study.physical &&
           (({ open: _, ...settings }) => settings)(study.physical),
@@ -821,6 +823,7 @@ export default function SpatialApp({
   ) => {
     const source = spatialPathSource(study.config);
     if (!source) return;
+    printed.current = "tube";
     const { physical: settings, ...beneath } = structuredClone(study);
     const family = familyEntry(study.config, study.family);
     const run =
@@ -840,6 +843,12 @@ export default function SpatialApp({
       name,
       ...(run && { run }),
       ...(family && { family }),
+      ...(studyRibbon(study.config) && {
+        ribbon: (mine, switched) => {
+          setPhysical(mine);
+          openSurface({ ...study, physical: mine }, switched, name);
+        },
+      }),
       settings: run
         ? run.chase
           ? openingChase(settings, run)
@@ -857,7 +866,17 @@ export default function SpatialApp({
       },
     });
   };
-  // Make physical opens over a surface or level-set study with its source
+  // Which of a framed study's two prints was open last. At first its ribbon,
+  // unless it comes with settings for its curve's tube alone, or is an
+  // engraving, whose members are tubes.
+  const printed = useRef<"ribbon" | "tube" | undefined>(undefined);
+  const printsTube = (study: SpatialStudy) =>
+    !!studyRibbon(study.config) &&
+    (printed.current ??
+      (study.family?.enabled || (study.physical && !study.surfacePhysical)
+        ? "tube"
+        : "ribbon")) === "tube";
+  // Make physical opens over a surface, level-set or ribbon study with its source
   // frozen as it is; returning keeps the settings with the study. A study
   // without its own starts from the defaults for its source.
   const openSurface = (
@@ -867,6 +886,7 @@ export default function SpatialApp({
   ) => {
     const source = studySurface(study.config);
     if (!source) return;
+    printed.current = "ribbon";
     const { surfacePhysical: settings, ...beneath } = structuredClone(study);
     surfaceWorkshop.begin({
       source,
@@ -874,6 +894,16 @@ export default function SpatialApp({
       settings: settings ?? defaultSurfacePhysical(source),
       keep: setSurfacePhysical,
       link: (s) => ({ ...beneath, surfacePhysical: s }),
+      ...(source.ribbon && {
+        tube: (mine, switched) => {
+          setSurfacePhysical(mine);
+          openPhysical(
+            { ...study, surfacePhysical: mine },
+            switched,
+            name ?? spatialCurveName(study.config),
+          );
+        },
+      }),
       via,
       restoreFocus: (returnVia) => {
         if (returnVia === "pointer") physicalQuiet.onPointerDown();
@@ -3876,7 +3906,7 @@ export default function SpatialApp({
                     via,
                     preset !== "" ? spatialPresets[+preset].name : undefined,
                   );
-                else if (studySurface(config))
+                else if (studySurface(config) && !printsTube(snapshot()))
                   openSurface(
                     snapshot(),
                     via,

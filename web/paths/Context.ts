@@ -33,6 +33,9 @@ export type PathWorkshopEntry = {
     whole?: string;
     configurations: { primal: string; dual: string };
   };
+  // A framed study whose ribbon prints too: opens that instead, with these
+  // settings kept.
+  ribbon?: (settings: PathPhysical, via: "keyboard" | "pointer") => void;
   // What the source is called, for the heading and the file name.
   name: string;
   settings: PathPhysical;

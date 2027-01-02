@@ -6329,6 +6329,7 @@ test("3D links carry a surface's print settings, open or closed; presets carry t
       "A monkey saddle",
       "A double torus",
       "The tanglecube",
+      "A band with one edge",
     ].sort(
       (a, b) =>
         spatialPresets.findIndex((p) => p.name === a) -

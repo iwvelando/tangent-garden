@@ -57,6 +57,8 @@ type SurfaceSource struct {
 	Name     string                   `json:"name,omitempty"`
 	Patch    *engine3.SurfaceRequest  `json:"patch,omitempty"`
 	Implicit *engine3.ImplicitRequest `json:"implicit,omitempty"`
+	// Ribbon is a framed study, whose ribbon is printed (kind "ribbon").
+	Ribbon *engine3.Request `json:"ribbon,omitempty"`
 }
 
 // SurfaceSolidRequest is everything a printable surface depends on. Size
@@ -76,7 +78,9 @@ type SurfaceSolidRequest struct {
 	// stands it on bases under the places it touches the bed.
 	Orientation string       `json:"orientation,omitempty"`
 	Base        *SurfaceBase `json:"base,omitempty"`
-	Profile     Profile      `json:"profile"`
+	// Ribbon holds a ribbon's own settings.
+	Ribbon  *RibbonSettings `json:"ribbon,omitempty"`
+	Profile Profile         `json:"profile"`
 }
 
 // SurfaceLimits bound a build's work before it is done: samples of the
@@ -94,6 +98,30 @@ var DefaultSurfaceLimits = SurfaceLimits{
 	PairTests:   20_000_000,
 	RayTests:    80_000_000,
 	Package:     64 << 20,
+}
+
+// ribbonLimits are a ribbon's. Its triangles are counted before its grid is
+// sampled, and the ceiling is where a build reaches the worker's memory: 1.05
+// million took 551 MiB in WebAssembly, and a ribbon left to grow ran out of
+// its 4 GiB. Nothing else a ribbon does is out of proportion to them (1.3
+// billion ray tests there, about a minute), so samples, evaluations and rays
+// have no ceiling of their own. A strip folded many times over meets itself
+// in many more pairs; past the pairs' ceiling the check is unresolved.
+var ribbonLimits = SurfaceLimits{
+	Samples:     math.MaxInt,
+	Evaluations: math.MaxInt,
+	Triangles:   1_000_000,
+	PairTests:   200_000_000,
+	RayTests:    math.MaxInt,
+	Package:     128 << 20,
+}
+
+// Limits are the ceilings the workshop builds a request within.
+func (q SurfaceSolidRequest) Limits() SurfaceLimits {
+	if q.Source.Kind == "ribbon" {
+		return ribbonLimits
+	}
+	return DefaultSurfaceLimits
 }
 
 // SurfaceComponent is one piece of a level set as the mesher found it.
@@ -200,6 +228,10 @@ type SurfaceSolid struct {
 	Markers     []SurfaceMarker     `json:"markers"`
 	Settings    SurfaceSolidRequest `json:"settings"`
 	Stats       SurfaceStats        `json:"stats"`
+	// Ribbon is what a ribbon became.
+	Ribbon *RibbonReport `json:"ribbon,omitempty"`
+	rings  [][]vec3
+	edgeOf []int32
 	// Solid is the mesh, Parts each triangle's piece, and Package the 3MF.
 	Solid   *Mesh   `json:"-"`
 	Parts   []int32 `json:"-"`
@@ -239,8 +271,16 @@ func (q *SurfaceSolidRequest) validate() error {
 			return &FieldError{"source.implicit", "Choose a level set to print."}
 		}
 		q.Source.Patch = nil
+	case "ribbon":
+		if err := q.validateRibbon(); err != nil {
+			return err
+		}
+		q.Source.Patch, q.Source.Implicit = nil, nil
 	default:
 		return &FieldError{"source.kind", "The source must be a surface patch or a level set."}
+	}
+	if q.Source.Kind != "ribbon" {
+		q.Source.Ribbon, q.Ribbon = nil, nil
 	}
 	if len(q.Source.Name) > 120 {
 		return &FieldError{"source.name", "The name is at most 120 bytes."}
@@ -287,8 +327,9 @@ type surfaceBuild struct {
 	kinds   []int8 // per triangle: 0 back wall, 1 front wall, 2 edge wall
 	checks  []CheckItem
 	markers []SurfaceMarker
-	voids   int     // the voids the treatment declares; −1, a level set's own
-	parts   []*Mesh // the bases, each a part of the object
+	voids   int          // the voids the treatment declares; −1, a level set's own
+	parts   []*Mesh      // the bases, each a part of the object
+	strip   *stripPlaces // a ribbon's triangles along it
 }
 
 func (b *surfaceBuild) add(c CheckItem) { b.checks = append(b.checks, c) }
@@ -327,9 +368,12 @@ func BuildSurfaceSolid(q SurfaceSolidRequest, lim SurfaceLimits) (*SurfaceSolid,
 	b := &surfaceBuild{q: q, lim: lim, markers: []SurfaceMarker{}, out: &SurfaceSolid{Treatment: q.Treatment, Side: q.Side, Settings: q, Markers: []SurfaceMarker{}, Bases: []SurfaceBaseReport{}}}
 	b.out.Source.Kind, b.out.Source.Seams, b.out.Source.Components = q.Source.Kind, []string{}, []SurfaceComponent{}
 	var err error
-	if q.Source.Kind == "patch" {
+	switch q.Source.Kind {
+	case "patch":
 		err = b.patch(phase)
-	} else {
+	case "ribbon":
+		err = b.ribbon(phase)
+	default:
 		err = b.implicit(phase)
 	}
 	if err != nil {
@@ -348,6 +392,9 @@ func BuildSurfaceSolid(q SurfaceSolidRequest, lim SurfaceLimits) (*SurfaceSolid,
 	out.Stats.Phases.Measure = phase()
 	if q.Base != nil {
 		b.bases()
+	}
+	if b.strip != nil {
+		b.stand()
 	}
 	b.finish()
 	var pkg bytes.Buffer
@@ -402,7 +449,20 @@ func (b *surfaceBuild) place() {
 // faces, its pieces outward and its voids exactly the declared ones.
 func (b *surfaceBuild) validate() {
 	q, out := b.q, b.out
-	rep := Check(b.mesh, Limits{PairTests: b.lim.PairTests, Triangles: b.lim.Triangles})
+	lim := Limits{PairTests: b.lim.PairTests, Triangles: b.lim.Triangles}
+	var rep Report
+	// A ribbon's own checks say where its ends were left unjoined and where it
+	// overlaps, so neither is counted here.
+	meets := 0
+	if b.strip != nil {
+		rep = checkMeeting(b.mesh, lim, b.strip.meet)
+		b.strip.sort(b.mesh)
+		b.overlap(rep.Unresolved || b.strip.more)
+		meets = b.strip.folds
+	} else {
+		rep = Check(b.mesh, lim)
+		meets = rep.SelfIntersections + rep.Touching
+	}
 	out.Mesh = rep
 	out.Stats.PairTests = rep.PairTests
 	comp, n := triangleComponents(b.mesh)
@@ -428,7 +488,7 @@ func (b *surfaceBuild) validate() {
 	case !shape:
 		item.Status = StatusFail
 		item.Detail = fmt.Sprintf("%d open, %d nonmanifold edges, %d pinched vertices, %d degenerate triangles", rep.Boundary, rep.Nonmanifold, rep.NonmanifoldVertices, rep.Degenerate)
-	case rep.SelfIntersections+rep.Touching > 0:
+	case meets > 0:
 		item.Status = StatusFail
 		item.Detail = fmt.Sprintf("the surface passes through or presses on itself: %d crossing and %d touching triangle pairs", rep.SelfIntersections, rep.Touching)
 		item.Hint = "Thin the wall, or choose a surface that does not meet itself."
@@ -438,6 +498,9 @@ func (b *surfaceBuild) validate() {
 	default:
 		item.Status = StatusPass
 		item.Detail = fmt.Sprintf("closed and outward, %s triangles in %d pieces, no crossings", grouped(float64(len(b.mesh.T)/3)), solids)
+		if rep.SelfIntersections+rep.Touching > 0 {
+			item.Detail = fmt.Sprintf("closed and outward, %s triangles; where it meets itself is named above", grouped(float64(len(b.mesh.T)/3)))
+		}
 		if out.Voids > 0 {
 			item.Detail += fmt.Sprintf(", enclosing %d sealed void%s", out.Voids, map[bool]string{true: "s"}[out.Voids > 1])
 		}
@@ -452,6 +515,14 @@ func (b *surfaceBuild) validate() {
 // each side, fails by place.
 func (b *surfaceBuild) measure() {
 	q, out := b.q, b.out
+	if b.strip != nil && len(b.strip.met) > 0 {
+		// Rays near where a ribbon meets itself would measure that instead.
+		for _, c := range []CheckItem{{ID: "wall", Label: "Thinnest wall"}, {ID: "gap", Label: "Narrowest gap"}} {
+			c.Evidence, c.Status, c.Detail = Measured, StatusUnresolved, "measured once the strip no longer meets itself"
+			b.add(c)
+		}
+		return
+	}
 	wallNeed, gapNeed := WallNeed(q.Profile), GapNeed(q.Profile)
 	// A shell's wall is exact at every vertex, so its faces' centers may
 	// measure short by each wall's chord error; nothing else is allowed.
@@ -544,6 +615,10 @@ func (b *surfaceBuild) finish() {
 		}
 	}
 	out.Solid = b.mesh
+	if out.edgeOf != nil {
+		// A ribbon's parts are its edge's places in order, for following it.
+		out.Parts = out.edgeOf
+	}
 	out.Stats.Triangles, out.Stats.Vertices = len(b.mesh.T)/3, len(b.mesh.V)/3
 	// The drawing holds the bases too, each in the ink after the pieces.
 	if len(b.parts) > 0 {

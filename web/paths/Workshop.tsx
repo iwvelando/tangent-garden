@@ -116,6 +116,7 @@ import type {
   FrameworkReport,
 } from "../tesseract/four-print";
 import "../garden/garden.css";
+import { ribbonHelp } from "../surfaces/ribbon";
 import "./paths.css";
 
 const opening: Turn = { yaw: 0.5, pitch: 0.75, zoom: 1 };
@@ -1118,6 +1119,17 @@ export function PathWorkshop({
                     <h3 id="paths-settings-title" className="garden-section">
                       The sculpture
                     </h3>
+                    {entry.ribbon && (
+                      <Field label="What prints" help={ribbonHelp.prints}>
+                        <select
+                          value="tube"
+                          onChange={() => entry.ribbon!(settings, entry.via)}
+                        >
+                          <option value="ribbon">The ribbon</option>
+                          <option value="tube">The curve, as a tube</option>
+                        </select>
+                      </Field>
+                    )}
                     <div className="pair">
                       {length(
                         "size",

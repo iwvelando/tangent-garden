@@ -40,6 +40,11 @@ uniform float graze;
 // Each piece's motion: the axis's x and y, the turn and the rise.
 uniform vec4 motion[16];
 varying vec3 shade;
+// A ribbon's edge followed from a place on it (surfaces/ribbon.ts), its
+// triangles' parts counting from 1 along it: x how far, y whether it is, and z
+// how much of the end stands out.
+uniform vec3 trail;
+uniform vec3 trailInk, headInk;
 // Which side of the cut's plane, through the solid's vertical axis, a
 // point lies on (unmoved pieces).
 uniform vec3 cutNormal;
@@ -63,6 +68,8 @@ void main() {
   dim = 0.0;
   vec3 facing = stage < 1.5 ? vec3(mix(normal.xy, to.yz, blend), normal.z) : vec3(0.0, 0.0, 1.0);
   vec3 ink = mix(color, inkTo, blend);
+  if (trail.y > 0.5 && part > 0.5 && part <= trail.x)
+    ink = part > trail.x - trail.z ? headInk : trailInk;
   if (lit.y > 0.5) {
     bool level = length(mix(normal.xy, to.yz, lit.z)) < 1e-4 * normal.z;
     if (!level || abs(mix(position.z, to.x, lit.z) - lit.x) > 1e-3)
@@ -437,6 +444,9 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
       faint?: [number, number, number];
       printed?: number;
       sloped?: boolean;
+      // A ribbon's edge followed to a place, in parts, with the last of them
+      // in an ink of their own.
+      trail?: { to: number; head: number; ink: Rgb; headInk: Rgb };
     } = {},
   ) => {
     const width = canvas.clientWidth,
@@ -488,6 +498,10 @@ export function createMeshViewer(canvas: HTMLCanvasElement) {
     gl.uniform3fv(u("faint"), shape.faint ?? background);
     gl.uniform3fv(u("dimTo"), shape.faint ?? background);
     gl.uniform1f(u("printed"), shape.printed ?? 1e9);
+    const trail = shape.trail;
+    gl.uniform3fv(u("trail"), trail ? [trail.to, 1, trail.head] : [0, 0, 0]);
+    gl.uniform3fv(u("trailInk"), trail?.ink ?? [0, 0, 0]);
+    gl.uniform3fv(u("headInk"), trail?.headInk ?? [0, 0, 0]);
     const inked = lamp ? layers : undefined;
     gl.uniform3fv(
       u("layering"),
